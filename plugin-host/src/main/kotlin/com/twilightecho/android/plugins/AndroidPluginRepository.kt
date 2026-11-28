@@ -43,6 +43,23 @@ class AndroidPluginRepository internal constructor(context: Context, private val
     private val gateway = NcmGateway(http, preferences.getString("deviceId", null) ?: UUID.randomUUID().toString().replace("-", "").also { preferences.edit().putString("deviceId", it).apply() })
     private val network = PluginNetwork()
     private val spoolDirectory = File(app.cacheDir, "provider-media")
+    val streamingCache = StreamingMediaCache(File(app.cacheDir, "streaming-cache"), File(app.cacheDir, "streaming-tmp"))
+    private val ncmMediaHost by lazy {
+        PluginHostApi(
+            runtime = AndroidPluginRuntime(
+                apiVersion = 2,
+                entry = "android.js",
+                permissions = listOf("network"),
+                networkHosts = listOf("music.163.com"),
+                mediaHosts = listOf("*.music.126.net", "*.music.163.com")
+            ),
+            settings = object : PluginSettingsStore {
+                override fun read() = "{}"
+                override fun write(value: String) {}
+            },
+            network = network
+        )
+    }
     private val worker = PluginWorkerConnection(app)
     private val mutex = Mutex()
     private var initialized = false
@@ -71,6 +88,7 @@ class AndroidPluginRepository internal constructor(context: Context, private val
         if (initialized) return
         // Spools of an earlier process; an open file outlives its name, so a live stream keeps reading.
         spoolDirectory.listFiles()?.forEach { it.delete() }
+        streamingCache.initialize()
         val installed = readAtomic(stateFile)?.let { pluginJson.decodeFromString<List<InstalledPlugin>>(it.toString(Charsets.UTF_8)) } ?: emptyList()
         mutableState.update { it.copy(installed = installed, ready = true) }
         val cached = File(root, "catalog.json")
@@ -159,7 +177,11 @@ class AndroidPluginRepository internal constructor(context: Context, private val
         val origin = if (entry.sourceUrl.startsWith("asset:")) "bundled" else mutableState.value.indexUrl
         val old = mutableState.value.installed.find { it.id == id }
         check(old == null || old.origin == origin) { "此插件来自其他仓库；请先卸载，再确认新的来源" }
-        val bytes = if (entry.sourceUrl == "asset:ncm.tep") app.assets.open("plugins/ncm.tep").use { it.readBytes() } else {
+        val bytes = if (entry.sourceUrl.startsWith("asset:")) {
+            val assetName = entry.sourceUrl.removePrefix("asset:")
+            require(Regex("[a-z0-9][a-z0-9._-]*\\.tep").matches(assetName)) { "无效的应用内插件包" }
+            app.assets.open("plugins/$assetName").use { it.readBytes() }
+        } else {
             val url = URI(mutableState.value.indexUrl).resolve(entry.sourceUrl)
             val reply = http.request(url.toString(), listOf(url.host), maxBytes = 5 * 1024 * 1024, downloadRedirects = 5)
             check(reply.status == 200) { "下载插件返回 HTTP ${reply.status}" }; reply.bytes
@@ -344,10 +366,45 @@ class AndroidPluginRepository internal constructor(context: Context, private val
     }
 
     /** A queued v2 track's audio for the player. The stream URL is resolved on the first read, never here. */
-    fun openStream(source: String): MediaDataSource {
+    @JvmOverloads
+    fun openStream(source: String, authorize: () -> Unit = {}): MediaDataSource =
+        ProviderMediaDataSource(createV2Reader(source, authorize))
+
+    /** Random-access handle for offline downloading of a v2 provider track, sharing the bounded streaming cache. */
+    @JvmOverloads
+    fun openDownloadReader(source: String, authorize: () -> Unit = {}): ProviderMediaHandle =
+        createV2Reader(source, authorize)
+
+    /** Cached, metered-policy-guarded stream for the bundled NCM provider. */
+    @JvmOverloads
+    fun openNcmStream(
+        resolveUrl: (Boolean) -> String,
+        trackKey: String,
+        qualityKey: String = "auto",
+        authorize: () -> Unit = {}
+    ): MediaDataSource = ProviderMediaDataSource(createNcmReader(resolveUrl, trackKey, qualityKey, authorize))
+
+    /** Cached, metered-policy-guarded download reader for the bundled NCM provider. */
+    @JvmOverloads
+    fun openNcmDownloadReader(
+        resolveUrl: (Boolean) -> String,
+        trackKey: String,
+        qualityKey: String = "auto",
+        authorize: () -> Unit = {}
+    ): ProviderMediaHandle = createNcmReader(resolveUrl, trackKey, qualityKey, authorize)
+
+    fun streamingCacheUsageBytes(): Long = streamingCache.usageBytes()
+
+    fun clearStreamingCache() = streamingCache.clear()
+
+    fun updateStreamingCacheLimit(limitBytes: Long) = streamingCache.setLimitBytes(limitBytes)
+
+    private fun createV2Reader(source: String, authorize: () -> Unit): ProviderMediaReader {
         val ref = parseProviderSource(source) ?: throw IllegalArgumentException("音源引用无效")
         val resolved = AtomicReference<ActivePlugin?>()
-        return ProviderMediaDataSource(ProviderMediaReader(
+        val trackKey = providerTrackId(ref.providerId, ref.trackId)
+        val cacheKey = StreamingMediaCache.keyFor(trackKey)
+        return ProviderMediaReader(
             resolve = { force -> runBlocking { resolvePlayback(ref, force) }.let { (plugin, playback) -> resolved.set(plugin); playback } },
             open = { playback, range, onCall ->
                 // The grants of the plugin that resolved the URL; a worker restart does not revoke them, disabling does.
@@ -355,7 +412,32 @@ class AndroidPluginRepository internal constructor(context: Context, private val
                     ?: throw IOException("音源插件已停用")
                 plugin.host!!.openMedia(playback.url, playback.headers, range, MEDIA_TIMEOUT_MS, onCall)
             },
-            spoolDirectory = spoolDirectory))
+            spoolDirectory = spoolDirectory,
+            streamingCache = streamingCache,
+            cacheKey = cacheKey,
+            trackKey = trackKey,
+            authorize = authorize
+        )
+    }
+
+    private fun createNcmReader(
+        resolveUrl: (Boolean) -> String,
+        trackKey: String,
+        qualityKey: String,
+        authorize: () -> Unit
+    ): ProviderMediaReader {
+        val cacheKey = StreamingMediaCache.keyFor(trackKey, qualityKey)
+        return ProviderMediaReader(
+            resolve = { force -> ProviderPlayback(resolveUrl(force), emptyList()) },
+            open = { playback, range, onCall ->
+                ncmMediaHost.openMedia(playback.url, playback.headers, range, MEDIA_TIMEOUT_MS, onCall)
+            },
+            spoolDirectory = spoolDirectory,
+            streamingCache = streamingCache,
+            cacheKey = cacheKey,
+            trackKey = trackKey,
+            authorize = authorize
+        )
     }
     private suspend fun resolvePlayback(ref: ProviderTrackRef, force: Boolean): Pair<ActivePlugin, ProviderPlayback> = withContext(Dispatchers.IO) {
         mutex.withLock {

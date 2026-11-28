@@ -215,4 +215,26 @@ class PluginHostApiTest {
         for (address in listOf("10.1.2.3", "127.0.0.1", "169.254.1.1", "192.168.0.10", "172.16.5.4", "::1", "fd12::1", "fe80::1", "224.0.0.1", "0.0.0.0"))
             assertThrows(address, UnknownHostException::class.java) { guard("93.184.216.34", address).lookup("api.test") }
     }
+
+    @Test fun propfindAndScopedMediaHeadersRespectUserServerOrigin() {
+        val loopback = object : Dns { override fun lookup(hostname: String) = listOf(InetAddress.getLoopbackAddress()) }
+        val server = TestHttpServer { req ->
+            if (req.method == "PROPFIND") TestReply(207, "<multistatus/>".utf8(), listOf("Content-Type" to "application/xml"))
+            else TestReply(405)
+        }
+        val settings = MemorySettings()
+        val api = PluginHostApi(testRuntime.copy(userServer = true), settings, PluginNetwork(publicDns = loopback, serverDns = loopback))
+        try {
+            api.userServerOrigin = serverOriginOf("http://127.0.0.1:${server.port}")
+            val reply = api.ok("http.request", args("url" to "http://127.0.0.1:${server.port}/dav", "method" to "PROPFIND")).jsonObject
+            assertEquals(207, reply.getValue("status").jsonPrimitive.int)
+
+            api.ok("settings.set", args("key" to "mediaHeaders", "value" to listOf(listOf("Authorization", "Basic dXNlcjpwYXNz"))))
+            assertEquals(listOf("authorization" to "Basic dXNlcjpwYXNz"), api.mediaHeadersFor("http://127.0.0.1:${server.port}/dav/cover.jpg"))
+            assertTrue(api.mediaHeadersFor("https://img.cdn.test/cover.jpg").isEmpty())
+        } finally {
+            api.close()
+            server.close()
+        }
+    }
 }

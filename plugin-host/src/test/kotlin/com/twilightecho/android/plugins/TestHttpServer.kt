@@ -11,7 +11,13 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-internal class TestRequest(val method: String, val path: String, val headers: List<Pair<String, String>>, val body: ByteArray) {
+internal class TestRequest(
+    val method: String,
+    val path: String,
+    val headers: List<Pair<String, String>>,
+    val body: ByteArray,
+    val query: String = ""
+) {
     fun header(name: String) = headers.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second
 }
 /** [length] false sends no Content-Length (the body ends with the connection); with [pause] the second half waits for it. */
@@ -43,7 +49,15 @@ internal class TestHttpServer(private val handler: (TestRequest) -> TestReply) :
         val (method, target) = lines[0].split(' ')
         val headers = lines.drop(1).map { it.substringBefore(':').trim() to it.substringAfter(':').trim() }
         val length = headers.firstOrNull { it.first.equals("Content-Length", ignoreCase = true) }?.second?.toInt() ?: 0
-        val reply = handler(TestRequest(method, target.substringBefore('?'), headers, input.readNBytes(length)))
+        val reply = handler(
+            TestRequest(
+                method = method,
+                path = target.substringBefore('?'),
+                headers = headers,
+                body = input.readNBytes(length),
+                query = target.substringAfter('?', "")
+            )
+        )
         val response = StringBuilder("HTTP/1.1 ${reply.status} Test\r\n")
         reply.headers.forEach { (name, value) -> response.append("$name: $value\r\n") }
         if (reply.length) response.append("Content-Length: ${reply.body.size}\r\n")

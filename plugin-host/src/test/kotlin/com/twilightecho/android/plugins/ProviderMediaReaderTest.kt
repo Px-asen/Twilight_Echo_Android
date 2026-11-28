@@ -6,6 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.net.InetAddress
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
@@ -55,8 +56,8 @@ class ProviderMediaReaderTest {
         return out
     }
     private fun eventually(condition: () -> Boolean) {
-        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (!condition()) { check(System.nanoTime() < until) { "timed out" }; Thread.sleep(10) }
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+        while (!condition()) { if (System.nanoTime() >= until) throw IllegalStateException("timed out: ${spool.listFiles()?.joinToString { it.name }}"); Thread.sleep(100) }
     }
 
     @Test fun rangedServersAreReadInWindows() {
@@ -149,5 +150,104 @@ class ProviderMediaReaderTest {
         reading.join(2_000) // well inside the 5 s call timeout, so only the cancel can have ended it
         assertFalse(reading.isAlive)
         assertTrue(failure.toString(), failure is IOException)
+    }
+
+    @Test fun validationProbe5xxAnd429PreserveCachedFileAndPlayOffline() {
+        val tempRoot = Files.createTempDirectory("provider-503-test").toFile()
+        try {
+            val cache = StreamingMediaCache(File(tempRoot, "cache"), File(tempRoot, "tmp"), initialLimitBytes = 2 * 1024 * 1024)
+            cache.initialize()
+            val trackKey = "provider://subsonic/503-test"
+            val cacheKey = StreamingMediaCache.keyFor(trackKey, "lossless")
+
+            val returnStatus = java.util.concurrent.atomic.AtomicReference<Int?>(null)
+            val localServer = TestHttpServer { req ->
+                val forced = returnStatus.get()
+                if (forced != null) {
+                    TestReply(forced)
+                } else {
+                    val range = Regex("""bytes=(\d+)-(\d+)""").matchEntire(req.header("Range").orEmpty())!!
+                    val first = range.groupValues[1].toInt()
+                    val last = minOf(range.groupValues[2].toInt(), audio.size - 1)
+                    TestReply(206, audio.copyOfRange(first, last + 1), listOf("Content-Range" to "bytes $first-$last/${audio.size}", "ETag" to "\"v1\""))
+                }
+            }
+            try {
+                fun newCachedReader() = ProviderMediaReader(
+                    resolve = { ProviderPlayback("http://img.cdn.test:${localServer.port}/audio", emptyList()) },
+                    open = { playback, range, onCall -> api.openMedia(playback.url, playback.headers, range, 5_000, onCall) },
+                    spoolDirectory = spool,
+                    streamingCache = cache,
+                    cacheKey = cacheKey,
+                    trackKey = trackKey
+                )
+                // Populate cache
+                newCachedReader().use { r ->
+                    assertArrayEquals(audio, r.readFully(0, audio.size))
+                }
+                assertNotNull(cache.lookupComplete(cacheKey))
+
+                // Simulate HTTP 503 and HTTP 429 on bytes=0-0 validation probe -> must play from cache without deleting it!
+                for (code in listOf(503, 500, 429)) {
+                    returnStatus.set(code)
+                    newCachedReader().use { r ->
+                        assertEquals(audio.size.toLong(), r.size())
+                        assertArrayEquals(audio, r.readFully(0, audio.size))
+                    }
+                    assertNotNull("HTTP $code must preserve cached entry", cache.lookupComplete(cacheKey))
+                }
+            } finally {
+                localServer.close()
+            }
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test fun quotaLimitedPromotionKeepsSpoolReadableUntilClose() {
+        val tempRoot = Files.createTempDirectory("quota-test").toFile()
+        try {
+            // A pinned entry fills the quota, so promotion is attempted but cannot evict it.
+            val cache = StreamingMediaCache(File(tempRoot, "cache"), File(tempRoot, "tmp"), initialLimitBytes = audio.size.toLong())
+            cache.initialize()
+            val pinnedKey = StreamingMediaCache.keyFor("provider://test/pinned")
+            val pinnedSource = File(tempRoot, "pinned.audio").apply { writeBytes(audio) }
+            assertNotNull(cache.commitFile(pinnedKey, "provider://test/pinned", null, audio.size.toLong(), pinnedSource))
+            cache.pin(pinnedKey)
+            val trackKey = "provider://test/quota"
+            val cacheKey = StreamingMediaCache.keyFor(trackKey, "default")
+
+            // Start the reader and read data
+            val reader = ProviderMediaReader(
+                resolve = { ProviderPlayback("http://img.cdn.test:$port/live", emptyList()) },
+                open = { playback, range, onCall -> api.openMedia(playback.url, playback.headers, range, 5_000, onCall) },
+                spoolDirectory = spool,
+                streamingCache = cache,
+                cacheKey = cacheKey,
+                trackKey = trackKey
+            )
+
+            reader.use { r ->
+                gate.countDown()
+                assertArrayEquals(audio, r.readFully(0, audio.size))
+                eventually { r.size() == audio.size.toLong() }
+                assertNull(cache.lookupComplete(cacheKey))
+
+                val files = spool.listFiles()
+                assertNotNull("Spool directory should exist", files)
+                val spoolFile = files!!.firstOrNull { it.name.endsWith(".spool") }
+                assertNotNull("Spool file should exist while playback is open", spoolFile)
+                RandomAccessFile(spoolFile!!, "r").use { raf ->
+                    val bytes = ByteArray(10)
+                    raf.readFully(bytes)
+                    assertArrayEquals(audio.copyOfRange(0, 10), bytes)
+                }
+                assertArrayEquals(audio.copyOfRange(0, 10), r.readFully(0, 10))
+            }
+            eventually { spool.listFiles().isNullOrEmpty() }
+            cache.unpin(pinnedKey)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
     }
 }

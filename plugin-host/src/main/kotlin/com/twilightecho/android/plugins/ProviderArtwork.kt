@@ -73,7 +73,7 @@ private suspend fun fetchProviderArtwork(target: String, ncm: Boolean, onCall: (
         } else {
             // A v2 provider's cover loads only from hosts an enabled plugin declared, under that plugin's grants.
             val host = ProviderMediaGrants.hostFor(target) ?: return null
-            host.openMedia(target, emptyList(), null, 15_000, onCall).use { response ->
+            host.openMedia(target, host.mediaHeadersFor(target), null, 15_000, onCall).use { response ->
                 check(response.code == 200); readCapped(response.body!!.byteStream(), MAX_ARTWORK)
             }
         }

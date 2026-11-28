@@ -1,0 +1,32 @@
+{
+  "id": "com.twilightecho.provider.subsonic",
+  "name": "Subsonic / Navidrome",
+  "version": "1.0.0",
+  "description": "连接 Subsonic、OpenSubsonic 与 Navidrome 个人音乐服务器，支持曲库浏览、搜索、无损串流与歌词。",
+  "author": "Twilight Echo",
+  "license": "Apache-2.0",
+  "type": [
+    "provider"
+  ],
+  "main": "android.js",
+  "engines": {
+    "twilightEcho": ">=0.20.0"
+  },
+  "apiVersion": 2,
+  "permissions": [
+    "network",
+    "settings"
+  ],
+  "androidRuntime": {
+    "apiVersion": 2,
+    "entry": "android.js",
+    "permissions": [
+      "network",
+      "settings"
+    ],
+    "networkHosts": [],
+    "mediaHosts": [],
+    "cleartextHosts": [],
+    "userServer": true
+  }
+}

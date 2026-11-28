@@ -405,6 +405,20 @@ internal class PluginHostApi(
         return url.newBuilder().scheme("https").port(if (url.port == 80) 443 else url.port).build()
     }
 
+    /**
+     * Scoped auth headers (e.g. WebDAV Basic or Jellyfin token) for [ProviderArtwork] when fetching images
+     * from the user-configured [userServerOrigin]. Never returns headers for any other origin.
+     */
+    @Synchronized internal fun mediaHeadersFor(target: String): List<Pair<String, String>> {
+        val origin = userServerOrigin ?: return emptyList()
+        val url = target.toHttpUrlOrNull()?.let(::upgrade) ?: return emptyList()
+        if (url.origin() != origin) return emptyList()
+        val current = store ?: runCatching {
+            pluginJson.parseToJsonElement(settings.read()).jsonObject.toMutableMap()
+        }.getOrNull()?.also { store = it } ?: return emptyList()
+        return headerPairs(current["mediaHeaders"])
+    }
+
     // ── WebSocket ─────────────────────────────────────────────────────────
     private inner class Sockets {
         private val lock = ReentrantLock()
@@ -520,7 +534,7 @@ internal class PluginHostApi(
         val HASHES = mapOf("md5" to "MD5", "sha1" to "SHA-1", "sha224" to "SHA-224", "sha256" to "SHA-256", "sha384" to "SHA-384", "sha512" to "SHA-512")
         val HMACS = mapOf("md5" to "HmacMD5", "sha1" to "HmacSHA1", "sha224" to "HmacSHA224", "sha256" to "HmacSHA256", "sha384" to "HmacSHA384", "sha512" to "HmacSHA512")
         val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
-        val BODY_METHODS = setOf("POST", "PUT", "PATCH", "PROPPATCH", "REPORT")
+        val BODY_METHODS = setOf("POST", "PUT", "PATCH", "PROPFIND", "PROPPATCH", "REPORT")
         val FORBIDDEN_HEADERS = setOf("host", "connection", "content-length", "transfer-encoding", "upgrade", "keep-alive", "te", "trailer", "accept-encoding", "expect")
         val TEXTUAL = Regex("^text/|json|xml|javascript|ecmascript|x-www-form-urlencoded|graphql")
     }

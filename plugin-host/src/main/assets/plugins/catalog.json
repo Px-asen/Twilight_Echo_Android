@@ -37,6 +37,108 @@
       },
       "sourceUrl": "asset:ncm.tep",
       "checksumSha256": "93a1fbf2df36fa2b287c308393b557183a1fe36e38e85e29d212332d02c6b1fa"
+    },
+    {
+      "id": "com.twilightecho.provider.webdav",
+      "name": "WebDAV",
+      "version": "1.0.0",
+      "description": "连接 WebDAV 服务器浏览音乐文件夹，支持目录浏览、搜索、无损串流与同目录 .lrc 歌词。",
+      "author": "Twilight Echo",
+      "license": "Apache-2.0",
+      "type": [
+        "provider"
+      ],
+      "main": "android.js",
+      "engines": {
+        "twilightEcho": ">=0.20.0"
+      },
+      "apiVersion": 2,
+      "permissions": [
+        "network",
+        "settings"
+      ],
+      "androidRuntime": {
+        "apiVersion": 2,
+        "entry": "android.js",
+        "permissions": [
+          "network",
+          "settings"
+        ],
+        "networkHosts": [],
+        "mediaHosts": [],
+        "cleartextHosts": [],
+        "userServer": true
+      },
+      "sourceUrl": "asset:webdav.tep",
+      "checksumSha256": "f79e92142c4a9d8b2555e1fa808e80400dac213b5fb2503260f10fe1f53a6a65"
+    },
+    {
+      "id": "com.twilightecho.provider.subsonic",
+      "name": "Subsonic / Navidrome",
+      "version": "1.0.0",
+      "description": "连接 Subsonic、OpenSubsonic 与 Navidrome 个人音乐服务器，支持曲库浏览、搜索、无损串流与歌词。",
+      "author": "Twilight Echo",
+      "license": "Apache-2.0",
+      "type": [
+        "provider"
+      ],
+      "main": "android.js",
+      "engines": {
+        "twilightEcho": ">=0.20.0"
+      },
+      "apiVersion": 2,
+      "permissions": [
+        "network",
+        "settings"
+      ],
+      "androidRuntime": {
+        "apiVersion": 2,
+        "entry": "android.js",
+        "permissions": [
+          "network",
+          "settings"
+        ],
+        "networkHosts": [],
+        "mediaHosts": [],
+        "cleartextHosts": [],
+        "userServer": true
+      },
+      "sourceUrl": "asset:subsonic.tep",
+      "checksumSha256": "bbc68f58e6a2ebd31fbfa69fb60ff846bf1ada67cd41d399bfa4072d8fb5c5f5"
+    },
+    {
+      "id": "com.twilightecho.provider.jellyfin",
+      "name": "Jellyfin",
+      "version": "1.0.0",
+      "description": "连接 Jellyfin 媒体服务器，支持音乐库浏览、收藏与歌单同步、搜索、无损串流及时间轴歌词。",
+      "author": "Twilight Echo",
+      "license": "Apache-2.0",
+      "type": [
+        "provider"
+      ],
+      "main": "android.js",
+      "engines": {
+        "twilightEcho": ">=0.20.0"
+      },
+      "apiVersion": 2,
+      "permissions": [
+        "network",
+        "settings"
+      ],
+      "androidRuntime": {
+        "apiVersion": 2,
+        "entry": "android.js",
+        "permissions": [
+          "network",
+          "settings"
+        ],
+        "networkHosts": [],
+        "mediaHosts": [],
+        "cleartextHosts": [],
+        "userServer": true
+      },
+      "sourceUrl": "asset:jellyfin.tep",
+      "checksumSha256": "dc0d73a01977ccc58eb3b28690b71577c48aea2b0fe0e5c962fd42e37d0df2ea"
     }
   ]
 }

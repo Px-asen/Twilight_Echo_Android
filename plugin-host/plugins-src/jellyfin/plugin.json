@@ -1,0 +1,32 @@
+{
+  "id": "com.twilightecho.provider.jellyfin",
+  "name": "Jellyfin",
+  "version": "1.0.0",
+  "description": "连接 Jellyfin 媒体服务器，支持音乐库浏览、收藏与歌单同步、搜索、无损串流及时间轴歌词。",
+  "author": "Twilight Echo",
+  "license": "Apache-2.0",
+  "type": [
+    "provider"
+  ],
+  "main": "android.js",
+  "engines": {
+    "twilightEcho": ">=0.20.0"
+  },
+  "apiVersion": 2,
+  "permissions": [
+    "network",
+    "settings"
+  ],
+  "androidRuntime": {
+    "apiVersion": 2,
+    "entry": "android.js",
+    "permissions": [
+      "network",
+      "settings"
+    ],
+    "networkHosts": [],
+    "mediaHosts": [],
+    "cleartextHosts": [],
+    "userServer": true
+  }
+}
