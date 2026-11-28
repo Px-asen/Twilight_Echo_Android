@@ -152,6 +152,9 @@ private fun sortFieldLabel(field: CollectionSortField) = when (field) {
     CollectionSortField.TITLE -> "歌曲名称"
     CollectionSortField.ARTIST -> "歌手名称"
     CollectionSortField.ALBUM -> "专辑名称"
+    CollectionSortField.YEAR -> "发行年份"
+    CollectionSortField.ADDED_AT -> "添加时间"
+    CollectionSortField.TRACK_NUMBER -> "音轨编号"
 }
 
 private fun sortLabel(sort: CollectionSort): String = if (sort.field == CollectionSortField.ORIGINAL)

@@ -15,13 +15,26 @@ internal fun browseCollection(tracks: List<CoreTrackView>, query: String, sort: 
     }
     if (sort.field == CollectionSortField.ORIGINAL) return if (sort.descending) matches.asReversed() else matches
     val collator = Collator.getInstance(Locale.CHINA).apply { strength = Collator.PRIMARY }
-    fun key(track: CoreTrackView) = when (sort.field) {
-        CollectionSortField.TITLE -> track.title
-        CollectionSortField.ARTIST -> track.artist
-        CollectionSortField.ALBUM -> track.album
-        CollectionSortField.ORIGINAL -> ""
+    val comparator = when (sort.field) {
+        CollectionSortField.ADDED_AT -> Comparator<CoreTrackView> { a, b ->
+            compareValues(a.addedAt ?: 0L, b.addedAt ?: 0L)
+        }
+        CollectionSortField.TRACK_NUMBER -> Comparator<CoreTrackView> { a, b ->
+            val discCmp = compareValues(a.discNumber ?: 1, b.discNumber ?: 1)
+            if (discCmp != 0) discCmp
+            else {
+                val trackCmp = compareValues(a.trackNumber ?: Int.MAX_VALUE, b.trackNumber ?: Int.MAX_VALUE)
+                if (trackCmp != 0) trackCmp else collator.compare(a.title, b.title)
+            }
+        }
+        CollectionSortField.YEAR -> Comparator<CoreTrackView> { a, b ->
+            collator.compare(a.releaseDate.orEmpty(), b.releaseDate.orEmpty())
+        }
+        CollectionSortField.TITLE -> Comparator<CoreTrackView> { a, b -> collator.compare(a.title, b.title) }
+        CollectionSortField.ARTIST -> Comparator<CoreTrackView> { a, b -> collator.compare(a.artist, b.artist) }
+        CollectionSortField.ALBUM -> Comparator<CoreTrackView> { a, b -> collator.compare(a.album, b.album) }
+        CollectionSortField.ORIGINAL -> Comparator<CoreTrackView> { _, _ -> 0 }
     }
-    val comparator = Comparator<CoreTrackView> { a, b -> collator.compare(key(a), key(b)) }
     return matches.sortedWith(if (sort.descending) comparator.reversed() else comparator)
 }
 

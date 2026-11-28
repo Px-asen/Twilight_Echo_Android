@@ -54,9 +54,15 @@ interface CoreClient {
 
     /** Replaces the library membership, or with [merge] adds/updates rows and keeps the rest. */
     suspend fun syncLocalTracks(tracks: List<CoreTrackView>, merge: Boolean = false): Result<CoreResponseEnvelope>
+    suspend fun syncLocalTracks(
+        tracks: List<CoreTrackView>,
+        merge: Boolean = false,
+        persist: Boolean = true
+    ): Result<CoreResponseEnvelope> = syncLocalTracks(tracks, merge)
     suspend fun searchTracks(query: String): Result<CoreLibrarySearchPage>
     suspend fun searchTracksPage(query: String, offset: Int, limit: Int): Result<CoreLibrarySearchPage> = searchTracks(query)
     suspend fun toggleFavorite(trackId: String): Result<CoreResponseEnvelope>
+    suspend fun toggleFavorite(track: CoreTrackView): Result<CoreResponseEnvelope> = toggleFavorite(track.id)
     suspend fun addBookmark(trackId: String, positionSec: Double, label: String): Result<CoreResponseEnvelope>
     suspend fun removeBookmark(bookmarkId: String): Result<CoreResponseEnvelope>
 
@@ -64,10 +70,28 @@ interface CoreClient {
     suspend fun queryCollections(): Result<CoreCollectionsView>
     suspend fun listPlaylists(): Result<List<CorePlaylistView>>
     suspend fun createPlaylist(name: String, trackIds: List<String> = emptyList()): Result<CoreResponseEnvelope>
+    suspend fun createPlaylistWithTracks(name: String, tracks: List<CoreTrackView>): Result<CoreResponseEnvelope> =
+        createPlaylist(name, tracks.map { it.id })
     suspend fun deletePlaylist(playlistId: String): Result<CoreResponseEnvelope>
     suspend fun renamePlaylist(playlistId: String, name: String): Result<CoreResponseEnvelope>
     suspend fun addTracksToPlaylist(playlistId: String, trackIds: List<String>): Result<CoreResponseEnvelope>
+    suspend fun addTracksToPlaylistWithSnapshots(playlistId: String, tracks: List<CoreTrackView>): Result<CoreResponseEnvelope> =
+        addTracksToPlaylist(playlistId, tracks.map { it.id })
     suspend fun removeTrackFromPlaylist(playlistId: String, trackId: String): Result<CoreResponseEnvelope>
+    suspend fun exportPlaylist(playlistId: String, format: String): Result<String> =
+        Result.failure(UnsupportedOperationException("playlists.export not implemented"))
+    suspend fun importPlaylistDocument(
+        playlistId: String?,
+        fileName: String,
+        contents: String
+    ): Result<CorePlaylistImportResult> = importPlaylistDocument(playlistId, fileName, contents, emptyList())
+    suspend fun importPlaylistDocument(
+        playlistId: String?,
+        fileName: String,
+        contents: String,
+        resolvedTracks: List<CoreTrackView>
+    ): Result<CorePlaylistImportResult> =
+        Result.failure(UnsupportedOperationException("playlists.importDocument not implemented"))
     suspend fun setEqConfig(config: CoreEqConfigView): Result<CoreResponseEnvelope>
     suspend fun getEqConfig(): Result<CoreEqConfigView>
     suspend fun getCurrentLyrics(trackId: String? = null): Result<CoreLyricsView> =
@@ -87,6 +111,7 @@ class DefaultCoreClient(
 ) : CoreClient {
 
     private val reconcileMutex = Mutex()
+    private val queueSpanLock = Any()
     // Several clients share one runtime; identity can also be reused after client recreation.
     private val requestPrefix = "req-${UUID.randomUUID()}"
     private val requestCounter = AtomicLong(1L)
@@ -96,6 +121,8 @@ class DefaultCoreClient(
     private var currentEpoch: CoreEpoch = "epoch-boot"
     private var lastAppliedSequence: Long = -1L
     private var sourceGeneration = transport.generation
+    private var loadedQueueId: String? = null
+    private var loadedQueueSpanEnd: Int = 50
 
     private val _snapshot = MutableStateFlow<CoreSnapshot?>(null)
     override val snapshot: StateFlow<CoreSnapshot?> = _snapshot.asStateFlow()
@@ -209,6 +236,29 @@ class DefaultCoreClient(
     }
 
     override suspend fun queryQueueWindow(offset: Int, limit: Int): CoreResult<CoreQueueWindowView> {
+        val result = fetchQueueWindowSlice(offset, limit)
+        if (result is CoreResult.Success) {
+            val window = result.value
+            val currentQueue = _snapshot.value?.queue
+            val currentQueueId = currentQueue?.id ?: window.queueId
+            if (window.queueId == currentQueueId) {
+                val maxTotal = (currentQueue?.total ?: window.total).coerceAtLeast(50)
+                synchronized(queueSpanLock) {
+                    if (loadedQueueId != window.queueId) {
+                        loadedQueueId = window.queueId
+                        loadedQueueSpanEnd = 50
+                    }
+                    loadedQueueSpanEnd = maxOf(loadedQueueSpanEnd, offset + window.items.size)
+                        .coerceAtMost(maxTotal)
+                        .coerceAtLeast(50)
+                }
+            }
+            _queueWindow.value = window
+        }
+        return result
+    }
+
+    private suspend fun fetchQueueWindowSlice(offset: Int, limit: Int): CoreResult<CoreQueueWindowView> {
         resetChangedSource()
         val origin = transport.generation
         val requestId = nextRequestId()
@@ -242,7 +292,6 @@ class DefaultCoreClient(
                 if (current?.queue != null) return@runCatchingView CoreResult.Failure(
                     CoreErrorView(CoreErrorCode.STALE_REVISION, "队列已变化，请重新选择"), response.epoch)
             }
-            _queueWindow.value = window
             CoreResult.Success(window, response.epoch)
         }.getOrElse { err ->
             CoreResult.Failure(
@@ -252,13 +301,21 @@ class DefaultCoreClient(
         }
     }
 
-    override suspend fun syncLocalTracks(tracks: List<CoreTrackView>, merge: Boolean): Result<CoreResponseEnvelope> {
+    override suspend fun syncLocalTracks(tracks: List<CoreTrackView>, merge: Boolean): Result<CoreResponseEnvelope> =
+        syncLocalTracks(tracks, merge, persist = true)
+
+    override suspend fun syncLocalTracks(
+        tracks: List<CoreTrackView>,
+        merge: Boolean,
+        persist: Boolean
+    ): Result<CoreResponseEnvelope> {
         val requestId = nextRequestId()
         val origin = transport.generation
         val payload = withContext(processingDispatcher) {
             buildJsonObject {
                 put("tracks", buildJsonArray { tracks.forEach { add(json.encodeToJsonElement(it)) } })
                 if (merge) put("merge", JsonPrimitive(true))
+                if (!persist) put("persist", JsonPrimitive(false))
             }
         }
         if (origin != transport.generation) return Result.failure(CoreRequestException(
@@ -310,6 +367,25 @@ class DefaultCoreClient(
         val requestId = nextRequestId()
         val payload = buildJsonObject {
             put("trackId", JsonPrimitive(trackId))
+        }
+        val envelope = CoreRequestEnvelope(
+            requestId = requestId,
+            commandId = "cmd-${UUID.randomUUID()}",
+            epoch = currentEpoch,
+            kind = "command",
+            name = "playlists.toggleFavorite",
+            payload = payload
+        )
+        return sendEnvelopeAndExtractResponse(envelope)
+    }
+
+    override suspend fun toggleFavorite(track: CoreTrackView): Result<CoreResponseEnvelope> {
+        val requestId = nextRequestId()
+        val payload = withContext(processingDispatcher) {
+            buildJsonObject {
+                put("trackId", JsonPrimitive(track.id))
+                if (!transport.isRemote) put("track", json.encodeToJsonElement(track))
+            }
         }
         val envelope = CoreRequestEnvelope(
             requestId = requestId,
@@ -423,6 +499,31 @@ class DefaultCoreClient(
         return sendEnvelopeAndExtractResponse(envelope)
     }
 
+    override suspend fun createPlaylistWithTracks(
+        name: String,
+        tracks: List<CoreTrackView>
+    ): Result<CoreResponseEnvelope> {
+        val requestId = nextRequestId()
+        val payload = withContext(processingDispatcher) {
+            buildJsonObject {
+                put("name", JsonPrimitive(name))
+                put("trackIds", buildJsonArray { tracks.forEach { add(JsonPrimitive(it.id)) } })
+                if (!transport.isRemote) {
+                    put("tracks", buildJsonArray { tracks.forEach { add(json.encodeToJsonElement(it)) } })
+                }
+            }
+        }
+        val envelope = CoreRequestEnvelope(
+            requestId = requestId,
+            commandId = "cmd-${UUID.randomUUID()}",
+            epoch = currentEpoch,
+            kind = "command",
+            name = "playlists.create",
+            payload = payload
+        )
+        return sendEnvelopeAndExtractResponse(envelope)
+    }
+
     override suspend fun deletePlaylist(playlistId: String): Result<CoreResponseEnvelope> {
         val requestId = nextRequestId()
         val payload = buildJsonObject {
@@ -484,6 +585,31 @@ class DefaultCoreClient(
         return sendEnvelopeAndExtractResponse(envelope)
     }
 
+    override suspend fun addTracksToPlaylistWithSnapshots(
+        playlistId: String,
+        tracks: List<CoreTrackView>
+    ): Result<CoreResponseEnvelope> {
+        val requestId = nextRequestId()
+        val payload = withContext(processingDispatcher) {
+            buildJsonObject {
+                put("playlistId", JsonPrimitive(playlistId))
+                put("trackIds", buildJsonArray { tracks.forEach { add(JsonPrimitive(it.id)) } })
+                if (!transport.isRemote) {
+                    put("tracks", buildJsonArray { tracks.forEach { add(json.encodeToJsonElement(it)) } })
+                }
+            }
+        }
+        val envelope = CoreRequestEnvelope(
+            requestId = requestId,
+            commandId = "cmd-${UUID.randomUUID()}",
+            epoch = currentEpoch,
+            kind = "command",
+            name = "playlists.addTracks",
+            payload = payload
+        )
+        return sendEnvelopeAndExtractResponse(envelope)
+    }
+
     override suspend fun removeTrackFromPlaylist(
         playlistId: String,
         trackId: String
@@ -502,6 +628,104 @@ class DefaultCoreClient(
             payload = payload
         )
         return sendEnvelopeAndExtractResponse(envelope)
+    }
+
+    override suspend fun exportPlaylist(playlistId: String, format: String): Result<String> {
+        resetChangedSource()
+        val requestId = nextRequestId()
+        val payload = buildJsonObject {
+            put("playlistId", JsonPrimitive(playlistId))
+            put("format", JsonPrimitive(format))
+        }
+        val envelope = CoreRequestEnvelope(
+            requestId = requestId,
+            epoch = currentEpoch,
+            kind = "query",
+            name = "playlists.export",
+            payload = payload
+        )
+        val response = transport.sendRequest(envelope)
+        if (!response.ok || response.value == null) {
+            val error = response.error
+            return Result.failure(
+                if (error != null) CoreRequestException(error)
+                else IllegalStateException("Failed to execute playlists.export")
+            )
+        }
+        return runCatchingView {
+            when (val value = response.value) {
+                is JsonPrimitive -> value.content
+                is JsonObject -> value["contents"]?.let { elem ->
+                    (elem as? JsonPrimitive)?.content
+                } ?: error("Missing contents in playlists.export response")
+                else -> error("Unexpected playlists.export response payload")
+            }
+        }
+    }
+
+    override suspend fun importPlaylistDocument(
+        playlistId: String?,
+        fileName: String,
+        contents: String
+    ): Result<CorePlaylistImportResult> =
+        importPlaylistDocument(playlistId, fileName, contents, emptyList())
+
+    override suspend fun importPlaylistDocument(
+        playlistId: String?,
+        fileName: String,
+        contents: String,
+        resolvedTracks: List<CoreTrackView>
+    ): Result<CorePlaylistImportResult> {
+        resetChangedSource()
+        val origin = transport.generation
+        val requestId = nextRequestId()
+        val payload = withContext(processingDispatcher) {
+            buildJsonObject {
+                playlistId?.takeIf { it.isNotBlank() }?.let { put("playlistId", JsonPrimitive(it)) }
+                put("fileName", JsonPrimitive(fileName))
+                put("contents", JsonPrimitive(contents))
+                if (resolvedTracks.isNotEmpty() && !transport.isRemote) {
+                    put("resolvedTracks", buildJsonArray {
+                        resolvedTracks.forEach { add(json.encodeToJsonElement(it)) }
+                    })
+                }
+            }
+        }
+        if (origin != transport.generation) {
+            return Result.failure(CoreRequestException(CoreErrorView(CoreErrorCode.CANCELLED, "播放来源已切换，请重新选择")))
+        }
+        val envelope = CoreRequestEnvelope(
+            requestId = requestId,
+            commandId = "cmd-${UUID.randomUUID()}",
+            epoch = currentEpoch,
+            kind = "command",
+            name = "playlists.importDocument",
+            payload = payload
+        )
+        val response = transport.sendRequest(envelope)
+        if (!response.ok) {
+            val error = response.error
+            return Result.failure(
+                if (error != null) CoreRequestException(error)
+                else IllegalStateException("Command playlists.importDocument failed")
+            )
+        }
+        val valueObj = (response.value as? JsonObject)
+            ?: return Result.failure(IllegalStateException("Missing playlists.importDocument response"))
+        valueObj["snapshot"]?.let { snapshotElem ->
+            runCatchingView {
+                decodeView<CoreSnapshot>(snapshotElem)
+            }.getOrNull()?.let { inlineSnapshot ->
+                applySnapshotIfNewer(inlineSnapshot, forceEpochReset = false, expectedGeneration = origin)
+            }
+        }
+        if (origin != transport.generation) {
+            return Result.failure(CoreRequestException(CoreErrorView(CoreErrorCode.CANCELLED, "播放来源已切换，请重新选择")))
+        }
+        return runCatchingView {
+            val target = (valueObj["result"] as? JsonObject) ?: valueObj
+            decodeView<CorePlaylistImportResult>(target)
+        }
     }
 
     override suspend fun setEqConfig(config: CoreEqConfigView): Result<CoreResponseEnvelope> {
@@ -701,13 +925,22 @@ class DefaultCoreClient(
         }
         val epochChanged = merged.epoch != currentEpoch
         if (epochChanged || lastAppliedSequence < 0L || (forceEpochReset && merged.sequence == lastAppliedSequence)) {
-            if (epochChanged) _queueWindow.value = CoreQueueWindowView()
+            if (epochChanged) {
+                _queueWindow.value = CoreQueueWindowView()
+                synchronized(queueSpanLock) {
+                    loadedQueueId = null
+                    loadedQueueSpanEnd = 50
+                }
+            } else {
+                updateQueueSpanForQueue(merged.queue)
+            }
             currentEpoch = merged.epoch
             lastAppliedSequence = merged.sequence
             _snapshot.value = merged
             return@withLock true
         }
         if (merged.sequence > lastAppliedSequence) {
+            updateQueueSpanForQueue(merged.queue)
             lastAppliedSequence = merged.sequence
             _snapshot.value = merged
             return@withLock true
@@ -715,11 +948,70 @@ class DefaultCoreClient(
         false
     }
 
+    private fun updateQueueSpanForQueue(queue: CoreQueueReference?) {
+        synchronized(queueSpanLock) {
+            if (queue == null) {
+                loadedQueueId = null
+                loadedQueueSpanEnd = 50
+            } else if (queue.id != loadedQueueId) {
+                loadedQueueId = queue.id
+                loadedQueueSpanEnd = 50
+            } else {
+                loadedQueueSpanEnd = loadedQueueSpanEnd
+                    .coerceAtMost(queue.total.coerceAtLeast(50))
+                    .coerceAtLeast(50)
+            }
+        }
+    }
+
     private suspend fun refreshQueueWindowForSnapshot(snapshot: CoreSnapshot) {
-        if (snapshot.queue != null) {
-            queryQueueWindow(offset = 0, limit = 50)
-        } else {
+        val queue = snapshot.queue
+        if (queue == null) {
+            synchronized(queueSpanLock) {
+                loadedQueueId = null
+                loadedQueueSpanEnd = 50
+            }
             _queueWindow.value = CoreQueueWindowView()
+            return
+        }
+        val targetSpan = synchronized(queueSpanLock) {
+            if (queue.id != loadedQueueId) {
+                loadedQueueId = queue.id
+                loadedQueueSpanEnd = 50
+            } else {
+                loadedQueueSpanEnd = loadedQueueSpanEnd
+                    .coerceAtMost(queue.total.coerceAtLeast(50))
+                    .coerceAtLeast(50)
+            }
+            loadedQueueSpanEnd
+        }
+        if (targetSpan <= 1000) {
+            queryQueueWindow(offset = 0, limit = targetSpan)
+            return
+        }
+        val origin = transport.generation
+        val merged = mutableListOf<CoreQueueEntryView>()
+        var pageOffset = 0
+        var lastWindow: CoreQueueWindowView? = null
+        while (pageOffset < targetSpan) {
+            val pageLimit = minOf(1000, targetSpan - pageOffset)
+            val result = fetchQueueWindowSlice(offset = pageOffset, limit = pageLimit)
+            if (result !is CoreResult.Success) return
+            if (origin != transport.generation) return
+            val currentQueue = _snapshot.value?.queue
+            if (currentQueue == null || currentQueue.id != queue.id || currentQueue.revision != queue.revision) return
+            val page = result.value
+            lastWindow = page
+            merged.addAll(page.items)
+            if (page.items.isEmpty() || page.items.size < pageLimit) break
+            pageOffset += page.items.size
+        }
+        lastWindow?.let { window ->
+            _queueWindow.value = window.copy(
+                offset = 0,
+                limit = merged.size,
+                items = merged
+            )
         }
     }
 
@@ -728,6 +1020,10 @@ class DefaultCoreClient(
         sourceGeneration = transport.generation
         currentEpoch = "epoch-boot"
         lastAppliedSequence = -1L
+        synchronized(queueSpanLock) {
+            loadedQueueId = null
+            loadedQueueSpanEnd = 50
+        }
         _snapshot.value = null
         _queueWindow.value = CoreQueueWindowView()
     }

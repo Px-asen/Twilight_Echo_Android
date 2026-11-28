@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
@@ -127,5 +128,54 @@ class CoreQueueEditsTest {
         assertEquals("default", payload["id"]?.jsonPrimitive?.content)
         assertEquals(12L, payload["revision"]?.jsonPrimitive?.long)
         assertEquals("remove", payload["edit"]?.jsonObject?.get("kind")?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `move and undo build valid wire payloads with explicit JsonNull when appending to end`() {
+        val moveBefore = CoreQueueEdits.move(entryId = "occ-3", beforeEntryId = "occ-1")
+        assertEquals(setOf("kind", "entryId", "beforeEntryId"), moveBefore.keys)
+        assertEquals("move", moveBefore["kind"]?.jsonPrimitive?.content)
+        assertEquals("occ-3", moveBefore["entryId"]?.jsonPrimitive?.content)
+        assertEquals("occ-1", moveBefore["beforeEntryId"]?.jsonPrimitive?.content)
+
+        val moveEnd = CoreQueueEdits.move(entryId = "occ-1", beforeEntryId = null)
+        assertEquals(setOf("kind", "entryId", "beforeEntryId"), moveEnd.keys)
+        assertEquals("move", moveEnd["kind"]?.jsonPrimitive?.content)
+        assertEquals("occ-1", moveEnd["entryId"]?.jsonPrimitive?.content)
+        assertEquals(JsonNull, moveEnd["beforeEntryId"])
+
+        val undo = CoreQueueEdits.undo()
+        assertEquals(setOf("kind"), undo.keys)
+        assertEquals("undo", undo["kind"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `insertTracks forwards extended lyrics and ReplayGain fields in snapshot`() {
+        val track = CoreTrackView(
+            id = "local:99",
+            title = "Loudness Track",
+            relativePath = "Artist/Album/01.flac",
+            hasEmbeddedLyrics = true,
+            localLyricsUri = "content://lyrics/01.lrc",
+            embeddedLyricsText = "[00:01.00]Hello",
+            replayGainTrackGainDb = -4.2,
+            replayGainAlbumGainDb = -5.1,
+            r128TrackGainDb = -1.5,
+            r128AlbumGainDb = -2.0,
+            measuredIntegratedLufs = -13.8,
+            measuredTruePeakDb = -0.9
+        )
+        val edit = CoreQueueEdits.insertTracks(listOf(track))
+        val snapshot = (edit["items"] as JsonArray).single().jsonObject["snapshot"]!!.jsonObject
+        assertEquals("Artist/Album/01.flac", snapshot["relativePath"]?.jsonPrimitive?.content)
+        assertEquals(true, snapshot["hasEmbeddedLyrics"]?.jsonPrimitive?.content?.toBooleanStrictOrNull())
+        assertEquals("content://lyrics/01.lrc", snapshot["localLyricsUri"]?.jsonPrimitive?.content)
+        assertEquals("[00:01.00]Hello", snapshot["embeddedLyricsText"]?.jsonPrimitive?.content)
+        assertEquals(-4.2, snapshot["replayGainTrackGainDb"]!!.jsonPrimitive.double, 0.0001)
+        assertEquals(-5.1, snapshot["replayGainAlbumGainDb"]!!.jsonPrimitive.double, 0.0001)
+        assertEquals(-1.5, snapshot["r128TrackGainDb"]!!.jsonPrimitive.double, 0.0001)
+        assertEquals(-2.0, snapshot["r128AlbumGainDb"]!!.jsonPrimitive.double, 0.0001)
+        assertEquals(-13.8, snapshot["measuredIntegratedLufs"]!!.jsonPrimitive.double, 0.0001)
+        assertEquals(-0.9, snapshot["measuredTruePeakDb"]!!.jsonPrimitive.double, 0.0001)
     }
 }

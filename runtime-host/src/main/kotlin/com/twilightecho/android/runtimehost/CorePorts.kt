@@ -194,7 +194,11 @@ data class AudioSnapshot(
     val autoMixPlanId: Long = 0,
     val autoMixDurationSeconds: Double = 0.0,
     val autoMixDecodeMs: Long = 0,
-    val autoMixPrepareMs: Long = 0
+    val autoMixPrepareMs: Long = 0,
+    val diagnosticLastError: String? = null,
+    val deviceLostCount: Long = 0L,
+    val sessionUnderrunCount: Long = 0L,
+    val lifetimeUnderrunCount: Long = 0L
 )
 
 @Serializable

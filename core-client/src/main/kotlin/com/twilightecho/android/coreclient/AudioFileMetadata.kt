@@ -1,5 +1,6 @@
 package com.twilightecho.android.coreclient
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** Container metadata from the shared reader. DSD sampleRate is the bit clock, not a PCM carrier rate. */
@@ -28,7 +29,14 @@ data class AudioFileMetadata(
     val isDsd: Boolean = false,
     val dsdRate: Int = 0,
     val isoTracks: List<AudioFileMetadata> = emptyList(),
-    val error: String = ""
+    val error: String = "",
+    @SerialName("replayGainTrackGain") val replayGainTrackGainDb: Double? = null,
+    @SerialName("replayGainAlbumGain") val replayGainAlbumGainDb: Double? = null,
+    @SerialName("r128TrackGain") val r128TrackGainDb: Double? = null,
+    @SerialName("r128AlbumGain") val r128AlbumGainDb: Double? = null,
+    val replayGainTrackPeak: Double? = null,
+    val replayGainAlbumPeak: Double? = null,
+    val embeddedLyrics: String? = null
 )
 
 data class SacdTrackSource(val source: String, val area: String, val track: Int) {

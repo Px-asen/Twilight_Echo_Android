@@ -9,7 +9,10 @@ enum class AccentSource { COVER, CUSTOM }
 enum class BackgroundStyle { COVER, IMAGE, SOLID }
 
 @Serializable
-enum class CollectionSortField { ORIGINAL, TITLE, ARTIST, ALBUM }
+enum class ThemeMode { DARK, AMOLED_BLACK, LIGHT, SYSTEM }
+
+@Serializable
+enum class CollectionSortField { ORIGINAL, TITLE, ARTIST, ALBUM, YEAR, ADDED_AT, TRACK_NUMBER }
 
 @Serializable
 data class CollectionSort(val field: CollectionSortField = CollectionSortField.ORIGINAL,
@@ -34,7 +37,10 @@ data class AppearancePreferences(
     /** Container fills only. Text, icons and album artwork retain their original opacity. */
     val contentOpacity: Float = 0.86f,
     /** Hide the phone's status bar while keeping system navigation available. */
-    val immersiveMode: Boolean = false
+    val immersiveMode: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val useSystemDynamicColor: Boolean = false,
+    val coverSwipeSwitchesTrack: Boolean = true
 ) {
     fun normalized() = copy(
         accentArgb = accentArgb or (0xFF shl 24), backgroundArgb = backgroundArgb or (0xFF shl 24),
@@ -49,12 +55,15 @@ data class LyricsPreferences(
     val blurDp: Float = 4f,
     val lineSpacingDp: Float = 26f,
     val showTranslation: Boolean = true,
-    val translationSizeSp: Float = 17f
+    val translationSizeSp: Float = 17f,
+    val showRomanization: Boolean = false,
+    val lyricOffsetMs: Long = 0L
 ) {
     fun normalized() = copy(fontSizeSp = fontSizeSp.finiteOr(30f).coerceIn(22f, 46f),
         fontWeight = fontWeight.coerceIn(400, 900), blurDp = blurDp.finiteOr(4f).coerceIn(0f, 8f),
         lineSpacingDp = lineSpacingDp.finiteOr(26f).coerceIn(12f, 44f),
-        translationSizeSp = translationSizeSp.finiteOr(17f).coerceIn(14f, 26f))
+        translationSizeSp = translationSizeSp.finiteOr(17f).coerceIn(14f, 26f),
+        lyricOffsetMs = lyricOffsetMs.coerceIn(-30_000L, 30_000L))
 }
 
 @Serializable
@@ -84,10 +93,14 @@ data class UserPreferences(
     val mobileNetwork: MobileNetworkPreferences = MobileNetworkPreferences(),
     val desktopExternalUrls: Map<String, String> = emptyMap(),
     /** Home playlist IDs, most recently pinned first, scoped to provider plugin and account. */
-    val homePlaylistPins: Map<String, List<String>> = emptyMap()
+    val homePlaylistPins: Map<String, List<String>> = emptyMap(),
+    val useOpenSlEsFallback: Boolean = false,
+    val useMediaStoreFastIndex: Boolean = false,
+    val streamingCacheLimitBytes: Long = 512L * 1024 * 1024
 ) {
     fun normalized() = copy(appearance = appearance.normalized(), lyrics = lyrics.normalized(),
-        outputPresets = outputPresets.normalized(), mobileNetwork = mobileNetwork.normalized())
+        outputPresets = outputPresets.normalized(), mobileNetwork = mobileNetwork.normalized(),
+        streamingCacheLimitBytes = streamingCacheLimitBytes.coerceIn(64L * 1024 * 1024, 16L * 1024 * 1024 * 1024))
 }
 
 fun UserPreferences.homePlaylistPinsFor(pluginId: String, accountId: String?): List<String> =

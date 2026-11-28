@@ -443,6 +443,20 @@ object CoreQueueEdits {
         put("kind", JsonPrimitive("clear"))
     }
 
+    fun undo(): JsonObject = buildJsonObject {
+        put("kind", JsonPrimitive("undo"))
+    }
+
+    fun move(entryId: String, beforeEntryId: String?): JsonObject = buildJsonObject {
+        require(entryId.isNotBlank()) { "queue.edit move requires non-blank entryId" }
+        put("kind", JsonPrimitive("move"))
+        put("entryId", JsonPrimitive(entryId))
+        put(
+            "beforeEntryId",
+            beforeEntryId?.takeIf { it.isNotBlank() }?.let(::JsonPrimitive) ?: JsonNull
+        )
+    }
+
     fun remove(entryIds: List<String>): JsonObject = buildJsonObject {
         put("kind", JsonPrimitive("remove"))
         put("entryIds", buildJsonArray { entryIds.forEach { add(JsonPrimitive(it)) } })
@@ -519,6 +533,16 @@ object CoreQueueEdits {
             track.bitrate?.takeIf { it > 0.0 }?.let { put("bitrate", JsonPrimitive(it)) }
             track.bpm?.takeIf { it > 0.0 }?.let { put("bpm", JsonPrimitive(it)) }
             track.addedAt?.takeIf { it >= 0L }?.let { put("addedAt", JsonPrimitive(it)) }
+            track.relativePath?.takeIf { it.isNotBlank() }?.let { put("relativePath", JsonPrimitive(it)) }
+            if (track.hasEmbeddedLyrics) put("hasEmbeddedLyrics", JsonPrimitive(true))
+            track.localLyricsUri?.takeIf { it.isNotBlank() }?.let { put("localLyricsUri", JsonPrimitive(it)) }
+            track.embeddedLyricsText?.takeIf { it.isNotBlank() }?.let { put("embeddedLyricsText", JsonPrimitive(it)) }
+            track.replayGainTrackGainDb?.takeIf { it.isFinite() }?.let { put("replayGainTrackGainDb", JsonPrimitive(it)) }
+            track.replayGainAlbumGainDb?.takeIf { it.isFinite() }?.let { put("replayGainAlbumGainDb", JsonPrimitive(it)) }
+            track.r128TrackGainDb?.takeIf { it.isFinite() }?.let { put("r128TrackGainDb", JsonPrimitive(it)) }
+            track.r128AlbumGainDb?.takeIf { it.isFinite() }?.let { put("r128AlbumGainDb", JsonPrimitive(it)) }
+            track.measuredIntegratedLufs?.takeIf { it.isFinite() }?.let { put("measuredIntegratedLufs", JsonPrimitive(it)) }
+            track.measuredTruePeakDb?.takeIf { it.isFinite() }?.let { put("measuredTruePeakDb", JsonPrimitive(it)) }
             track.cueRange?.let { cue ->
                 put("cueRange", buildJsonObject {
                     put("startSeconds", JsonPrimitive(cue.startSeconds))

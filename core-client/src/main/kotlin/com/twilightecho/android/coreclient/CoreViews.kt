@@ -35,7 +35,17 @@ data class CoreTrackView(
     val bpm: Double? = null,
     val isrc: String? = null,
     val catalog: CatalogTrackReferences? = null,
-    val cueRange: CueRange? = null
+    val cueRange: CueRange? = null,
+    val relativePath: String? = null,
+    val hasEmbeddedLyrics: Boolean = false,
+    val localLyricsUri: String? = null,
+    val embeddedLyricsText: String? = null,
+    val replayGainTrackGainDb: Double? = null,
+    val replayGainAlbumGainDb: Double? = null,
+    val r128TrackGainDb: Double? = null,
+    val r128AlbumGainDb: Double? = null,
+    val measuredIntegratedLufs: Double? = null,
+    val measuredTruePeakDb: Double? = null
 )
 
 /**
@@ -208,10 +218,19 @@ data class CoreQueueWindowView(
  * Phase 2 DTOs: Synchronized Lyrics, Bookmarks, and Local Library Search Page.
  */
 @Serializable
+data class CoreLyricWord(
+    val startMs: Long,
+    val endMs: Long,
+    val text: String
+)
+
+@Serializable
 data class CoreLyricLine(
     val timeMs: Long,
     val text: String,
-    val translation: String? = null
+    val translation: String? = null,
+    val words: List<CoreLyricWord> = emptyList(),
+    val romanization: String? = null
 )
 
 @Serializable
@@ -250,6 +269,14 @@ data class CorePlaylistView(
     val trackIds: List<String> = emptyList(),
     val trackCount: Int = trackIds.size,
     val updatedAtMs: Long = 0L
+)
+
+@Serializable
+data class CorePlaylistImportResult(
+    val playlistId: String,
+    val importedCount: Int,
+    val unresolvedEntries: Int,
+    val warnings: List<String> = emptyList()
 )
 
 @Serializable

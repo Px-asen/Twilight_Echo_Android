@@ -100,4 +100,45 @@ class UserPreferencesTest {
         val cleared = decoded.copy(excludedLocalTrackIds = emptySet())
         assertTrue(cleared.excludedLocalTrackIds.isEmpty())
     }
+
+    @Test fun m1ThemeLyricsAudioAndSortExtensionsRoundTripAndNormalizeSafely() {
+        val oldDefaults = Json.decodeFromString<UserPreferences>("{}")
+        assertEquals(ThemeMode.DARK, oldDefaults.appearance.themeMode)
+        assertFalse(oldDefaults.appearance.useSystemDynamicColor)
+        assertTrue(oldDefaults.appearance.coverSwipeSwitchesTrack)
+        assertFalse(oldDefaults.lyrics.showRomanization)
+        assertEquals(0L, oldDefaults.lyrics.lyricOffsetMs)
+        assertFalse(oldDefaults.useOpenSlEsFallback)
+        assertFalse(oldDefaults.useMediaStoreFastIndex)
+        assertEquals(512L * 1024 * 1024, oldDefaults.streamingCacheLimitBytes)
+
+        val custom = UserPreferences(
+            appearance = AppearancePreferences(
+                themeMode = ThemeMode.AMOLED_BLACK,
+                useSystemDynamicColor = true,
+                coverSwipeSwitchesTrack = false
+            ),
+            lyrics = LyricsPreferences(showRomanization = true, lyricOffsetMs = 99_999L),
+            collectionSorts = mapOf(
+                "songs" to CollectionSort(CollectionSortField.YEAR, descending = true),
+                "recent" to CollectionSort(CollectionSortField.ADDED_AT, descending = true),
+                "album" to CollectionSort(CollectionSortField.TRACK_NUMBER, descending = false)
+            ),
+            useOpenSlEsFallback = true,
+            useMediaStoreFastIndex = true,
+            streamingCacheLimitBytes = 1024L // below 64 MiB min
+        ).normalized()
+
+        assertEquals(30_000L, custom.lyrics.lyricOffsetMs)
+        assertEquals(64L * 1024 * 1024, custom.streamingCacheLimitBytes)
+        val roundTripped = Json.decodeFromString<UserPreferences>(Json.encodeToString(custom))
+        assertEquals(custom, roundTripped)
+
+        val highBounds = UserPreferences(
+            lyrics = LyricsPreferences(lyricOffsetMs = -99_999L),
+            streamingCacheLimitBytes = 100L * 1024 * 1024 * 1024 // above 16 GiB max
+        ).normalized()
+        assertEquals(-30_000L, highBounds.lyrics.lyricOffsetMs)
+        assertEquals(16L * 1024 * 1024 * 1024, highBounds.streamingCacheLimitBytes)
+    }
 }
