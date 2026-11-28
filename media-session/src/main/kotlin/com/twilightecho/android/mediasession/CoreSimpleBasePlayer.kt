@@ -1,5 +1,6 @@
 package com.twilightecho.android.mediasession
 
+import android.content.Context
 import android.net.Uri
 import android.os.Looper
 import androidx.media3.common.C
@@ -48,7 +49,8 @@ class CoreSimpleBasePlayer(
     applicationLooper: Looper = Looper.getMainLooper(),
     private val artworkLoader: suspend (CoreTrackView) -> ByteArray? = { null },
     private val playRequest: suspend () -> Unit = { playbackHost.requestSystemFocusAndPlay() },
-    private val selectMediaItems: (suspend (List<MediaItem>, Int, Long) -> Unit)? = null
+    private val selectMediaItems: (suspend (List<MediaItem>, Int, Long) -> Unit)? = null,
+    private val context: Context? = null
 ) : SimpleBasePlayer(applicationLooper) {
 
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -187,7 +189,9 @@ class CoreSimpleBasePlayer(
         val previous = pendingSelection
         val selection = mainScope.async(start = CoroutineStart.LAZY) {
             try { previous?.await() } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { }
-            checkNotNull(selectMediaItems) { "曲库选歌不可用" }(mediaItems, startIndex, startPositionMs)
+            checkNotNull(selectMediaItems) {
+                context?.getString(R.string.media_library_unavailable_selection) ?: "曲库选歌不可用"
+            }(mediaItems, startIndex, startPositionMs)
             coreClient.reconcileState()
             latestSnapshot = coreClient.snapshot.value
             latestQueueWindow = coreClient.queueWindow.value

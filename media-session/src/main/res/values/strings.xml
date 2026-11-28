@@ -1,4 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="playback_notification_channel_name">音乐播放</string>
+    <string name="media_library_unavailable_selection">曲库选歌不可用</string>
+    <string name="car_root_subtitle">在此手机播放</string>
+    <string name="car_error_library_unavailable">曲库暂时不可用，请重试</string>
+    <string name="car_error_invalid_page">无效分页</string>
+    <string name="car_phone_music_title">此手机的音乐</string>
+    <string name="car_desktop_stream_subtitle">串流到此手机</string>
+    <string name="car_error_entry_expired">曲库入口已失效</string>
+    <string name="car_error_reopen_desktop">请重新打开电脑曲库</string>
+    <string name="car_error_desktop_disconnected">电脑未连接，请先在手机连接</string>
+    <string name="car_error_desktop_removed">电脑曲库已移除</string>
+    <string name="car_more_songs">更多歌曲</string>
+    <string name="car_error_empty_search">请输入歌曲、艺人或专辑名称</string>
+    <string name="car_error_song_expired">歌曲已失效，请重新浏览</string>
+    <string name="car_error_select_range">请选择 1 至 100 首歌曲</string>
+    <string name="car_error_desktop_changed">电脑曲库已改变，请重新浏览</string>
+    <string name="car_error_invalid_position">无效播放位置</string>
+    <string name="car_error_phone_not_ready">手机播放状态尚未就绪，请重试</string>
+    <string name="car_error_queue_update_failed">无法更新播放队列</string>
+    <string name="car_error_seek_failed">无法跳转播放位置</string>
 </resources>

@@ -36,6 +36,30 @@
         <receiver android:name="com.twilightecho.android.playbackhost.SleepTimerReceiver" android:exported="false" />
 
         <receiver
+            android:name=".widget.TwilightWidget4x1Receiver"
+            android:exported="false"
+            android:label="@string/widget_4x1_description">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/twilight_widget_4x1_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TwilightWidget4x2Receiver"
+            android:exported="false"
+            android:label="@string/widget_4x2_description">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/twilight_widget_4x2_info" />
+        </receiver>
+
+        <receiver
             android:name="androidx.media3.session.MediaButtonReceiver"
             android:exported="true">
             <intent-filter>

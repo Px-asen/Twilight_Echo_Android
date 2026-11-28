@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Twilight Echo</string>
+    <string name="widget_4x1_description">Twilight Echo Compact Bar (4×1)</string>
+    <string name="widget_4x2_description">Twilight Echo Cover Player (4×2)</string>
+    <string name="widget_no_track_title">Not Playing</string>
+    <string name="widget_no_track_subtitle">Tap to open Twilight Echo</string>
+    <string name="widget_cd_play">Play</string>
+    <string name="widget_cd_pause">Pause</string>
+    <string name="widget_cd_previous">Previous track</string>
+    <string name="widget_cd_next">Next track</string>
+    <string name="widget_cd_favorite">Favorite</string>
+    <string name="widget_cd_unfavorite">Unfavorite</string>
+    <string name="widget_cd_artwork">Album artwork</string>
+</resources>

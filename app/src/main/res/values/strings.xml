@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Twilight Echo</string>
+    <string name="widget_4x1_description">Twilight Echo 紧凑播放栏 (4×1)</string>
+    <string name="widget_4x2_description">Twilight Echo 封面播放器 (4×2)</string>
+    <string name="widget_no_track_title">未在播放</string>
+    <string name="widget_no_track_subtitle">点按打开 Twilight Echo</string>
+    <string name="widget_cd_play">播放</string>
+    <string name="widget_cd_pause">暂停</string>
+    <string name="widget_cd_previous">上一首</string>
+    <string name="widget_cd_next">下一首</string>
+    <string name="widget_cd_favorite">收藏</string>
+    <string name="widget_cd_unfavorite">取消收藏</string>
+    <string name="widget_cd_artwork">专辑封面</string>
+</resources>

@@ -17,12 +17,43 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
-/** Resolves only the active cover off the main thread; Media3 publishes it to notifications and SystemUI. */
-internal class MediaSessionArtwork(private val context: Context, private val host: AndroidPlaybackHost) {
+/** Resolves only the active cover off the main thread; Media3 and widgets publish it off-process. */
+class MediaSessionArtwork(private val context: Context, private val host: AndroidPlaybackHost) {
     suspend fun load(track: CoreTrackView): ByteArray? = withContext(Dispatchers.IO) {
+        val bitmap = decodeBoundedBitmap(track, maxDimensionPx = 512) ?: return@withContext null
+        try {
+            ByteArrayOutputStream().use { output ->
+                if (bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output)) output.toByteArray() else null
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    /** Returns a downsampled [Bitmap] suitable for Glance RemoteViews widgets (<= [maxDimensionPx]). */
+    suspend fun loadBitmap(track: CoreTrackView, maxDimensionPx: Int = 256): Bitmap? = withContext(Dispatchers.IO) {
+        decodeBoundedBitmap(track, maxDimensionPx = maxDimensionPx.coerceIn(32, 512))
+    }
+
+    private suspend fun decodeBoundedBitmap(track: CoreTrackView, maxDimensionPx: Int): Bitmap? {
+        val bytes = resolveArtworkBytes(track) ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxDimensionPx) sample *= 2
+        return BitmapFactory.decodeByteArray(
+            bytes,
+            0,
+            bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sample }
+        )
+    }
+
+    private suspend fun resolveArtworkBytes(track: CoreTrackView): ByteArray? {
         val source = track.source.orEmpty()
         val desktop = DesktopMediaReference.parse(source)
-        val bytes = when {
+        return when {
             // NCM and v2 provider covers: prefer cached desktop cover for offline fallback tracks, then CDN URL.
             source.startsWith("provider://") -> {
                 val cachedDesktop = if (track.id.startsWith("remote-track:")) {
@@ -45,20 +76,7 @@ internal class MediaSessionArtwork(private val context: Context, private val hos
                 decodePreview(host.cachedOrRemoteTrackArtwork(track.id))
             }
             else -> localArtwork(CueSource.audio(source), track.albumId, track.cover)
-        } ?: return@withContext null
-        // Bound both bitmap memory in SystemUI and the metadata sent over Binder.
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 512) sample *= 2
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
-            BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@withContext null
-        try {
-            ByteArrayOutputStream().use { output ->
-                if (bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output)) output.toByteArray() else null
-            }
-        } finally { bitmap.recycle() }
+        }
     }
 
     /** [cover] is an image beside the audio file, for files without a picture of their own. */

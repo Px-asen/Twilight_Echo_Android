@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_notification_channel_name">Music Playback</string>
+    <string name="media_library_unavailable_selection">Library selection unavailable</string>
+    <string name="car_root_subtitle">Play on this phone</string>
+    <string name="car_error_library_unavailable">Library temporarily unavailable, please retry</string>
+    <string name="car_error_invalid_page">Invalid page parameters</string>
+    <string name="car_phone_music_title">Music on this phone</string>
+    <string name="car_desktop_stream_subtitle">Stream to this phone</string>
+    <string name="car_error_entry_expired">Library entry expired</string>
+    <string name="car_error_reopen_desktop">Please reopen the desktop library</string>
+    <string name="car_error_desktop_disconnected">Desktop not connected, please connect on phone first</string>
+    <string name="car_error_desktop_removed">Desktop library removed</string>
+    <string name="car_more_songs">More songs</string>
+    <string name="car_error_empty_search">Please enter a song, artist, or album name</string>
+    <string name="car_error_song_expired">Song expired, please browse again</string>
+    <string name="car_error_select_range">Please select 1 to 100 songs</string>
+    <string name="car_error_desktop_changed">Desktop library changed, please browse again</string>
+    <string name="car_error_invalid_position">Invalid playback position</string>
+    <string name="car_error_phone_not_ready">Phone playback state is not ready, please retry</string>
+    <string name="car_error_queue_update_failed">Unable to update playback queue</string>
+    <string name="car_error_seek_failed">Unable to seek playback position</string>
+</resources>

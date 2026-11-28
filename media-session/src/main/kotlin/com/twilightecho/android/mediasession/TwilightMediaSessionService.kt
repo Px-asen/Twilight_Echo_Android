@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -24,6 +25,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * AndroidX Media3 `MediaSessionService` hosting `CoreSimpleBasePlayer` (Sections 11.2, 11.3, 11.4).
@@ -45,10 +50,14 @@ class TwilightMediaSessionService : MediaLibraryService() {
                 setSmallIcon(R.drawable.ic_twilight_notification)
             }
         setMediaNotificationProvider(notificationProvider)
-        val library = CarMediaLibrary(playbackHost, libraryScope)
-        val player = CoreSimpleBasePlayer(playbackHost = playbackHost,
+        val library = CarMediaLibrary(playbackHost, libraryScope, applicationContext)
+        val player = CoreSimpleBasePlayer(
+            playbackHost = playbackHost,
             artworkLoader = MediaSessionArtwork(applicationContext, playbackHost)::load,
-            playRequest = ::playFromSystem, selectMediaItems = library::select)
+            playRequest = ::playFromSystem,
+            selectMediaItems = library::select,
+            context = applicationContext
+        )
 
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
         val sessionActivityPendingIntent = launchIntent?.let { intent ->
@@ -66,6 +75,56 @@ class TwilightMediaSessionService : MediaLibraryService() {
             builder.setSessionActivity(sessionActivityPendingIntent)
         }
         mediaSession = builder.build()
+
+        libraryScope.launch {
+            playbackHost.mediaSessionCoreClient.snapshot
+                .map { snap ->
+                    WidgetSyncKey(
+                        trackId = snap?.track?.id,
+                        title = snap?.track?.title,
+                        artist = snap?.track?.artist,
+                        album = snap?.track?.album,
+                        cover = snap?.track?.cover,
+                        source = snap?.track?.source,
+                        playbackState = snap?.playback?.state,
+                        favoriteTrackIds = snap?.favoriteTrackIds.orEmpty()
+                    )
+                }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    notifyActiveWidgets()
+                }
+        }
+    }
+
+    private data class WidgetSyncKey(
+        val trackId: String?,
+        val title: String?,
+        val artist: String?,
+        val album: String?,
+        val cover: String?,
+        val source: String?,
+        val playbackState: String?,
+        val favoriteTrackIds: List<String>
+    )
+
+    private fun notifyActiveWidgets() {
+        val manager = AppWidgetManager.getInstance(this)
+        val providers = runCatching { manager.getInstalledProvidersForPackage(packageName, null) }
+            .getOrNull()
+            .orEmpty()
+        for (info in providers) {
+            val ids = runCatching { manager.getAppWidgetIds(info.provider) }.getOrNull() ?: continue
+            if (ids.isNotEmpty()) {
+                sendBroadcast(
+                    Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
+                        component = info.provider
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                    }
+                )
+            }
+        }
     }
 
     @OptIn(UnstableApi::class)
