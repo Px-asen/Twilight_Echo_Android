@@ -1,0 +1,602 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "7518e4327a4fc6fc5cb83387d917c98f",
+    "entities": [
+      {
+        "tableName": "tracks",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `source_key` TEXT NOT NULL, `source` TEXT, `title` TEXT NOT NULL, `artist` TEXT NOT NULL, `artists_json` TEXT NOT NULL, `album` TEXT NOT NULL, `album_id` TEXT, `album_artist` TEXT, `cover` TEXT, `unavailable_reason` TEXT, `duration` REAL NOT NULL, `size` INTEGER, `format` TEXT, `sample_rate` INTEGER, `bitrate` REAL, `bit_depth` INTEGER, `disc_number` INTEGER, `track_number` INTEGER, `release_date` TEXT, `genre` TEXT, `added_at` INTEGER, `last_modified_ms` INTEGER, `bpm` REAL, `isrc` TEXT, `cue_start_sec` REAL, `cue_end_sec` REAL, `cue_virtual_pregap_sec` REAL, `cue_source_pregap_sec` REAL, `relative_path` TEXT, `folder_path` TEXT, `has_embedded_lyrics` INTEGER NOT NULL, `local_lyrics_uri` TEXT, `embedded_lyrics_text` TEXT, `replay_gain_track_gain_db` REAL, `replay_gain_album_gain_db` REAL, `r128_track_gain_db` REAL, `r128_album_gain_db` REAL, `measured_integrated_lufs` REAL, `measured_true_peak_db` REAL, `title_pinyin` TEXT NOT NULL, `title_pinyin_initials` TEXT NOT NULL, `artist_pinyin` TEXT NOT NULL, `artist_pinyin_initials` TEXT NOT NULL, `album_pinyin` TEXT NOT NULL, `album_pinyin_initials` TEXT NOT NULL, `is_cue_track` INTEGER NOT NULL, `is_sacd_track` INTEGER NOT NULL, `authority` TEXT, `updated_at_ms` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceKey",
+            "columnName": "source_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "artist",
+            "columnName": "artist",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "artistsJson",
+            "columnName": "artists_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "album",
+            "columnName": "album",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "albumId",
+            "columnName": "album_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "albumArtist",
+            "columnName": "album_artist",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cover",
+            "columnName": "cover",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "unavailableReason",
+            "columnName": "unavailable_reason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "duration",
+            "columnName": "duration",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "size",
+            "columnName": "size",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "format",
+            "columnName": "format",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sampleRate",
+            "columnName": "sample_rate",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "bitrate",
+            "columnName": "bitrate",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "bitDepth",
+            "columnName": "bit_depth",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "discNumber",
+            "columnName": "disc_number",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "trackNumber",
+            "columnName": "track_number",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "releaseDate",
+            "columnName": "release_date",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "genre",
+            "columnName": "genre",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "addedAt",
+            "columnName": "added_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastModifiedMs",
+            "columnName": "last_modified_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "bpm",
+            "columnName": "bpm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "isrc",
+            "columnName": "isrc",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cueStartSec",
+            "columnName": "cue_start_sec",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "cueEndSec",
+            "columnName": "cue_end_sec",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "cueVirtualPregapSec",
+            "columnName": "cue_virtual_pregap_sec",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "cueSourcePregapSec",
+            "columnName": "cue_source_pregap_sec",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "relativePath",
+            "columnName": "relative_path",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "folderPath",
+            "columnName": "folder_path",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "hasEmbeddedLyrics",
+            "columnName": "has_embedded_lyrics",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localLyricsUri",
+            "columnName": "local_lyrics_uri",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "embeddedLyricsText",
+            "columnName": "embedded_lyrics_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "replayGainTrackGainDb",
+            "columnName": "replay_gain_track_gain_db",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "replayGainAlbumGainDb",
+            "columnName": "replay_gain_album_gain_db",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "r128TrackGainDb",
+            "columnName": "r128_track_gain_db",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "r128AlbumGainDb",
+            "columnName": "r128_album_gain_db",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "measuredIntegratedLufs",
+            "columnName": "measured_integrated_lufs",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "measuredTruePeakDb",
+            "columnName": "measured_true_peak_db",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "titlePinyin",
+            "columnName": "title_pinyin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titlePinyinInitials",
+            "columnName": "title_pinyin_initials",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "artistPinyin",
+            "columnName": "artist_pinyin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "artistPinyinInitials",
+            "columnName": "artist_pinyin_initials",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "albumPinyin",
+            "columnName": "album_pinyin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "albumPinyinInitials",
+            "columnName": "album_pinyin_initials",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isCueTrack",
+            "columnName": "is_cue_track",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isSacdTrack",
+            "columnName": "is_sacd_track",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authority",
+            "columnName": "authority",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAtMs",
+            "columnName": "updated_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_tracks_source_key",
+            "unique": false,
+            "columnNames": [
+              "source_key"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tracks_source_key` ON `${TABLE_NAME}` (`source_key`)"
+          },
+          {
+            "name": "index_tracks_relative_path",
+            "unique": false,
+            "columnNames": [
+              "relative_path"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tracks_relative_path` ON `${TABLE_NAME}` (`relative_path`)"
+          },
+          {
+            "name": "index_tracks_folder_path",
+            "unique": false,
+            "columnNames": [
+              "folder_path"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tracks_folder_path` ON `${TABLE_NAME}` (`folder_path`)"
+          },
+          {
+            "name": "index_tracks_added_at",
+            "unique": false,
+            "columnNames": [
+              "added_at"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tracks_added_at` ON `${TABLE_NAME}` (`added_at`)"
+          }
+        ]
+      },
+      {
+        "tableName": "track_fts",
+        "createSql": "CREATE VIRTUAL TABLE IF NOT EXISTS `${TABLE_NAME}` USING FTS4(`title` TEXT NOT NULL, `artist` TEXT NOT NULL, `album` TEXT NOT NULL, `album_artist` TEXT, `genre` TEXT, `relative_path` TEXT, `title_pinyin` TEXT NOT NULL, `title_pinyin_initials` TEXT NOT NULL, `artist_pinyin` TEXT NOT NULL, `artist_pinyin_initials` TEXT NOT NULL, `album_pinyin` TEXT NOT NULL, `album_pinyin_initials` TEXT NOT NULL, tokenize=unicode61, content=`tracks`)",
+        "fields": [
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "artist",
+            "columnName": "artist",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "album",
+            "columnName": "album",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "albumArtist",
+            "columnName": "album_artist",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "genre",
+            "columnName": "genre",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "relativePath",
+            "columnName": "relative_path",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "titlePinyin",
+            "columnName": "title_pinyin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titlePinyinInitials",
+            "columnName": "title_pinyin_initials",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "artistPinyin",
+            "columnName": "artist_pinyin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "artistPinyinInitials",
+            "columnName": "artist_pinyin_initials",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "albumPinyin",
+            "columnName": "album_pinyin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "albumPinyinInitials",
+            "columnName": "album_pinyin_initials",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "rowid"
+          ]
+        },
+        "ftsVersion": "FTS4",
+        "ftsOptions": {
+          "tokenizer": "unicode61",
+          "tokenizerArgs": [],
+          "contentTable": "tracks",
+          "languageIdColumnName": "",
+          "matchInfo": "FTS4",
+          "notIndexedColumns": [],
+          "prefixSizes": [],
+          "preferredOrder": "ASC"
+        },
+        "contentSyncTriggers": [
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_track_fts_BEFORE_UPDATE BEFORE UPDATE ON `tracks` BEGIN DELETE FROM `track_fts` WHERE `docid`=OLD.`rowid`; END",
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_track_fts_BEFORE_DELETE BEFORE DELETE ON `tracks` BEGIN DELETE FROM `track_fts` WHERE `docid`=OLD.`rowid`; END",
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_track_fts_AFTER_UPDATE AFTER UPDATE ON `tracks` BEGIN INSERT INTO `track_fts`(`docid`, `title`, `artist`, `album`, `album_artist`, `genre`, `relative_path`, `title_pinyin`, `title_pinyin_initials`, `artist_pinyin`, `artist_pinyin_initials`, `album_pinyin`, `album_pinyin_initials`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`artist`, NEW.`album`, NEW.`album_artist`, NEW.`genre`, NEW.`relative_path`, NEW.`title_pinyin`, NEW.`title_pinyin_initials`, NEW.`artist_pinyin`, NEW.`artist_pinyin_initials`, NEW.`album_pinyin`, NEW.`album_pinyin_initials`); END",
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_track_fts_AFTER_INSERT AFTER INSERT ON `tracks` BEGIN INSERT INTO `track_fts`(`docid`, `title`, `artist`, `album`, `album_artist`, `genre`, `relative_path`, `title_pinyin`, `title_pinyin_initials`, `artist_pinyin`, `artist_pinyin_initials`, `album_pinyin`, `album_pinyin_initials`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`artist`, NEW.`album`, NEW.`album_artist`, NEW.`genre`, NEW.`relative_path`, NEW.`title_pinyin`, NEW.`title_pinyin_initials`, NEW.`artist_pinyin`, NEW.`artist_pinyin_initials`, NEW.`album_pinyin`, NEW.`album_pinyin_initials`); END"
+        ]
+      },
+      {
+        "tableName": "folders",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`folder_path` TEXT NOT NULL, `display_name` TEXT NOT NULL, `tree_uri` TEXT, `authority` TEXT, `track_count` INTEGER NOT NULL, `last_scanned_at_ms` INTEGER NOT NULL, PRIMARY KEY(`folder_path`))",
+        "fields": [
+          {
+            "fieldPath": "folderPath",
+            "columnName": "folder_path",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displayName",
+            "columnName": "display_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "treeUri",
+            "columnName": "tree_uri",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "authority",
+            "columnName": "authority",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "trackCount",
+            "columnName": "track_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastScannedAtMs",
+            "columnName": "last_scanned_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "folder_path"
+          ]
+        }
+      },
+      {
+        "tableName": "play_stats",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`track_id` TEXT NOT NULL, `play_count` INTEGER NOT NULL, `last_played_at_ms` INTEGER, `skip_count` INTEGER NOT NULL, `rating_half_stars` INTEGER NOT NULL, `updated_at_ms` INTEGER NOT NULL, PRIMARY KEY(`track_id`))",
+        "fields": [
+          {
+            "fieldPath": "trackId",
+            "columnName": "track_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "playCount",
+            "columnName": "play_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastPlayedAtMs",
+            "columnName": "last_played_at_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "skipCount",
+            "columnName": "skip_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ratingHalfStars",
+            "columnName": "rating_half_stars",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtMs",
+            "columnName": "updated_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "track_id"
+          ]
+        }
+      },
+      {
+        "tableName": "replay_gain_cache",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`cache_key` TEXT NOT NULL, `source_key` TEXT NOT NULL, `file_size` INTEGER, `last_modified_ms` INTEGER, `replay_gain_track_gain_db` REAL, `replay_gain_album_gain_db` REAL, `r128_track_gain_db` REAL, `r128_album_gain_db` REAL, `measured_integrated_lufs` REAL, `measured_true_peak_db` REAL, `measured_at_ms` INTEGER NOT NULL, PRIMARY KEY(`cache_key`))",
+        "fields": [
+          {
+            "fieldPath": "cacheKey",
+            "columnName": "cache_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceKey",
+            "columnName": "source_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fileSize",
+            "columnName": "file_size",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastModifiedMs",
+            "columnName": "last_modified_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "replayGainTrackGainDb",
+            "columnName": "replay_gain_track_gain_db",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "replayGainAlbumGainDb",
+            "columnName": "replay_gain_album_gain_db",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "r128TrackGainDb",
+            "columnName": "r128_track_gain_db",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "r128AlbumGainDb",
+            "columnName": "r128_album_gain_db",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "measuredIntegratedLufs",
+            "columnName": "measured_integrated_lufs",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "measuredTruePeakDb",
+            "columnName": "measured_true_peak_db",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "measuredAtMs",
+            "columnName": "measured_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "cache_key"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_replay_gain_cache_source_key",
+            "unique": false,
+            "columnNames": [
+              "source_key"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_replay_gain_cache_source_key` ON `${TABLE_NAME}` (`source_key`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7518e4327a4fc6fc5cb83387d917c98f')"
+    ]
+  }
+}

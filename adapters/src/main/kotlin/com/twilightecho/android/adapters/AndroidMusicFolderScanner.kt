@@ -2,10 +2,12 @@ package com.twilightecho.android.adapters
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
+import android.os.Process
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import com.twilightecho.android.coreclient.CueSheets
@@ -23,6 +25,13 @@ data class MusicFolder(val uri: String, val label: String)
 
 /** [unreadable] lists the folders whose access was lost or whose storage is gone. */
 data class MusicFolderScan(val songs: FolderSongs, val unreadable: List<MusicFolder>)
+
+data class ListedFolderEntry(val folder: ListedFolder, val reader: FolderReader)
+
+data class CollectedMusicFolders(
+    val entries: List<ListedFolderEntry>,
+    val unreadable: List<MusicFolder>
+)
 
 /**
  * What a library folder scan found: all songs, how many CUE sheets split off, the sheets that split nothing and why,
@@ -65,30 +74,106 @@ class AndroidMusicFolderScanner(
             .map { MusicFolder(it.uri.toString(), label(it.uri)) }
     }.getOrDefault(emptyList())
 
-    /** Keeps read access to a folder from `ACTION_OPEN_DOCUMENT_TREE` across restarts. */
+    /**
+     * Keeps read access to a folder from `ACTION_OPEN_DOCUMENT_TREE` across restarts, and
+     * opportunistically persists write access when the provider granted it (needed for tag/cover edits).
+     */
     fun add(uri: String) {
-        resolver.takePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val parsed = Uri.parse(uri)
+        resolver.takePersistableUriPermission(parsed, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching {
+            resolver.takePersistableUriPermission(
+                parsed,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
     }
 
     fun remove(uri: String) {
-        runCatching { resolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        val parsed = Uri.parse(uri)
+        runCatching { resolver.releasePersistableUriPermission(parsed, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        runCatching { resolver.releasePersistableUriPermission(parsed, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
     }
 
-    /** Reads every selected music folder. A folder inside another picked folder is walked once. */
-    suspend fun scan(): MusicFolderScan = withContext(Dispatchers.IO) {
+    internal fun isContentUriReadable(uriString: String): Boolean = runCatching {
+        val uri = Uri.parse(uriString)
+        resolver.openAssetFileDescriptor(uri, "r")?.use { true }
+            ?: resolver.openInputStream(uri)?.use { true }
+            ?: false
+    }.getOrDefault(false)
+
+    fun hasWritePermission(uri: Uri): Boolean {
+        val pidGranted = context.checkUriPermission(
+            uri,
+            Process.myPid(),
+            Process.myUid(),
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        ) == PackageManager.PERMISSION_GRANTED
+        val persistedWrite = runCatching {
+            resolver.persistedUriPermissions.any { perm ->
+                perm.isWritePermission && (uri == perm.uri || uri.toString().startsWith(perm.uri.toString()))
+            }
+        }.getOrDefault(false)
+        if (!pidGranted && !persistedWrite) return false
+        if (DocumentsContract.isDocumentUri(context, uri)) {
+            val supportsWrite = runCatching {
+                resolver.query(
+                    uri,
+                    arrayOf(DocumentsContract.Document.COLUMN_FLAGS),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst() && !cursor.isNull(0)) {
+                        (cursor.getInt(0) and DocumentsContract.Document.FLAG_SUPPORTS_WRITE) != 0
+                    } else true
+                } ?: true
+            }.getOrDefault(true)
+            return supportsWrite
+        }
+        return true
+    }
+
+    fun readFileExtraMetadata(uri: String): AudioFileMetadata? = runCatching {
+        readNativeMetadata?.invoke(uri)
+    }.getOrNull()
+
+    fun probeHeaderAtUri(uri: Uri): AudioHeader? = runCatching {
+        val descriptor = resolver.openFileDescriptor(uri, "r") ?: return@runCatching null
+        ParcelFileDescriptor.AutoCloseInputStream(descriptor).channel.use { channel ->
+            AudioHeaderProbe.probe { offset, length ->
+                val buffer = ByteBuffer.allocate(length)
+                while (buffer.hasRemaining() && channel.read(buffer, offset + buffer.position()) > 0) Unit
+                buffer.array().copyOf(buffer.position())
+            }
+        }
+    }.getOrNull()
+
+    /** Lists all selected folders without probing audio headers/tags yet, for incremental scanning. */
+    suspend fun collectFolders(): CollectedMusicFolders = withContext(Dispatchers.IO) {
         val visited = MusicFolderVisits()
-        val parts = mutableListOf<FolderSongs>()
+        val entries = mutableListOf<ListedFolderEntry>()
         val unreadable = mutableListOf<MusicFolder>()
         for (folder in folders()) {
             val tree = Uri.parse(folder.uri)
             val reader = TreeReader(tree) { ensureActive() }
             val readable = walk(tree, visited) { listed ->
                 ensureActive()
-                parts += MusicFolders.songs(folder = listed, reader = reader)
+                entries += ListedFolderEntry(listed, reader)
             }
             if (!readable) unreadable += folder
         }
-        MusicFolderScan(FolderSongs.of(parts), unreadable)
+        CollectedMusicFolders(entries, unreadable)
+    }
+
+    /** Reads every selected music folder. A folder inside another picked folder is walked once. */
+    suspend fun scan(): MusicFolderScan = withContext(Dispatchers.IO) {
+        val collected = collectFolders()
+        val parts = collected.entries.map { entry ->
+            ensureActive()
+            MusicFolders.songs(folder = entry.folder, reader = entry.reader)
+        }
+        MusicFolderScan(FolderSongs.of(parts), collected.unreadable)
     }
 
     /** Lists each folder under [tree], eight levels deep; false when the folder itself cannot be read. */
@@ -191,16 +276,7 @@ class AndroidMusicFolderScanner(
             }
         }
 
-        override fun header(file: ListedFile): AudioHeader? = runCatching {
-            val descriptor = resolver.openFileDescriptor(Uri.parse(uri(file)), "r") ?: return@runCatching null
-            ParcelFileDescriptor.AutoCloseInputStream(descriptor).channel.use { channel ->
-                AudioHeaderProbe.probe { offset, length ->
-                    val buffer = ByteBuffer.allocate(length)
-                    while (buffer.hasRemaining() && channel.read(buffer, offset + buffer.position()) > 0) Unit
-                    buffer.array().copyOf(buffer.position())
-                }
-            }
-        }.getOrNull()
+        override fun header(file: ListedFile): AudioHeader? = probeHeaderAtUri(Uri.parse(uri(file)))
 
         override fun tags(file: ListedFile): FileTags? = runCatching {
             val retriever = MediaMetadataRetriever()

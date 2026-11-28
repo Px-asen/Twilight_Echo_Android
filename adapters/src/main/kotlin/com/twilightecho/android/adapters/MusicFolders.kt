@@ -38,7 +38,7 @@ interface FolderReader {
     fun bytes(file: ListedFile): ByteArray
     fun header(file: ListedFile): AudioHeader?
     fun tags(file: ListedFile): FileTags?
-    /** WavPack/DSD tags and SACD area tracks from the shared reader; never whole-file byte loading. */
+    /** WavPack/DSD tags, SACD area tracks, embedded lyrics & ReplayGain tags from the shared reader; never whole-file byte loading. */
     fun nativeMetadata(file: ListedFile): AudioFileMetadata? = null
 }
 
@@ -54,18 +54,31 @@ data class FolderSongs(
     val replaced: Set<String> = emptySet(),
     val covers: Map<String, String> = emptyMap(),
     val skipped: List<CueSkip> = emptyList(),
-    val skippedFiles: List<MusicFileSkip> = emptyList()
+    val skippedFiles: List<MusicFileSkip> = emptyList(),
+    val lyricsUris: Map<String, String> = emptyMap()
 ) {
     companion object {
-        fun of(parts: List<FolderSongs>) = FolderSongs(parts.flatMap { it.tracks }, parts.flatMapTo(HashSet()) { it.replaced },
-            parts.fold(HashMap()) { covers, part -> covers.apply { putAll(part.covers) } }, parts.flatMap { it.skipped },
-            parts.flatMap { it.skippedFiles })
+        fun of(parts: List<FolderSongs>) = FolderSongs(
+            tracks = parts.flatMap { it.tracks },
+            replaced = parts.flatMapTo(HashSet()) { it.replaced },
+            covers = parts.fold(HashMap()) { covers, part -> covers.apply { putAll(part.covers) } },
+            skipped = parts.flatMap { it.skipped },
+            skippedFiles = parts.flatMap { it.skippedFiles },
+            lyricsUris = parts.fold(HashMap()) { lrcs, part -> lrcs.apply { putAll(part.lyricsUris) } }
+        )
     }
 
     /** The library: MediaStore's songs, less the files sheets split, then the folders' own songs. */
     fun over(mediaStore: List<CoreTrackView>): List<CoreTrackView> =
-        (mediaStore.filter { it.id !in replaced }.map { track -> covers[track.id]?.let { track.copy(cover = track.cover ?: it) } ?: track } +
-            tracks).distinctBy { it.id }
+        (mediaStore.filter { it.id !in replaced }.map { track ->
+            val cover = covers[track.id]
+            val lrc = lyricsUris[track.id]
+            if (cover != null || lrc != null) {
+                track.copy(cover = track.cover ?: cover, localLyricsUri = track.localLyricsUri ?: lrc)
+            } else {
+                track
+            }
+        } + tracks).distinctBy { it.id }
 }
 
 /**
@@ -116,6 +129,9 @@ object MusicFolders {
         val audio = files.filter { extension(it.name) in FOLDER_AUDIO_EXTENSIONS }
         val sheets = files.filter { extension(it.name) == "cue" }
         val images = files.filter { extension(it.name) in IMAGE_EXTENSIONS }
+        val lrcByBaseName = files
+            .filter { extension(it.name) == "lrc" }
+            .associate { baseName(it.name) to reader.uri(it) }
         val folderCover = COVER_NAMES.firstNotNullOfOrNull { name -> images.firstOrNull { baseName(it.name) == name } }
         val sheetFiles = sheets.associateBy { it.documentId }
         val claims = CueSheets.claims(audio.map { FolderFile(it.documentId, it.name) }, sheets.map { FolderFile(it.documentId, it.name) }) {
@@ -124,6 +140,7 @@ object MusicFolders {
         val tracks = mutableListOf<CoreTrackView>()
         val replaced = mutableSetOf<String>()
         val covers = mutableMapOf<String, String>()
+        val lyricsUris = mutableMapOf<String, String>()
         val skipped = claims.skipped.toMutableList()
         val skippedFiles = mutableListOf<MusicFileSkip>()
         // ISO areas are native virtual tracks, not CUE time ranges.
@@ -139,19 +156,26 @@ object MusicFolders {
                 continue
             }
             val cover = (images.firstOrNull { baseName(it.name) == baseName(file.name) } ?: folderCover)?.let(reader::uri)
-            tracks += metadata.isoTracks.map { track -> nativeLibraryTrack(file, folder, track.source, track, cover) }
+            val lrcUri = lrcByBaseName[baseName(file.name)]
+            tracks += metadata.isoTracks.map { track ->
+                nativeLibraryTrack(file, folder, track.source, track, cover, localLyricsUri = lrcUri)
+            }
             mediaStore[StorageLocation.ofDocument(file.documentId)]?.let { replaced += it.id }
         }
         for (file in audio) {
             val cover = (images.firstOrNull { baseName(it.name) == baseName(file.name) } ?: folderCover)?.let(reader::uri)
+            val lrcUri = lrcByBaseName[baseName(file.name)]
+            val relPath = "${folder.path}/${file.name}"
             val stored = mediaStore[StorageLocation.ofDocument(file.documentId)]
             val candidates = claims.byAudio[file.documentId]
             if (stored != null && candidates == null) {
                 if (cover != null) covers[stored.id] = cover
+                if (lrcUri != null) lyricsUris[stored.id] = lrcUri
                 continue
             }
             if (stored == null && candidates == null && extension(file.name) !in SONG_EXTENSIONS) continue
-            val native = if (extension(file.name) in setOf("dsf", "dff", "wv")) {
+            val isDsdOrWv = extension(file.name) in setOf("dsf", "dff", "wv")
+            val native = if (isDsdOrWv) {
                 try { reader.nativeMetadata(file) } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -162,55 +186,100 @@ object MusicFolders {
             val header = if (native != null && extension(file.name) in setOf("dsf", "dff")) {
                 AudioHeader(native.duration, native.sampleRate, 1, isDsd = true)
             } else reader.header(file)
-            val own = (stored ?: native?.let { nativeLibraryTrack(file, folder, reader.uri(file), it, cover, header) }
-                ?: describe(file, folder, reader, header)).let { it.copy(cover = it.cover ?: cover) }
+            val extraNative = if (stored == null && native == null) {
+                try {
+                    reader.nativeMetadata(file)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            } else null
+            val ownBase = stored ?: native?.let { nativeLibraryTrack(file, folder, reader.uri(file), it, cover, header, lrcUri) }
+                ?: describe(file, folder, reader, header, extraNative, lrcUri)
+            val own = ownBase.copy(
+                cover = ownBase.cover ?: cover,
+                relativePath = ownBase.relativePath ?: relPath,
+                localLyricsUri = ownBase.localLyricsUri ?: lrcUri
+            )
             if (candidates != null) {
                 // Header lengths are exact, so the last song ends exactly where the file does.
                 val base = own.copy(source = reader.uri(file), duration = header?.durationSeconds ?: own.duration)
                 val split = CueSheets.split(base, file.documentId, candidates)
                 skipped += split.skipped
                 if (split.tracks.isNotEmpty()) {
-                    tracks += split.tracks.map { it.copy(id = SafTrackIds.qualify(it.id, folder.authority)) }
+                    tracks += split.tracks.map {
+                        it.copy(
+                            id = SafTrackIds.qualify(it.id, folder.authority),
+                            relativePath = relPath,
+                            localLyricsUri = it.localLyricsUri ?: lrcUri
+                        )
+                    }
                     stored?.let { replaced += it.id }
                     continue
                 }
                 if (stored != null) {
                     if (cover != null) covers[stored.id] = cover
+                    if (lrcUri != null) lyricsUris[stored.id] = lrcUri
                     continue
                 }
                 if (extension(file.name) !in SONG_EXTENSIONS) continue
             }
             if (own.duration > 0) tracks += own
         }
-        return FolderSongs(tracks, replaced, covers, skipped.map { it.copy(sheetName = "${folder.path}/${it.sheetName}") },
-            skippedFiles.map { it.copy(fileName = "${folder.path}/${it.fileName}") })
+        return FolderSongs(
+            tracks = tracks,
+            replaced = replaced,
+            covers = covers,
+            skipped = skipped.map { it.copy(sheetName = "${folder.path}/${it.sheetName}") },
+            skippedFiles = skippedFiles.map { it.copy(fileName = "${folder.path}/${it.fileName}") },
+            lyricsUris = lyricsUris
+        )
     }
 
     /** A song for a file MediaStore does not list, from its tags and header. */
-    private fun describe(file: ListedFile, folder: ListedFolder, reader: FolderReader, header: AudioHeader?): CoreTrackView {
+    private fun describe(
+        file: ListedFile,
+        folder: ListedFolder,
+        reader: FolderReader,
+        header: AudioHeader?,
+        extraNative: AudioFileMetadata? = null,
+        localLyricsUri: String? = null
+    ): CoreTrackView {
         val tags = reader.tags(file)
-        val artist = tags?.artist ?: "Unknown Artist"
-        val duration = header?.durationSeconds ?: tags?.durationSeconds ?: 0.0
+        val artist = tags?.artist ?: extraNative?.artist?.takeIf { it.isNotBlank() } ?: "Unknown Artist"
+        val duration = header?.durationSeconds ?: tags?.durationSeconds ?: extraNative?.duration?.takeIf { it > 0.0 } ?: 0.0
         val size = file.size.takeIf { it >= 0 }
+        val embeddedLyrics = extraNative?.embeddedLyrics?.takeIf { it.isNotBlank() }
         return CoreTrackView(
             id = SafTrackIds.qualify(folderTrackId(file.documentId), folder.authority),
-            title = tags?.title ?: file.name.substringBeforeLast('.').ifEmpty { file.name },
+            title = tags?.title ?: extraNative?.title?.takeIf { it.isNotBlank() } ?: file.name.substringBeforeLast('.').ifEmpty { file.name },
             artist = artist,
             artists = listOf(artist),
-            album = tags?.album ?: folder.path.substringAfterLast('/'),
-            albumArtist = tags?.albumArtist,
+            album = tags?.album ?: extraNative?.album?.takeIf { it.isNotBlank() } ?: folder.path.substringAfterLast('/'),
+            albumArtist = tags?.albumArtist ?: extraNative?.albumArtist?.takeIf { it.isNotBlank() },
             source = reader.uri(file),
             duration = duration,
             size = size,
             format = if (header?.isDsd == true && extension(file.name) == "wv") "WavPack DSD" else audioFormat(null, file.name),
-            sampleRate = header?.sampleRate,
-            bitDepth = header?.bitDepth,
-            bitrate = tags?.bitrateKbps ?: if (size != null && duration > 0) size * 8 / duration / 1000 else null,
-            trackNumber = tags?.trackNumber,
-            discNumber = tags?.discNumber,
-            releaseDate = tags?.year,
-            genre = tags?.genre,
-            addedAt = file.lastModified
+            sampleRate = header?.sampleRate ?: extraNative?.sampleRate?.takeIf { it > 0 },
+            bitDepth = header?.bitDepth ?: extraNative?.bitDepth?.takeIf { it > 0 },
+            bitrate = tags?.bitrateKbps
+                ?: extraNative?.bitrate?.takeIf { it > 0 }?.let { it / 1000.0 }
+                ?: if (size != null && duration > 0) size * 8 / duration / 1000 else null,
+            trackNumber = tags?.trackNumber ?: extraNative?.trackNumber?.substringBefore('/')?.toIntOrNull(),
+            discNumber = tags?.discNumber ?: extraNative?.discNumber?.substringBefore('/')?.toIntOrNull(),
+            releaseDate = tags?.year ?: extraNative?.year?.takeIf { it.isNotBlank() },
+            genre = tags?.genre ?: extraNative?.genre?.takeIf { it.isNotBlank() },
+            addedAt = file.lastModified,
+            relativePath = "${folder.path}/${file.name}",
+            hasEmbeddedLyrics = embeddedLyrics != null,
+            localLyricsUri = localLyricsUri,
+            embeddedLyricsText = embeddedLyrics,
+            replayGainTrackGainDb = extraNative?.replayGainTrackGainDb,
+            replayGainAlbumGainDb = extraNative?.replayGainAlbumGainDb,
+            r128TrackGainDb = extraNative?.r128TrackGainDb,
+            r128AlbumGainDb = extraNative?.r128AlbumGainDb
         )
     }
 
@@ -220,8 +289,8 @@ object MusicFolders {
         return "local:saf:" + digest.joinToString("") { "%02x".format(it) }.take(24)
     }
 
-    private fun extension(name: String) = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-    private fun baseName(name: String) = name.substringBeforeLast('.').lowercase(Locale.ROOT)
+    internal fun extension(name: String) = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    internal fun baseName(name: String) = name.substringBeforeLast('.').lowercase(Locale.ROOT)
 }
 
 /** The format the library shows, from the MIME type or the file name. */
