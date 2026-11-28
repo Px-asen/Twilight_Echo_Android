@@ -3,7 +3,9 @@ package com.twilightecho.android.ui.theme
 import android.graphics.Bitmap
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import kotlin.math.*
 
 /**
@@ -113,6 +115,79 @@ object Monet {
         )
     }
 
+    /**
+     * Pure black AMOLED scheme: #000000 canvas and lowest surface with deep neutral elevated cards.
+     */
+    fun amoledScheme(seed: Color): ColorScheme {
+        val (hue, seedChroma) = hueChroma(seed)
+        val fallback = seed == FallbackSeed
+        val accent = if (fallback) seed else tone(hue, max(seedChroma, 44.0).coerceAtMost(64.0), 74.0)
+        val onAccent = if (fallback) Color.White else tone(hue, min(seedChroma, 30.0), 12.0)
+        return darkColorScheme(
+            primary = accent, onPrimary = onAccent,
+            primaryContainer = AmoledGrey.Elevated, onPrimaryContainer = accent,
+            inversePrimary = accent,
+            secondary = accent, onSecondary = onAccent,
+            secondaryContainer = AmoledGrey.Elevated, onSecondaryContainer = AppleGrey.Label,
+            tertiary = accent, onTertiary = onAccent,
+            tertiaryContainer = AmoledGrey.Elevated, onTertiaryContainer = accent,
+            background = AmoledGrey.Base, onBackground = AppleGrey.Label,
+            surface = AmoledGrey.Base, onSurface = AppleGrey.Label,
+            surfaceVariant = AmoledGrey.Elevated, onSurfaceVariant = AppleGrey.Secondary,
+            surfaceTint = Color.Transparent,
+            inverseSurface = AppleGrey.Label, inverseOnSurface = AmoledGrey.Base,
+            error = Color(0xFFFF6961), onError = Color.White,
+            errorContainer = Color(0xFF5C1A17), onErrorContainer = Color(0xFFFFDAD6),
+            outline = Color(0xFF545458), outlineVariant = AmoledGrey.Separator,
+            scrim = Color.Black,
+            surfaceBright = Color(0xFF2C2C30), surfaceDim = AmoledGrey.Base,
+            surfaceContainerLowest = AmoledGrey.Base, surfaceContainerLow = Color(0xFF0A0A0C),
+            surfaceContainer = AmoledGrey.Elevated, surfaceContainerHigh = Color(0xFF1A1A1D),
+            surfaceContainerHighest = Color(0xFF222226)
+        )
+    }
+
+    /**
+     * High-contrast light scheme: bright neutral #F2F2F7 canvas, #FFFFFF containers, #1C1C1E primary ink,
+     * and WCAG AA-compliant dark-toned cover accents.
+     */
+    fun lightScheme(seed: Color): ColorScheme {
+        val (hue, seedChroma) = hueChroma(seed)
+        val fallback = seed == FallbackSeed
+        val accent = if (fallback) Color(0xFFD01B36) else tone(hue, max(seedChroma, 48.0).coerceAtMost(68.0), 42.0)
+        return lightColorScheme(
+            primary = accent, onPrimary = Color.White,
+            primaryContainer = Color(0xFFE5E5EA), onPrimaryContainer = accent,
+            inversePrimary = accent,
+            secondary = accent, onSecondary = Color.White,
+            secondaryContainer = Color(0xFFE5E5EA), onSecondaryContainer = LightGrey.Label,
+            tertiary = accent, onTertiary = Color.White,
+            tertiaryContainer = Color(0xFFE5E5EA), onTertiaryContainer = accent,
+            background = LightGrey.Base, onBackground = LightGrey.Label,
+            surface = LightGrey.Base, onSurface = LightGrey.Label,
+            surfaceVariant = Color(0xFFE5E5EA), onSurfaceVariant = LightGrey.Secondary,
+            surfaceTint = Color.Transparent,
+            inverseSurface = LightGrey.Label, inverseOnSurface = AppleGrey.Label,
+            error = Color(0xFFD70015), onError = Color.White,
+            errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002),
+            outline = Color(0xFF8E8E93), outlineVariant = LightGrey.Separator,
+            scrim = Color.Black,
+            surfaceBright = Color.White, surfaceDim = Color(0xFFE5E5EA),
+            surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF9F9FB),
+            surfaceContainer = LightGrey.Elevated, surfaceContainerHigh = Color(0xFFECECF0),
+            surfaceContainerHighest = Color(0xFFE2E2E8)
+        )
+    }
+
+    /** WCAG relative luminance contrast ratio in [1.0, 21.0]. */
+    fun contrastRatio(foreground: Color, background: Color): Double {
+        val fgLum = foreground.luminance().toDouble()
+        val bgLum = background.luminance().toDouble()
+        val lighter = max(fgLum, bgLum)
+        val darker = min(fgLum, bgLum)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
     /** Former glow and gradient accents, now neutral: depth comes from greys, not from coloured light. */
     fun accents(seed: Color): TwilightAccents = TwilightAccents(
         glow = Color(0xFF000000), glowSoft = AppleGrey.Elevated, companion = AppleGrey.Elevated,
@@ -177,4 +252,20 @@ object AppleGrey {
     val Separator = Color(0xFF38383A)
     val Label = Color(0xFFF5F5F7)
     val Secondary = Color(0xFF98989F)
+}
+
+/** High-contrast neutral greys of Apple's light appearance. */
+object LightGrey {
+    val Base = Color(0xFFF2F2F7)
+    val Elevated = Color(0xFFFFFFFF)
+    val Separator = Color(0xFFD1D1D6)
+    val Label = Color(0xFF1C1C1E)
+    val Secondary = Color(0xFF5C5C64)
+}
+
+/** Pure black AMOLED surface tokens. */
+object AmoledGrey {
+    val Base = Color.Black
+    val Elevated = Color(0xFF121214)
+    val Separator = Color(0xFF26262A)
 }

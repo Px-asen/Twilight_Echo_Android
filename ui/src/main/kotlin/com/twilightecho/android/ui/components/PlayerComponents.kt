@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -65,8 +66,14 @@ fun AmbientBackground(modifier: Modifier = Modifier, artwork: TrackArtworkVisual
         if (showBackdrop && !LocalBackgroundVisuals.current.useCover) CustomBackgroundBackdrop(Modifier.matchParentSize())
         else if (showBackdrop) Crossfade(cover?.let { rememberBlurredArtwork(it) }, Modifier.matchParentSize(), tween(700), label = "ambientCover") { image ->
             if (image != null) Box(Modifier.fillMaxSize()) {
-                Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                Box(Modifier.fillMaxSize().background(base.copy(alpha = 0.80f)))
+                Image(
+                    image,
+                    null,
+                    Modifier.fillMaxSize().twilightBackdropBlur(12.dp),
+                    contentScale = ContentScale.Crop
+                )
+                val veilAlpha = if (base.luminance() > 0.18f || base == Color.Black) 0.84f else 0.80f
+                Box(Modifier.fillMaxSize().background(base.copy(alpha = veilAlpha)))
             }
         }
         CompositionLocalProvider(LocalAmbientArtwork provides artwork) { content() }
@@ -80,11 +87,11 @@ fun GlassCard(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(1
     if (onClick != null) {
         val interaction = remember { MutableInteractionSource() }
         Column(modifier.tactilePress(interaction, pressedScale = 0.975f)
-            .clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+            .twilightGlass(shape = shape, containerColor = MaterialTheme.colorScheme.surfaceContainer, applyAlpha = false)
             .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick),
             content = content)
     } else {
-        Column(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainer),
+        Column(modifier.twilightGlass(shape = shape, containerColor = MaterialTheme.colorScheme.surfaceContainer, applyAlpha = false),
             content = content)
     }
 }
@@ -300,7 +307,7 @@ fun ArtworkTile(artwork: TrackArtworkVisual, title: String, subtitle: String?, o
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             ArtworkImage(artwork, Modifier.matchParentSize().clip(shape)
-                .border(1.dp, Color.White.copy(alpha = 0.06f), shape), ContentScale.Crop)
+                .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), shape), ContentScale.Crop)
             if (badge != null) Text(badge,
                 Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(50))
                     .background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -326,7 +333,7 @@ fun SupportingText(text: String, modifier: Modifier = Modifier, maxLines: Int = 
 }
 
 /** Translucent outline used around inputs and secondary cards. */
-val HairlineBorder: BorderStroke @Composable get() = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+val HairlineBorder: BorderStroke @Composable get() = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
 
 fun formatDurationSeconds(seconds: Double): String {
     val total = if (seconds.isFinite()) seconds.coerceAtLeast(0.0).toLong() else 0L

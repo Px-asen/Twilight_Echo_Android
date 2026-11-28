@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +43,9 @@ fun CustomBackgroundBackdrop(modifier: Modifier = Modifier) {
         .testTag(if (visuals.imagePath != null) "customImageBackground" else "solidBackground")) {
         image?.let {
             Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.64f)))
+            val isLight = MaterialTheme.colorScheme.background.luminance() > 0.18f
+            val veil = if (isLight) Color.White.copy(alpha = 0.72f) else Color.Black.copy(alpha = 0.64f)
+            Box(Modifier.fillMaxSize().background(veil))
         }
     }
 }

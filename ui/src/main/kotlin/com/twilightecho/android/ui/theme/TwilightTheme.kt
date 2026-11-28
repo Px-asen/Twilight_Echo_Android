@@ -1,18 +1,22 @@
 package com.twilightecho.android.ui.theme
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.twilightecho.android.coreclient.ThemeMode
 import com.twilightecho.android.ui.components.LocalMotionEnabled
 import com.twilightecho.android.ui.components.rememberMotionEnabled
 
@@ -29,6 +33,11 @@ object TwilightTokens {
 
 val LocalTwilightAccents = staticCompositionLocalOf { Monet.accents(Monet.FallbackSeed) }
 val LocalContentSurfaceOpacity = staticCompositionLocalOf { 0.86f }
+internal val LocalTwilightThemeMode = staticCompositionLocalOf<ThemeMode?> { null }
+internal val LocalUseSystemDynamicColor = staticCompositionLocalOf<Boolean?> { null }
+internal val LocalTwilightBackgroundColor = staticCompositionLocalOf<Color?> { null }
+internal val LocalTwilightCustomAccent = staticCompositionLocalOf<Color?> { null }
+internal val LocalTwilightImageBackground = staticCompositionLocalOf { false }
 
 private val TwilightSans = FontFamily.SansSerif
 
@@ -63,69 +72,180 @@ val TwilightTypography = Typography(
         fontSize = 13.sp, lineHeight = 18.sp)
 )
 
+/** Appends OpenType tabular numerals (`tnum`) so timers and audio readouts never jitter. */
+val TextStyle.tnum: TextStyle
+    get() {
+        val existing = fontFeatureSettings?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+        val merged = if ("tnum" in existing) existing else existing + "tnum"
+        return copy(fontFeatureSettings = merged.joinToString(", "))
+    }
+
+internal fun sanitizeSurfaceOpacity(opacity: Float, fallback: Float = 0.86f): Float =
+    (opacity.takeIf { it.isFinite() } ?: fallback).coerceIn(0.1f, 1f)
+
+/** Shared tabular-numeral styles for timers, durations, indices, and audio parameter readouts. */
+object TwilightNumericStyles {
+    val Timer: TextStyle
+        @Composable get() = MaterialTheme.typography.labelMedium.tnum
+    val Readout: TextStyle
+        @Composable get() = MaterialTheme.typography.bodyMedium.tnum
+    val Duration: TextStyle
+        @Composable get() = MaterialTheme.typography.bodySmall.tnum
+    val Metric: TextStyle
+        @Composable get() = MaterialTheme.typography.labelLarge.tnum
+    val Index: TextStyle
+        @Composable get() = MaterialTheme.typography.labelMedium.tnum
+}
+
 private val TwilightShapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp))
 
 /**
- * Dark-first theme whose palette is generated from [seed] (normally the current cover).
- * Changing the seed cross-fades every role so a new track recolors the whole app smoothly.
- * [darkTheme] is kept for source compatibility; a custom solid canvas determines its own text contrast.
+ * Multi-mode theme supporting Dark (Apple grey), AMOLED Black, Light, and Follow System,
+ * with optional Android 12+ Material You dynamic accents alongside cover Monet extraction.
+ * Nested calls (`TwilightEchoTheme(seed = ...)`) inherit outer mode/dynamic/opacity via CompositionLocals.
  */
 @Composable
-fun TwilightEchoTheme(darkTheme: Boolean = true, seed: Color = Monet.FallbackSeed,
-    customAccent: Color? = null, backgroundColor: Color? = null, contentOpacity: Float = 0.86f,
+fun TwilightEchoTheme(
+    darkTheme: Boolean = true,
+    seed: Color = Monet.FallbackSeed,
+    customAccent: Color? = null,
+    backgroundColor: Color? = null,
+    contentOpacity: Float? = null,
     imageBackground: Boolean = false,
-    content: @Composable () -> Unit) {
+    themeMode: ThemeMode? = null,
+    useSystemDynamicColor: Boolean? = null,
+    content: @Composable () -> Unit
+) {
     val motionEnabled = rememberMotionEnabled()
-    val target = remember(seed, customAccent, backgroundColor, contentOpacity, imageBackground) {
-        var palette = Monet.darkScheme(seed)
-        if (imageBackground) palette = palette.copy(onSurfaceVariant = AppleGrey.Label.copy(alpha = 0.80f))
-        if (backgroundColor != null) {
-            val light = backgroundColor.luminance() > 0.18f
+    val context = LocalContext.current
+    val systemDark = isSystemInDarkTheme()
+    val resolvedThemeMode = themeMode ?: LocalTwilightThemeMode.current ?: if (darkTheme) ThemeMode.DARK else ThemeMode.LIGHT
+    val resolvedDynamicColor = useSystemDynamicColor ?: LocalUseSystemDynamicColor.current ?: false
+    val resolvedOpacity = sanitizeSurfaceOpacity(contentOpacity ?: LocalContentSurfaceOpacity.current)
+    val resolvedCustomAccent = customAccent ?: LocalTwilightCustomAccent.current
+    val resolvedBackground = backgroundColor ?: LocalTwilightBackgroundColor.current
+    val resolvedImageBg = imageBackground || LocalTwilightImageBackground.current
+
+    val isDarkMode = when (resolvedThemeMode) {
+        ThemeMode.DARK, ThemeMode.AMOLED_BLACK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> systemDark
+    }
+
+    val target = remember(
+        seed,
+        resolvedThemeMode,
+        resolvedDynamicColor,
+        isDarkMode,
+        resolvedCustomAccent,
+        resolvedBackground,
+        resolvedOpacity,
+        resolvedImageBg,
+        context
+    ) {
+        var palette = if (resolvedDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val dynamic = if (isDarkMode) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (resolvedThemeMode == ThemeMode.AMOLED_BLACK) {
+                dynamic.copy(
+                    background = AmoledGrey.Base,
+                    surface = AmoledGrey.Base,
+                    surfaceDim = AmoledGrey.Base,
+                    surfaceContainerLowest = AmoledGrey.Base,
+                    surfaceContainerLow = Color(0xFF0A0A0C),
+                    surfaceContainer = AmoledGrey.Elevated,
+                    surfaceContainerHigh = Color(0xFF1A1A1D),
+                    surfaceContainerHighest = Color(0xFF222226),
+                    surfaceVariant = AmoledGrey.Elevated,
+                    outlineVariant = AmoledGrey.Separator,
+                    surfaceTint = Color.Transparent
+                )
+            } else {
+                dynamic.copy(surfaceTint = Color.Transparent)
+            }
+        } else {
+            when (resolvedThemeMode) {
+                ThemeMode.AMOLED_BLACK -> Monet.amoledScheme(seed)
+                ThemeMode.LIGHT -> Monet.lightScheme(seed)
+                ThemeMode.SYSTEM -> if (isDarkMode) Monet.darkScheme(seed) else Monet.lightScheme(seed)
+                ThemeMode.DARK -> Monet.darkScheme(seed)
+            }
+        }
+
+        if (resolvedImageBg) {
+            palette = palette.copy(onSurfaceVariant = palette.onSurface.copy(alpha = 0.80f))
+        }
+
+        if (resolvedBackground != null) {
+            val light = resolvedBackground.luminance() > 0.18f
             val ink = if (light) Color.Black else Color.White
             var lift = if (light) Color.Black else Color.White
-            val highest = lerp(backgroundColor, lift, 0.14f)
+            val highest = lerp(resolvedBackground, lift, 0.14f)
             val contrast = if (light) (highest.luminance() + 0.05f) / 0.05f else 1.05f / (highest.luminance() + 0.05f)
             // Near mid-grey, raise contrast rather than pushing a card toward the ink's luminance.
             if (contrast < 4.5f) lift = if (light) Color.White else Color.Black
-            val raised = lerp(backgroundColor, lift, if (light) 0.06f else 0.08f)
-            palette = palette.copy(background = backgroundColor, onBackground = ink,
-                surface = backgroundColor, onSurface = ink, onSurfaceVariant = ink,
+            val raised = lerp(resolvedBackground, lift, if (light) 0.06f else 0.08f)
+            palette = palette.copy(
+                background = resolvedBackground, onBackground = ink,
+                surface = resolvedBackground, onSurface = ink, onSurfaceVariant = ink,
                 surfaceVariant = raised, primaryContainer = raised, secondaryContainer = raised, tertiaryContainer = raised,
-                onSecondaryContainer = ink, surfaceContainerLowest = backgroundColor,
-                surfaceContainerLow = lerp(backgroundColor, lift, 0.04f), surfaceContainer = raised,
-                surfaceContainerHigh = lerp(backgroundColor, lift, 0.10f),
-                surfaceContainerHighest = lerp(backgroundColor, lift, 0.14f),
-                outline = ink.copy(alpha = 0.4f), outlineVariant = ink.copy(alpha = 0.16f))
+                onSecondaryContainer = ink, surfaceContainerLowest = resolvedBackground,
+                surfaceContainerLow = lerp(resolvedBackground, lift, 0.04f), surfaceContainer = raised,
+                surfaceContainerHigh = lerp(resolvedBackground, lift, 0.10f),
+                surfaceContainerHighest = lerp(resolvedBackground, lift, 0.14f),
+                outline = ink.copy(alpha = 0.4f), outlineVariant = ink.copy(alpha = 0.16f)
+            )
             // Cover-derived accents also need enough contrast on a light custom canvas.
-            if (light && customAccent == null) {
+            if (light && resolvedCustomAccent == null && !resolvedDynamicColor) {
                 val (hue, chroma) = Monet.hueChroma(seed)
                 val accent = Monet.tone(hue, chroma.coerceAtLeast(44.0), 40.0)
-                palette = palette.copy(primary = accent, secondary = accent, tertiary = accent,
-                    onPrimary = Color.White, onPrimaryContainer = accent, onTertiaryContainer = accent)
+                palette = palette.copy(
+                    primary = accent, secondary = accent, tertiary = accent,
+                    onPrimary = Color.White, onPrimaryContainer = accent, onTertiaryContainer = accent
+                )
             }
         }
-        customAccent?.let { accent ->
+
+        resolvedCustomAccent?.let { accent ->
             val onAccent = if (accent.luminance() > 0.18f) Color.Black else Color.White
-            palette = palette.copy(primary = accent, secondary = accent, tertiary = accent,
+            palette = palette.copy(
+                primary = accent, secondary = accent, tertiary = accent,
                 onPrimary = onAccent, onSecondary = onAccent, onTertiary = onAccent,
-                onPrimaryContainer = accent, onTertiaryContainer = accent, inversePrimary = accent)
+                onPrimaryContainer = accent, onTertiaryContainer = accent, inversePrimary = accent
+            )
         }
-        palette.copy(surfaceContainerLow = palette.surfaceContainerLow.copy(alpha = contentOpacity),
-            surfaceContainer = palette.surfaceContainer.copy(alpha = contentOpacity),
+
+        palette.copy(
+            surfaceContainerLow = palette.surfaceContainerLow.copy(alpha = resolvedOpacity),
+            surfaceContainer = palette.surfaceContainer.copy(alpha = resolvedOpacity),
             // Dialogs and menus use High; they stay opaque over the customized page.
             surfaceContainerHigh = palette.surfaceContainerHigh,
-            surfaceContainerHighest = palette.surfaceContainerHighest.copy(alpha = contentOpacity))
+            surfaceContainerHighest = palette.surfaceContainerHighest.copy(alpha = resolvedOpacity)
+        )
     }
-    val effectiveSeed = customAccent ?: seed
+
+    val effectiveSeed = resolvedCustomAccent ?: seed
     val accentsTarget = remember(effectiveSeed) { Monet.accents(effectiveSeed) }
     // Do not interpolate white ink into black ink over a simultaneously changing light/dark canvas.
-    val scheme = key(backgroundColor?.let { it.luminance() > 0.18f } == true) { animateScheme(target) }
+    val isLightTarget = target.background.luminance() > 0.18f
+    val scheme = key(isLightTarget) { animateScheme(target) }
     val accents = TwilightAccents(
         glow = animated(accentsTarget.glow), glowSoft = animated(accentsTarget.glowSoft),
-        companion = animated(accentsTarget.companion), deep = animated(accentsTarget.deep), seed = effectiveSeed)
-    CompositionLocalProvider(LocalTwilightAccents provides accents, LocalContentSurfaceOpacity provides contentOpacity,
-        LocalMotionEnabled provides motionEnabled) {
+        companion = animated(accentsTarget.companion), deep = animated(accentsTarget.deep), seed = effectiveSeed
+    )
+    CompositionLocalProvider(
+        LocalTwilightAccents provides accents,
+        LocalContentSurfaceOpacity provides resolvedOpacity,
+        LocalMotionEnabled provides motionEnabled,
+        LocalTwilightThemeMode provides resolvedThemeMode,
+        LocalUseSystemDynamicColor provides resolvedDynamicColor,
+        LocalTwilightBackgroundColor provides resolvedBackground,
+        LocalTwilightCustomAccent provides resolvedCustomAccent,
+        LocalTwilightImageBackground provides resolvedImageBg
+    ) {
         MaterialTheme(colorScheme = scheme, typography = TwilightTypography, shapes = TwilightShapes) {
             // Pages draw on AmbientBackground rather than a Surface, so set the default text color here.
             CompositionLocalProvider(LocalContentColor provides scheme.onSurface, content = content)

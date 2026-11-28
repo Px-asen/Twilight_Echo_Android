@@ -32,16 +32,37 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.twilightecho.android.coreclient.*
 import com.twilightecho.android.ui.components.*
+import com.twilightecho.android.ui.theme.tnum
 import kotlin.math.roundToInt
+
+internal fun themeModeLabel(mode: ThemeMode): String = when (mode) {
+    ThemeMode.DARK -> "深色"
+    ThemeMode.AMOLED_BLACK -> "纯黑"
+    ThemeMode.LIGHT -> "浅色"
+    ThemeMode.SYSTEM -> "跟随系统"
+}
 
 internal fun LazyListScope.appearanceSettings(state: PlayerUiState, actions: PlayerActions) {
     val settings = state.preferences.appearance
     fun edit(change: (AppearancePreferences) -> AppearancePreferences) =
         actions.editPreferences { it.copy(appearance = change(it.appearance)) }
+    item {
+        PreferenceGroup("主题") {
+            PreferenceChoices(
+                options = ThemeMode.entries,
+                selected = settings.themeMode,
+                label = ::themeModeLabel,
+                onSelect = { choice -> edit { it.copy(themeMode = choice) } },
+                tag = "themeMode"
+            )
+        }
+    }
     item {
         val motionEnabled = rememberMotionEnabled()
         PreferenceGroup("配色") {
@@ -53,6 +74,14 @@ internal fun LazyListScope.appearanceSettings(state: PlayerUiState, actions: Pla
                 exit = TwilightMotion.sectionCollapse(motionEnabled)
             ) {
                 ColorSetting("强调色", settings.accentArgb, "accentColor") { color -> edit { it.copy(accentArgb = color) } }
+            }
+            CustomizationSwitch(
+                title = "跟随系统 Material You 动态取色",
+                subtitle = if (Build.VERSION.SDK_INT >= 31) "Android 12 起优先使用系统壁纸动态配色" else "Android 12 起支持系统动态取色",
+                checked = settings.useSystemDynamicColor,
+                tag = "materialYouToggle"
+            ) {
+                edit { it.copy(useSystemDynamicColor = !it.useSystemDynamicColor) }
             }
         }
     }
@@ -100,6 +129,14 @@ internal fun LazyListScope.appearanceSettings(state: PlayerUiState, actions: Pla
             SettingsSwitch("沉浸模式", "隐藏顶部状态栏，下滑可临时显示", settings.immersiveMode) {
                 edit { it.copy(immersiveMode = !it.immersiveMode) }
             }
+            CustomizationSwitch(
+                title = "滑动封面切歌",
+                subtitle = "开启时左右滑动封面切换曲目，关闭时滑动切换歌词页",
+                checked = settings.coverSwipeSwitchesTrack,
+                tag = "coverSwipeSwitchesTrackToggle"
+            ) {
+                edit { it.copy(coverSwipeSwitchesTrack = !it.coverSwipeSwitchesTrack) }
+            }
             val scale = settings.densityScale
             val systemDensity = LocalDensity.current.density / scale
             PreferenceSlider("界面缩放", scale * 100, 80f..125f, "${(scale * 100).roundToInt()}% · ${(systemDensity * scale * 160).roundToInt()} DPI",
@@ -132,6 +169,22 @@ internal fun LazyListScope.lyricsSettings(state: PlayerUiState, actions: PlayerA
                 ) {
                     Text(line?.translation ?: "在这里，听见每一句", fontSize = settings.translationSizeSp.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                }
+                val previewRoma = sanitizeRomanization(
+                    line?.romanization ?: if (settings.showRomanization) "yo zo ra ni hi bi ku u ta" else null,
+                    settings.showRomanization
+                )
+                AnimatedVisibility(
+                    visible = previewRoma != null,
+                    enter = TwilightMotion.sectionExpand(motionEnabled),
+                    exit = TwilightMotion.sectionCollapse(motionEnabled)
+                ) {
+                    Text(
+                        previewRoma.orEmpty(),
+                        fontSize = (settings.translationSizeSp * 0.92f).coerceAtLeast(13f).sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
                 }
                 Text("下一句歌词", fontSize = settings.fontSizeSp.sp, fontWeight = FontWeight(settings.fontWeight),
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f),
@@ -173,6 +226,49 @@ internal fun LazyListScope.lyricsSettings(state: PlayerUiState, actions: PlayerA
                 PreferenceSlider("译文字号", settings.translationSizeSp, 14f..26f,
                     "${settings.translationSizeSp.roundToInt()}", "translationFontSize", steps = 11) { value ->
                     edit { it.copy(translationSizeSp = value.roundToInt().toFloat()) }
+                }
+            }
+        }
+    }
+    item {
+        // Keep "显示译文" as the sole Switch/isToggleable() node in settings-LYRICS for CustomizationSettingsTest.
+        PreferenceGroup("罗马音与同步") {
+            PreferenceChoices(
+                options = listOf(false, true),
+                selected = settings.showRomanization,
+                label = { if (it) "显示罗马音" else "隐藏罗马音" },
+                onSelect = { show -> edit { it.copy(showRomanization = show) } },
+                tag = "lyricRomanizationSetting"
+            )
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("时间偏移", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        formatLyricOffsetLabel(settings.lyricOffsetMs),
+                        style = MaterialTheme.typography.bodyLarge.tnum,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("settingsLyricOffsetValue")
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { edit { it.copy(lyricOffsetMs = adjustLyricOffsetMs(it.lyricOffsetMs, -500L)) } },
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("settingsLyricOffsetMinus")
+                    ) {
+                        Text("-0.5s", maxLines = 1)
+                    }
+                    TextButton(
+                        onClick = { edit { it.copy(lyricOffsetMs = 0L) } },
+                        modifier = Modifier.heightIn(min = 44.dp).testTag("settingsLyricOffsetReset")
+                    ) {
+                        Text("归零", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { edit { it.copy(lyricOffsetMs = adjustLyricOffsetMs(it.lyricOffsetMs, 500L)) } },
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("settingsLyricOffsetPlus")
+                    ) {
+                        Text("+0.5s", maxLines = 1)
+                    }
                 }
             }
         }
@@ -242,11 +338,47 @@ private fun <T> PreferenceChoices(options: List<T>, selected: T, label: (T) -> S
                     enabled = enabled,
                     role = Role.RadioButton
                 ) { onSelect(option) }.testTag("$tag-$option")
-                .padding(horizontal = 2.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-                Text(label(option), style = MaterialTheme.typography.bodyLarge, color = fg,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                .padding(horizontal = 4.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    label(option),
+                    style = if (options.size >= 4) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+                    color = fg,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun CustomizationSwitch(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    tag: String,
+    toggle: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (subtitle.isNotBlank()) SupportingText(subtitle, Modifier.padding(top = 2.dp))
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = { toggle() },
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag(tag)
+                .semantics { contentDescription = title },
+            colors = twilightSwitchColors()
+        )
     }
 }
 
@@ -258,7 +390,7 @@ private fun PreferenceSlider(title: String, value: Float, range: ClosedFloatingP
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text(if (draft == value) display else draft.roundToInt().toString(),
-                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+                style = MaterialTheme.typography.bodyLarge.tnum, color = MaterialTheme.colorScheme.primary)
         }
         Slider(draft, { draft = it }, onValueChangeFinished = { onCommit(draft) }, valueRange = range, steps = steps,
             colors = twilightSliderColors(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)

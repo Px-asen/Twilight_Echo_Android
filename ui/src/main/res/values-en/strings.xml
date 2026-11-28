@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_loading">Loading…</string>
+    <string name="ui_theme_mode_dark">Dark</string>
+    <string name="ui_theme_mode_amoled">Pure Black</string>
+    <string name="ui_theme_mode_light">Light</string>
+    <string name="ui_theme_mode_system">System</string>
+    <string name="ui_dynamic_color_title">Follow system Material You</string>
+    <string name="ui_dynamic_color_subtitle">Use system wallpaper dynamic palette on Android 12+</string>
+    <string name="ui_action_back">Back</string>
+    <string name="ui_action_close">Close</string>
+    <string name="ui_action_more">More</string>
+    <string name="ui_action_retry">Retry</string>
+    <string name="ui_skeleton_loading">Loading content</string>
+</resources>
