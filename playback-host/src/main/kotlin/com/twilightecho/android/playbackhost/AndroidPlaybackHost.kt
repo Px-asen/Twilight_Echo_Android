@@ -1,25 +1,45 @@
 package com.twilightecho.android.playbackhost
 
 import android.content.Context
+import android.net.Uri
 import com.twilightecho.android.adapters.AndroidAudioDeviceAdapter
 import com.twilightecho.android.adapters.AndroidClockAdapter
 import com.twilightecho.android.adapters.AndroidMusicFolderScanner
+import com.twilightecho.android.adapters.HybridLibraryScanner
 import com.twilightecho.android.adapters.LibraryScanSummary
+import com.twilightecho.android.adapters.LocalPlaylistMatcher
+import com.twilightecho.android.adapters.LrcParser
+import com.twilightecho.android.adapters.MediaStoreAudioScanner
 import com.twilightecho.android.adapters.MusicFolder
 import com.twilightecho.android.adapters.AndroidNetworkAdapter
 import com.twilightecho.android.adapters.AndroidResourceAccessAdapter
 import com.twilightecho.android.adapters.AndroidSessionStoreAdapter
 import com.twilightecho.android.adapters.AndroidTrackMetadataProbe
+import com.twilightecho.android.adapters.db.LocalLibraryRepository
+import com.twilightecho.android.adapters.db.TrackPlayStats
+import com.twilightecho.android.adapters.db.TwilightLocalDatabase
+import com.twilightecho.android.adapters.tags.BatchCoverUpdateResult
+import com.twilightecho.android.adapters.tags.EditableTrackTags
+import com.twilightecho.android.adapters.tags.EncodingRepairPreview
+import com.twilightecho.android.adapters.tags.LocalTagEditor
+import com.twilightecho.android.adapters.tags.TagEditException
+import com.twilightecho.android.adapters.tags.TagEditResult
+import com.twilightecho.android.adapters.tags.TrackTagPatch
 import com.twilightecho.android.coreclient.CoreClient
 import com.twilightecho.android.coreclient.copyImpulseResponse
 import com.twilightecho.android.coreclient.CoreClientIdentity
+import com.twilightecho.android.coreclient.CoreLyricsView
 import com.twilightecho.android.coreclient.CoreOperatingMode
+import com.twilightecho.android.coreclient.CorePlaylistImportResult
 import com.twilightecho.android.coreclient.CoreQueueEdits
+import com.twilightecho.android.coreclient.CoreResponseEnvelope
 import com.twilightecho.android.coreclient.CoreResult
 import com.twilightecho.android.coreclient.CoreSnapshot
 import com.twilightecho.android.coreclient.DesktopCertificateMismatchException
 import com.twilightecho.android.coreclient.CoreTypedCommand
+import com.twilightecho.android.coreclient.CueSource
 import com.twilightecho.android.coreclient.DefaultCoreClient
+import com.twilightecho.android.coreclient.SacdTrackSource
 import com.twilightecho.android.coreclient.TrackInspectionDetails
 import com.twilightecho.android.coreclient.RemoteCoreCredentials
 import com.twilightecho.android.coreclient.RemoteNetworkCoreTransport
@@ -47,6 +67,10 @@ import com.twilightecho.android.coreclient.EntityMetadataDetail
 import com.twilightecho.android.coreclient.OutputPresetCoordinator
 import com.twilightecho.android.nativeintegration.NativeAudioEngineAdapter
 import com.twilightecho.android.nativeintegration.DesktopStreamDataSource
+import com.twilightecho.android.nativeintegration.ProviderStreamDataSource
+import com.twilightecho.android.playbackhost.smb.SmbMusicProvider
+import com.twilightecho.android.plugins.ProviderMediaHandle
+import com.twilightecho.android.plugins.parseProviderSource
 import com.twilightecho.android.runtimehost.CoreHostPorts
 import com.twilightecho.android.runtimehost.CoreRuntimeThreadDispatcher
 import com.twilightecho.android.runtimehost.QuickJsRuntimeHost
@@ -80,10 +104,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import java.util.Locale
 import java.util.UUID
 import java.io.Closeable
 import java.io.File
@@ -135,6 +161,12 @@ class AndroidPlaybackHost private constructor(
     private val nativeMetadataReader = com.twilightecho.android.nativeintegration.NativeAudioMetadataReader(appContext)
     private val musicFolderScanner = AndroidMusicFolderScanner(appContext, nativeMetadataReader::read)
     private val trackMetadataProbe = AndroidTrackMetadataProbe(appContext, nativeMetadataReader::read)
+    private val localDatabase = TwilightLocalDatabase.create(appContext)
+    val localLibrary = LocalLibraryRepository(localDatabase)
+    val mediaStoreScanner = MediaStoreAudioScanner(appContext)
+    val tagEditor = LocalTagEditor(appContext)
+    private val mutableLocalTracksFlow = MutableStateFlow<List<CoreTrackView>>(emptyList())
+    val localTracksFlow: StateFlow<List<CoreTrackView>> = mutableLocalTracksFlow.asStateFlow()
     private val localLibraryMutex = Mutex()
     private val mutableMusicFolders = MutableStateFlow(musicFolderScanner.folders())
     /** The music folders the user picked, oldest first. */
@@ -148,17 +180,67 @@ class AndroidPlaybackHost private constructor(
             if (download) "已暂停：等待非计费网络，或在离线音乐中允许计费网络下载" else "计费网络串流已关闭，可在离线音乐中调整"
         }
     }
-    val offlineDownloads = OfflineDownloads(File(appContext.filesDir, "offline-music"), open = { reference ->
-        val reader = DesktopMediaRangeReader(reference, ::resolveDesktopMedia) { authorizeMobileNetwork(true) }
-        object : OfflineDownloadReader {
-            override fun size() = reader.size()
-            override fun version() = reader.sourceVersion()
-            override fun readAt(position: Long, data: ByteArray) = reader.readAt(position, data, 0, data.size)
-            override fun close() = reader.close()
-        }
-    }, quota = { userPreferences.state.value.mobileNetwork.offlineQuotaBytes }, authorize = { authorizeMobileNetwork(true) })
     val personalArtworkImporter = PersonalArtworkImporter(appContext.contentResolver)
     val plugins = com.twilightecho.android.plugins.AndroidPluginRepository(appContext)
+    val smbProvider = SmbMusicProvider(File(appContext.filesDir, "twilight_core_state"))
+    private val externalAudioHelper = ExternalAudioHelper(appContext, trackMetadataProbe, nativeMetadataReader::read)
+    private fun openProviderDownloadHandle(source: String, authorize: () -> Unit): ProviderMediaHandle {
+        if (source.startsWith("provider://smb/")) {
+            return smbProvider.openDownloadReader(source, streamingCache = plugins.streamingCache, authorize = authorize)
+        }
+        if (source.startsWith("provider://ncm/")) {
+            val fallbackTrack = NcmFallbackUri.parse(source)
+            val directSongId = NcmFallbackUri.directSongId(source)
+            require(fallbackTrack != null || directSongId != null) { "音源引用无效" }
+            val quality = userPreferences.state.value.ncmQuality
+            val trackKey = directSongId?.let { "provider://ncm/$it" } ?: NcmFallbackUri.cacheKey(fallbackTrack!!)
+            return plugins.openNcmDownloadReader(
+                resolveUrl = { force ->
+                    kotlinx.coroutines.runBlocking {
+                        val songId = directSongId ?: resolveNcmFallbackMatch(fallbackTrack!!)?.ncmSongId
+                            ?: throw java.io.IOException("网易云上没有找到「${fallbackTrack!!.title}」")
+                        val result = plugins.call(
+                            NCM_PROVIDER_PLUGIN,
+                            "getPlaybackUrl",
+                            ncmPlaybackArguments(songId, quality, force)
+                        )
+                        result.jsonPrimitive.content.let { if (it.startsWith("http://")) "https://" + it.removePrefix("http://") else it }
+                    }
+                },
+                trackKey = trackKey,
+                qualityKey = quality.wireValue,
+                authorize = authorize
+            )
+        }
+        return plugins.openDownloadReader(source, authorize = authorize)
+    }
+    val offlineDownloads = OfflineDownloads(
+        root = File(appContext.filesDir, "offline-music"),
+        opener = OfflineDownloadOpener { source ->
+            when (source) {
+                is DownloadableMediaSource.Desktop -> {
+                    val reader = DesktopMediaRangeReader(source.reference, ::resolveDesktopMedia) { authorizeMobileNetwork(true) }
+                    object : OfflineDownloadReader {
+                        override fun size() = reader.size()
+                        override fun version() = reader.sourceVersion()
+                        override fun readAt(position: Long, data: ByteArray) = reader.readAt(position, data, 0, data.size)
+                        override fun close() = reader.close()
+                    }
+                }
+                is DownloadableMediaSource.Provider -> {
+                    val handle = openProviderDownloadHandle(source.source) { authorizeMobileNetwork(true) }
+                    object : OfflineDownloadReader {
+                        override fun size() = handle.size()
+                        override fun version() = handle.sourceVersion() ?: "v1"
+                        override fun readAt(position: Long, data: ByteArray) = handle.readAt(position, data, 0, data.size)
+                        override fun close() = handle.close()
+                    }
+                }
+            }
+        },
+        quota = { userPreferences.state.value.mobileNetwork.offlineQuotaBytes },
+        authorize = { authorizeMobileNetwork(true) }
+    )
     val audioDeviceAdapter = AndroidAudioDeviceAdapter(
         context = appContext,
         onPhysicalDisconnectBrake = {
@@ -180,21 +262,48 @@ class AndroidPlaybackHost private constructor(
             DesktopStreamDataSource(DesktopMediaRangeReader(reference, ::resolveDesktopMedia) { authorizeMobileNetwork(false) })
         },
         providerStream = { source ->
-            // Plugins-repository providers (QQ, Kugou, Jellyfin, ...) resolve through the plugin that queued the song.
-            if (!source.startsWith("provider://ncm/")) return@NativeAudioEngineAdapter plugins.openStream(source)
-            val fallbackTrack = NcmFallbackUri.parse(source)
-            val directSongId = NcmFallbackUri.directSongId(source)
-            require(fallbackTrack != null || directSongId != null) { "音源引用无效" }
-            val quality = userPreferences.state.value.ncmQuality
-            com.twilightecho.android.nativeintegration.ProviderStreamDataSource(resolveUrl = { force ->
-                kotlinx.coroutines.runBlocking {
-                    val songId = directSongId ?: resolveNcmFallbackMatch(fallbackTrack!!)?.ncmSongId
-                        ?: throw java.io.IOException("网易云上没有找到「${fallbackTrack!!.title}」")
-                    val result = plugins.call("com.twilightecho.provider.ncm", "getPlaybackUrl",
-                        ncmPlaybackArguments(songId, quality, force))
-                    result.jsonPrimitive.content.let { if (it.startsWith("http://")) "https://" + it.removePrefix("http://") else it }
+            when {
+                source.startsWith("provider://smb/") -> {
+                    ProviderStreamDataSource(
+                        smbProvider.openStream(
+                            source = source,
+                            streamingCache = plugins.streamingCache,
+                            authorize = { authorizeMobileNetwork(false) }
+                        )
+                    )
                 }
-            })
+                source.startsWith("provider://ncm/") -> {
+                    val fallbackTrack = NcmFallbackUri.parse(source)
+                    val directSongId = NcmFallbackUri.directSongId(source)
+                    require(fallbackTrack != null || directSongId != null) { "音源引用无效" }
+                    val quality = userPreferences.state.value.ncmQuality
+                    val trackKey = directSongId?.let { "provider://ncm/$it" } ?: NcmFallbackUri.cacheKey(fallbackTrack!!)
+                    ProviderStreamDataSource(
+                        plugins.openNcmStream(
+                            resolveUrl = { force ->
+                                kotlinx.coroutines.runBlocking {
+                                    val songId = directSongId ?: resolveNcmFallbackMatch(fallbackTrack!!)?.ncmSongId
+                                        ?: throw java.io.IOException("网易云上没有找到「${fallbackTrack!!.title}」")
+                                    val result = plugins.call(
+                                        NCM_PROVIDER_PLUGIN,
+                                        "getPlaybackUrl",
+                                        ncmPlaybackArguments(songId, quality, force)
+                                    )
+                                    result.jsonPrimitive.content.let { if (it.startsWith("http://")) "https://" + it.removePrefix("http://") else it }
+                                }
+                            },
+                            trackKey = trackKey,
+                            qualityKey = quality.wireValue,
+                            authorize = { authorizeMobileNetwork(false) }
+                        )
+                    )
+                }
+                else -> {
+                    ProviderStreamDataSource(
+                        plugins.openStream(source, authorize = { authorizeMobileNetwork(false) })
+                    )
+                }
+            }
         }
     )
 
@@ -308,6 +417,21 @@ class AndroidPlaybackHost private constructor(
         identity = CoreClientIdentity.androidPrimaryClient("android-local-host"),
         transport = runtimeHost, scope = hostScope
     )
+    private val replayGainScanner = ReplayGainScanner(
+        repository = localLibrary,
+        analyzeLoudness = nativeAudioEngine::analyzeLoudness,
+        scope = hostScope
+    ) {
+        localLibraryMutex.withLock {
+            refreshLocalCoreLibraryLocked()
+        }
+    }
+    val replayGainScanProgress: StateFlow<ReplayGainScanProgress> = replayGainScanner.progress
+    private val playStatsTracker = LocalPlayStatsTracker(localLibrary, hostScope)
+    val localPlayStats: StateFlow<Map<String, TrackPlayStats>> = playStatsTracker.playStats
+    val recentlyPlayedTracks: StateFlow<List<CoreTrackView>> = playStatsTracker.recentlyPlayedTracks
+    val mostPlayedTracks: StateFlow<List<CoreTrackView>> = playStatsTracker.mostPlayedTracks
+    val topRatedTracks: StateFlow<List<CoreTrackView>> = playStatsTracker.topRatedTracks
     val sleepTimer = SleepTimerCoordinator(appContext, runtimeHost, localCoreClient, hostScope) { mutablePlaybackNotices.tryEmit(it) }
 
     val desktopLibrary = DesktopLibraryClient(libraryTransport) {
@@ -375,11 +499,27 @@ class AndroidPlaybackHost private constructor(
                     return@launch
                 }
                 localCoreClient.reconcileState()
+                runCatching {
+                    localLibraryMutex.withLock {
+                        refreshLocalCoreLibraryLocked()
+                    }
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
+                    android.util.Log.w("TwilightPlaybackHost", "Local library hydration failed", err)
+                }
                 primaryCoreClient.reconcileState()
                 mediaSessionCoreClient.reconcileState()
                 libraryCoreClient.reconcileState()
                 sleepTimer.start()
+                playStatsTracker.observe(localCoreClient.snapshot, nativeAudioEngine::subscribe)
+                plugins.updateStreamingCacheLimit(userPreferences.state.value.streamingCacheLimitBytes)
                 startup.complete(Unit)
+                hostScope.launch {
+                    userPreferences.state
+                        .map { it.streamingCacheLimitBytes }
+                        .distinctUntilChanged()
+                        .collect { limit -> plugins.updateStreamingCacheLimit(limit) }
+                }
                 audioDeviceAdapter.subscribeRouteChanges { route -> outputPresets.outputChanged { audioDeviceAdapter.outputIdentity(route) } }
                 audioDeviceAdapter.subscribeRemovedOutputs(outputPresets::outputsRemoved)
                 nativeAudioEngine.subscribeUsbDirectRemovals { device ->
@@ -712,12 +852,42 @@ class AndroidPlaybackHost private constructor(
         val libraryId = desktopLibraries.value.firstOrNull { it.serverId == serverId }?.libraryId
         return track.catalog?.sourceId?.let { offlineDownloads.find(serverId, libraryId, it) }
     }
+    fun offlineProviderTrack(providerId: String, trackId: String): CoreTrackView? =
+        offlineDownloads.findProvider(providerId, trackId)
+
     suspend fun downloadDesktopTrack(serverId: String, track: CoreTrackView) = withContext(Dispatchers.IO) {
         val source = connections[serverId]?.source ?: error("电脑尚未连接")
         val reference = DesktopMediaReference(serverId, source.libraryId ?: error("请更新电脑曲库"), track.catalog?.sourceId ?: error("歌曲缺少音源引用"))
         offlineDownloads.enqueue(reference, track.copy(cover = cachedDesktopArtworkMemory(track.id) ?: track.cover), source.hostLabel)
         androidx.core.content.ContextCompat.startForegroundService(appContext, android.content.Intent(appContext, OfflineDownloadService::class.java))
     }
+
+    suspend fun downloadProviderTrack(track: CoreTrackView): OfflineDownload? = withContext(Dispatchers.IO) {
+        val rawSource = track.source?.takeIf { it.startsWith("provider://") }
+            ?: track.id.takeIf { it.startsWith("provider://") }
+            ?: return@withContext null
+        val (providerId, trackId) = parseProviderSource(rawSource)?.let { it.providerId to it.trackId }
+            ?: NcmFallbackUri.directSongId(rawSource)?.let { NCM_PROVIDER to it }
+            ?: NcmFallbackUri.parse(rawSource)?.let { NCM_PROVIDER to NcmFallbackUri.cacheKey(it) }
+            ?: return@withContext null
+        val hostLabel = when (providerId) {
+            SmbMusicProvider.PROVIDER_ID -> "SMB"
+            NCM_PROVIDER -> "网易云音乐"
+            else -> plugins.state.value.providers.firstOrNull { it.id == providerId }?.name ?: providerId
+        }
+        val dlSource = DownloadableMediaSource.Provider(
+            source = rawSource,
+            providerId = providerId,
+            trackId = trackId
+        )
+        offlineDownloads.enqueue(dlSource, track, hostLabel)
+        androidx.core.content.ContextCompat.startForegroundService(
+            appContext,
+            android.content.Intent(appContext, OfflineDownloadService::class.java)
+        )
+        offlineDownloads.state.value.items.firstOrNull { it.source.identityKey() == dlSource.identityKey() }
+    }
+
     fun resumeOfflineDownload(id: String) {
         offlineDownloads.resume(id)
         androidx.core.content.ContextCompat.startForegroundService(appContext, android.content.Intent(appContext, OfflineDownloadService::class.java))
@@ -738,7 +908,8 @@ class AndroidPlaybackHost private constructor(
             existing += page.items; offset += page.items.size
         } while (page.items.isNotEmpty() && offset < page.total)
         if (existing.none { it.id.startsWith("offline-download:") } && offlineDownloads.tracks().isEmpty()) return@withLock
-        val available = offlineDownloads.tracks().filterNot(userPreferences.state.value::excludesLocalTrack)
+        val prefs = userPreferences.state.value
+        val available = offlineDownloads.tracks().filterNot(prefs::excludesLocalTrack)
         val removed = existing.filter { it.id.startsWith("offline-download:") && available.none { ready -> ready.id == it.id } }.map { it.id }.toSet()
         if (removed.isNotEmpty()) {
             for (playlist in localCoreClient.snapshot.value?.playlists.orEmpty()) {
@@ -756,8 +927,11 @@ class AndroidPlaybackHost private constructor(
                 }
             }
         }
-        val tracks = existing.filterNot { it.id.startsWith("offline-download:") } + available
-        localCoreClient.syncLocalTracks(tracks).getOrThrow()
+        val dbTracks = localLibrary.getAllTracks().filterNot(prefs::excludesLocalTrack)
+        mutableLocalTracksFlow.value = dbTracks
+        val baseTracks = if (dbTracks.isNotEmpty()) dbTracks else existing.filterNot { it.id.startsWith("offline-download:") }
+        val tracks = (baseTracks + available).distinctBy { it.id }
+        localCoreClient.syncLocalTracks(tracks.map { it.stripEmbeddedLyricsForCore() }, persist = false).getOrThrow()
     }
 
     /** Synchronous memory-cached desktop cover lookup (supports both `remote-track:` and `desktop-stream:`). */
@@ -1376,25 +1550,46 @@ class AndroidPlaybackHost private constructor(
         }
     }
 
+    private suspend fun refreshLocalCoreLibraryLocked() {
+        val preferences = userPreferences.state.value
+        val dbTracks = localLibrary.getAllTracks().filterNot(preferences::excludesLocalTrack)
+        mutableLocalTracksFlow.value = dbTracks
+        val merged = (dbTracks + offlineDownloads.tracks().filterNot(preferences::excludesLocalTrack)).distinctBy { it.id }
+        localCoreClient.syncLocalTracks(
+            tracks = merged.map { it.stripEmbeddedLyricsForCore() },
+            persist = false
+        ).getOrThrow()
+    }
+
     private suspend fun scanAndSyncDeviceMusicLocked(): Result<LibraryScanSummary> = runCatching {
-        val folders = musicFolderScanner.scan()
-        val activeFolders = musicFolderScanner.folders()
-        mutableMusicFolders.value = activeFolders
         userPreferences.update { it.migrateLocalTrackExclusions() }
         val preferences = userPreferences.state.value
-        val scanned = (folders.songs.tracks + offlineDownloads.tracks()).distinctBy { it.id }
+        val scanResult = HybridLibraryScanner.scanAndSync(
+            safScanner = musicFolderScanner,
+            mediaStoreScanner = mediaStoreScanner,
+            repository = localLibrary,
+            useMediaStoreFastIndex = preferences.useMediaStoreFastIndex
+        )
+        val activeFolders = musicFolderScanner.folders()
+        mutableMusicFolders.value = activeFolders
+        val dbTracks = localLibrary.getAllTracks()
+        val scanned = (dbTracks + offlineDownloads.tracks()).distinctBy { it.id }
         val library = scanned.filterNot(preferences::excludesLocalTrack)
+        mutableLocalTracksFlow.value = dbTracks.filterNot(preferences::excludesLocalTrack)
         localCoreClient.reconcileState()
-        localCoreClient.syncLocalTracks(library).getOrThrow()
+        localCoreClient.syncLocalTracks(
+            tracks = library.map { it.stripEmbeddedLyricsForCore() },
+            persist = false
+        ).getOrThrow()
         LibraryScanSummary(
             songs = library.size,
             cueSongs = library.count { it.id.startsWith("local:cue:") },
-            skipped = folders.songs.skipped,
-            unreadableFolders = folders.unreadable,
-            withDeviceMusic = false,
+            skipped = scanResult.skipped,
+            unreadableFolders = scanResult.unreadableFolders,
+            withDeviceMusic = scanResult.usedMediaStore,
             folderCount = activeFolders.size,
             sacdSongs = library.count { it.id.startsWith("local:sacd:") },
-            skippedFiles = folders.songs.skippedFiles,
+            skippedFiles = scanResult.skippedFiles,
             ambiguousExclusions = preferences.ambiguousLocalExclusions(scanned)
         )
     }
@@ -1408,13 +1603,13 @@ class AndroidPlaybackHost private constructor(
         return localLibraryMutex.withLock {
             runCatching {
                 localCoreClient.reconcileState()
-                val tracks = localCoreClient.searchTracks("").getOrThrow().items
-                val source = tracks.find { it.id == trackId }?.source
+                val dbTrack = localLibrary.getTrackById(trackId)
+                val coreTracks = localCoreClient.searchTracks("").getOrThrow().items
+                val source = dbTrack?.source ?: coreTracks.find { it.id == trackId }?.source
                 userPreferences.update { it.copy(excludedLocalTrackIds = it.excludedLocalTrackIds + trackId,
                     excludedLocalTrackSources = if (source == null) it.excludedLocalTrackSources
                         else it.excludedLocalTrackSources + (trackId to source)) }
-                val remaining = tracks.filterNot { it.id == trackId }
-                localCoreClient.syncLocalTracks(remaining).getOrThrow()
+                refreshLocalCoreLibraryLocked()
 
                 val playlistsContaining = localCoreClient.snapshot.value?.playlists
                     ?.filter { trackId in it.trackIds }
@@ -1494,12 +1689,460 @@ class AndroidPlaybackHost private constructor(
                         }
                     }
                 }
-                localCoreClient.syncLocalTracks(emptyList()).getOrThrow()
+                localLibrary.clearAll(includePlayStats = false)
+                mutableLocalTracksFlow.value = emptyList()
+                localCoreClient.syncLocalTracks(emptyList(), persist = false).getOrThrow()
                 if (!switchableTransport.isRemote) {
                     primaryCoreClient.reconcileState()
                 }
             }
         }
+    }
+
+    /**
+     * Resolves local lyrics for [track]:
+     * 1. Sibling `.lrc` at `localLyricsUri` (UTF-8 BOM / UTF-8 / GBK / GB18030 fallback)
+     * 2. Embedded lyrics (`track.embeddedLyricsText` or Room `localLibrary.getEmbeddedLyrics`)
+     * 3. `LrcParser.resolveLyricsForTrack` fallback, preserving `words` and `romanization`.
+     */
+    suspend fun resolveLocalLyrics(track: CoreTrackView): CoreLyricsView? = withContext(Dispatchers.IO) {
+        val lrcUri = track.localLyricsUri?.takeIf { it.isNotBlank() }
+            ?: localLibrary.getLocalLyricsUri(track.id)
+        if (!lrcUri.isNullOrBlank()) {
+            val lrcBytes = readLocalBytes(lrcUri)
+            if (lrcBytes != null && lrcBytes.isNotEmpty()) {
+                val (decoded, _) = LocalPlaylistMatcher.decodeText(lrcBytes)
+                val parsed = LrcParser.parseLyricsDocument(decoded, trackId = track.id, source = "lrc")
+                if (parsed.lines.isNotEmpty()) return@withContext parsed
+            }
+        }
+
+        val embedded = track.embeddedLyricsText?.takeIf { it.isNotBlank() }
+            ?: localLibrary.getEmbeddedLyrics(track.id)?.takeIf { it.isNotBlank() }
+        if (embedded != null) {
+            val parsed = LrcParser.parseLyricsDocument(embedded, trackId = track.id, source = "embedded")
+            if (parsed.lines.isNotEmpty()) return@withContext parsed
+        }
+
+        val fallback = LrcParser.resolveLyricsForTrack(track)
+        fallback.takeIf { it.lines.isNotEmpty() }
+    }
+
+    private fun readLocalBytes(uriOrPath: String): ByteArray? = runCatching {
+        val parsed = Uri.parse(uriOrPath)
+        when (parsed.scheme?.lowercase(Locale.ROOT)) {
+            "content" -> appContext.contentResolver.openInputStream(parsed)?.use { it.readBytes() }
+            "file" -> parsed.path?.let { File(it) }?.takeIf { it.isFile }?.readBytes()
+            else -> File(uriOrPath).takeIf { it.isFile }?.readBytes()
+        }
+    }.getOrNull()
+
+    // --- F8: ReplayGain Track/Album Background Scanner ---
+
+    fun startReplayGainScan(trackIds: List<String>? = null, albumMode: Boolean = true) {
+        ensureStarted()
+        replayGainScanner.startScan(trackIds, albumMode)
+    }
+
+    fun cancelReplayGainScan() {
+        replayGainScanner.cancelScan()
+    }
+
+    suspend fun analyzeTrackLoudness(track: CoreTrackView): Result<ReplayGainScanItem> {
+        awaitStarted()
+        return replayGainScanner.analyzeTrack(track)
+    }
+
+    // --- F9: Tag/Cover RW Editor & Legacy Encoding Repair ---
+
+    suspend fun readTrackEditableTags(track: CoreTrackView): Result<EditableTrackTags> {
+        val uri = editableTrackUri(track)
+            ?: return Result.failure(IllegalArgumentException("此曲目不支持标签读取"))
+        return tagEditor.readEditableTags(uri, fileNameHint = track.relativePath?.substringAfterLast('/'))
+    }
+
+    suspend fun editTrackTagsAndCover(
+        track: CoreTrackView,
+        patch: TrackTagPatch,
+        coverBytes: ByteArray? = null,
+        coverMimeType: String? = null
+    ): Result<TagEditResult.Success> {
+        val uri = editableTrackUri(track)
+            ?: return Result.failure(IllegalArgumentException("不支持编辑 CUE/SACD 或网络曲目标签"))
+        val fileNameHint = track.relativePath?.substringAfterLast('/')
+        return when (val result = tagEditor.writeTagsAndCover(uri, patch, coverBytes, coverMimeType, fileNameHint)) {
+            is TagEditResult.Failure -> Result.failure(TagEditException(result.error))
+            is TagEditResult.Success -> {
+                val artworkChanged = coverBytes != null || patch.removeCoverArt
+                refreshTrackAfterTagEdit(track, uri, result.tags, artworkChanged)
+                Result.success(result)
+            }
+        }
+    }
+
+    suspend fun batchUpdateAlbumCover(
+        tracks: List<CoreTrackView>,
+        coverBytes: ByteArray,
+        coverMimeType: String? = null,
+        onProgress: ((completed: Int, total: Int) -> Unit)? = null
+    ): BatchCoverUpdateResult {
+        val byUri = LinkedHashMap<String, MutableList<CoreTrackView>>()
+        val preFailures = mutableListOf<TagEditResult.Failure>()
+        for (track in tracks) {
+            val uri = editableTrackUri(track)
+            if (uri == null) {
+                preFailures += TagEditResult.Failure(
+                    track.source ?: track.id,
+                    com.twilightecho.android.adapters.tags.TagEditError.UnsupportedFormat(
+                        "UNEDITABLE",
+                        "不支持批量修改 CUE/SACD 或非本地曲目封面"
+                    )
+                )
+            } else {
+                byUri.getOrPut(uri) { mutableListOf() } += track
+            }
+        }
+        val uris = byUri.keys.toList()
+        if (uris.isEmpty()) {
+            return BatchCoverUpdateResult(tracks.size, emptyList(), preFailures)
+        }
+        val batch = tagEditor.batchUpdateAlbumCoverStrings(uris, coverBytes, coverMimeType, onProgress)
+        val editedIds = LinkedHashSet<String>()
+        for (uri in batch.succeeded) {
+            val matchingTracks = byUri[uri].orEmpty()
+            for (track in matchingTracks) {
+                editedIds += track.id
+                val native = musicFolderScanner.readFileExtraMetadata(uri)
+                val updated = track.copy(
+                    hasEmbeddedLyrics = track.hasEmbeddedLyrics || !native?.embeddedLyrics.isNullOrBlank(),
+                    embeddedLyricsText = native?.embeddedLyrics?.takeIf { it.isNotBlank() } ?: track.embeddedLyricsText
+                )
+                val sourceKey = findExistingSourceKey(track)
+                localLibrary.upsertTrack(updated, sourceKey = sourceKey, lastModifiedMs = System.currentTimeMillis())
+            }
+        }
+        if (editedIds.isNotEmpty()) {
+            localLibrary.notifyTracksEdited(editedIds, artworkChanged = true)
+            localLibraryMutex.withLock { refreshLocalCoreLibraryLocked() }
+        }
+        return BatchCoverUpdateResult(
+            total = tracks.size,
+            succeeded = batch.succeeded,
+            failed = preFailures + batch.failed
+        )
+    }
+
+    suspend fun previewTrackEncodingRepair(track: CoreTrackView): Result<EncodingRepairPreview> {
+        val uri = editableTrackUri(track)
+            ?: return Result.failure(IllegalArgumentException("此曲目不支持编码修复预览"))
+        return tagEditor.previewEncodingRepair(uri)
+    }
+
+    suspend fun repairTrackTagEncoding(track: CoreTrackView, charsetName: String): Result<TagEditResult.Success> {
+        val uri = editableTrackUri(track)
+            ?: return Result.failure(IllegalArgumentException("不支持修复 CUE/SACD 或网络曲目编码"))
+        return when (val result = tagEditor.repairTagEncoding(uri, charsetName)) {
+            is TagEditResult.Failure -> Result.failure(TagEditException(result.error))
+            is TagEditResult.Success -> {
+                refreshTrackAfterTagEdit(track, uri, result.tags, artworkChanged = false)
+                Result.success(result)
+            }
+        }
+    }
+
+    private fun editableTrackUri(track: CoreTrackView): String? {
+        if (track.cueRange != null || track.id.startsWith("local:cue:") || track.id.startsWith("local:sacd:")) {
+            return null
+        }
+        val raw = track.source?.takeIf { it.isNotBlank() } ?: return null
+        if (raw.startsWith("provider://") || raw.startsWith("desktop-stream:") ||
+            raw.startsWith("http://") || raw.startsWith("https://")
+        ) {
+            return null
+        }
+        return CueSource.audio(SacdTrackSource.decode(raw)?.source ?: raw)
+    }
+
+    private suspend fun findExistingSourceKey(track: CoreTrackView): String {
+        val fingerprints = localLibrary.getTrackFingerprints()
+        for ((sk, fp) in fingerprints) {
+            if (fp.tracks.any { it.id == track.id }) return sk
+        }
+        return LocalLibraryRepository.defaultSourceKeyForTrack(track)
+    }
+
+    private suspend fun refreshTrackAfterTagEdit(
+        original: CoreTrackView,
+        uri: String,
+        tags: EditableTrackTags,
+        artworkChanged: Boolean
+    ) {
+        val native = musicFolderScanner.readFileExtraMetadata(uri)
+        val details = runCatching { trackMetadataProbe.inspect(original.copy(source = uri)) }.getOrNull()
+        val updatedArtist = tags.artist?.takeIf { it.isNotBlank() } ?: original.artist
+        val updatedLyrics = tags.lyrics?.takeIf { it.isNotBlank() }
+            ?: native?.embeddedLyrics?.takeIf { it.isNotBlank() }
+        val updated = original.copy(
+            title = tags.title?.takeIf { it.isNotBlank() } ?: original.title,
+            artist = updatedArtist,
+            artists = if (updatedArtist.isNotBlank()) listOf(updatedArtist) else original.artists,
+            album = tags.album?.takeIf { it.isNotBlank() } ?: original.album,
+            albumArtist = tags.albumArtist?.takeIf { it.isNotBlank() } ?: original.albumArtist,
+            trackNumber = tags.trackNumber ?: original.trackNumber,
+            discNumber = tags.discNumber ?: original.discNumber,
+            releaseDate = tags.year?.takeIf { it.isNotBlank() } ?: original.releaseDate,
+            genre = tags.genre?.takeIf { it.isNotBlank() } ?: original.genre,
+            size = details?.fileSize ?: original.size,
+            duration = details?.durationSeconds ?: original.duration,
+            sampleRate = details?.sampleRate ?: original.sampleRate,
+            bitDepth = details?.bitDepth ?: original.bitDepth,
+            embeddedLyricsText = updatedLyrics,
+            hasEmbeddedLyrics = !updatedLyrics.isNullOrBlank()
+        )
+        val sourceKey = findExistingSourceKey(original)
+        localLibrary.upsertTrack(updated, sourceKey = sourceKey, lastModifiedMs = System.currentTimeMillis())
+        localLibrary.notifyTracksEdited(setOf(updated.id), artworkChanged = artworkChanged)
+        localLibraryMutex.withLock {
+            refreshLocalCoreLibraryLocked()
+        }
+    }
+
+    // --- F10: M3U/M3U8/PLS Playlist Matching & Local Play Stats ---
+
+    suspend fun exportLocalPlaylist(playlistId: String, format: String): Result<String> {
+        awaitStarted()
+        return localCoreClient.exportPlaylist(playlistId, format)
+    }
+
+    suspend fun importLocalPlaylistDocument(
+        playlistId: String?,
+        fileName: String,
+        contents: String
+    ): Result<CorePlaylistImportResult> {
+        awaitStarted()
+        val prefs = userPreferences.state.value
+        val localTracks = (localLibrary.getAllTracks() + offlineDownloads.tracks())
+            .distinctBy { it.id }
+            .filterNot(prefs::excludesLocalTrack)
+        return importLocalPlaylistViaHost(
+            coreClient = localCoreClient,
+            localTracks = localTracks,
+            playlistId = playlistId,
+            fileName = fileName,
+            contents = contents
+        )
+    }
+
+    suspend fun importLocalPlaylistBytes(
+        playlistId: String?,
+        fileName: String,
+        bytes: ByteArray
+    ): Result<CorePlaylistImportResult> {
+        awaitStarted()
+        val (decoded, encoding) = LocalPlaylistMatcher.decodeText(bytes)
+        val prefs = userPreferences.state.value
+        val localTracks = (localLibrary.getAllTracks() + offlineDownloads.tracks())
+            .distinctBy { it.id }
+            .filterNot(prefs::excludesLocalTrack)
+        return importLocalPlaylistViaHost(
+            coreClient = localCoreClient,
+            localTracks = localTracks,
+            playlistId = playlistId,
+            fileName = fileName,
+            contents = decoded,
+            detectedEncoding = encoding
+        )
+    }
+
+    suspend fun toggleLocalFavorite(track: CoreTrackView): Result<CoreResponseEnvelope> {
+        awaitStarted()
+        return localCoreClient.toggleFavorite(track.stripEmbeddedLyricsForCore())
+    }
+
+    suspend fun createLocalPlaylistWithTracks(
+        name: String,
+        tracks: List<CoreTrackView>
+    ): Result<CoreResponseEnvelope> {
+        awaitStarted()
+        return localCoreClient.createPlaylistWithTracks(name, tracks.map { it.stripEmbeddedLyricsForCore() })
+    }
+
+    suspend fun addTracksToLocalPlaylist(
+        playlistId: String,
+        tracks: List<CoreTrackView>
+    ): Result<CoreResponseEnvelope> {
+        awaitStarted()
+        return localCoreClient.addTracksToPlaylistWithSnapshots(playlistId, tracks.map { it.stripEmbeddedLyricsForCore() })
+    }
+
+    suspend fun setLocalTrackRating(trackId: String, ratingStars: Double): TrackPlayStats =
+        playStatsTracker.setRating(trackId, ratingStars)
+
+    suspend fun recordLocalTrackPlay(trackId: String): TrackPlayStats =
+        playStatsTracker.recordPlay(trackId)
+
+    suspend fun recordLocalTrackSkip(trackId: String): TrackPlayStats =
+        playStatsTracker.recordSkip(trackId)
+
+    // --- F11: Unified Server Login & Streaming Cache Controls ---
+
+    suspend fun loginWithServer(
+        pluginId: String,
+        address: String,
+        username: String,
+        password: String
+    ): JsonElement = if (pluginId == SmbMusicProvider.PLUGIN_ID) {
+        smbProvider.loginWithServer(address, username, password)
+    } else {
+        plugins.loginWithServer(pluginId, address, username, password)
+    }
+
+    suspend fun logoutServer(pluginId: String): Result<Unit> = runCatching {
+        if (pluginId == SmbMusicProvider.PLUGIN_ID) {
+            smbProvider.logout()
+        } else {
+            plugins.call(pluginId, "logout")
+        }
+        Unit
+    }
+
+    fun streamingCacheUsageBytes(): Long = plugins.streamingCacheUsageBytes()
+
+    fun clearStreamingCache() = plugins.clearStreamingCache()
+
+    fun updateStreamingCacheLimit(limitBytes: Long) {
+        userPreferences.update { it.copy(streamingCacheLimitBytes = limitBytes) }
+        plugins.updateStreamingCacheLimit(userPreferences.state.value.streamingCacheLimitBytes)
+    }
+
+    // --- F12: ACTION_VIEW External Audio Audition / Import / Enqueue ---
+
+    suspend fun inspectExternalAudio(uriString: String): Result<ExternalAudioInspection> =
+        runCatching { externalAudioHelper.inspect(uriString) }
+
+    suspend fun auditionExternalAudio(uriString: String): Result<ExternalAudioResult> = runCatching {
+        awaitStarted()
+        val inspection = externalAudioHelper.inspect(uriString)
+        if (switchableTransport.isRemote) {
+            selectPlaybackTarget(phone = true).getOrThrow()
+        }
+        val queueTrack = inspection.track.stripEmbeddedLyricsForCore()
+        val replaceResult = localCoreClient.executeCommand(
+            CoreTypedCommand.ReplaceQueue(
+                tracks = listOf(queueTrack),
+                startIndex = 0,
+                play = false
+            )
+        )
+        if (replaceResult is CoreResult.Failure) {
+            throw IllegalStateException(replaceResult.error.message)
+        }
+        val playResult = requestFocusAndPlay(0.0)
+        if (playResult is CoreResult.Failure) {
+            throw IllegalStateException(playResult.error.message)
+        }
+        ExternalAudioResult(
+            track = inspection.track,
+            importedToLibrary = false,
+            addedToQueue = true
+        )
+    }
+
+    suspend fun importOrEnqueueExternalAudio(
+        uriString: String,
+        importToLibrary: Boolean,
+        addToQueue: Boolean,
+        playNow: Boolean = false
+    ): Result<ExternalAudioResult> = runCatching {
+        awaitStarted()
+        val inspected = externalAudioHelper.inspect(uriString)
+        var finalTrack = inspected.track
+
+        if (importToLibrary) {
+            val persisted = externalAudioHelper.persistForImport(inspected)
+            finalTrack = persisted.track
+            val sourceKey = finalTrack.source ?: finalTrack.id
+            localLibraryMutex.withLock {
+                localLibrary.upsertTrack(
+                    track = finalTrack,
+                    sourceKey = sourceKey,
+                    lastModifiedMs = finalTrack.addedAt ?: System.currentTimeMillis()
+                )
+                refreshLocalCoreLibraryLocked()
+            }
+        }
+
+        if (addToQueue) {
+            if (playNow && switchableTransport.isRemote) {
+                selectPlaybackTarget(phone = true).getOrThrow()
+            }
+            val queueTrack = finalTrack.stripEmbeddedLyricsForCore()
+            localCoreClient.reconcileState()
+            val currentQueue = localCoreClient.snapshot.value?.queue
+            if (currentQueue == null || currentQueue.total == 0) {
+                val replaceRes = localCoreClient.executeCommand(
+                    CoreTypedCommand.ReplaceQueue(
+                        tracks = listOf(queueTrack),
+                        startIndex = 0,
+                        play = false
+                    )
+                )
+                if (replaceRes is CoreResult.Failure) {
+                    throw IllegalStateException(replaceRes.error.message)
+                }
+                if (playNow) {
+                    val playRes = requestFocusAndPlay(0.0)
+                    if (playRes is CoreResult.Failure) {
+                        throw IllegalStateException(playRes.error.message)
+                    }
+                }
+            } else {
+                val editRes = localCoreClient.executeCommand(
+                    CoreTypedCommand.QueueEdit(
+                        id = currentQueue.id,
+                        revision = currentQueue.revision,
+                        edit = CoreQueueEdits.insertTracks(
+                            tracks = listOf(queueTrack),
+                            afterEntryId = currentQueue.occurrenceId
+                        )
+                    )
+                )
+                if (editRes is CoreResult.Failure) {
+                    throw IllegalStateException(editRes.error.message)
+                }
+                if (playNow) {
+                    val updatedQueue = localCoreClient.snapshot.value?.queue ?: currentQueue
+                    val targetOffset = if (currentQueue.occurrenceId != null) {
+                        (currentQueue.index + 1).coerceAtLeast(0)
+                    } else {
+                        (updatedQueue.total - 1).coerceAtLeast(0)
+                    }
+                    val window = localCoreClient.queryQueueWindow(offset = targetOffset, limit = 10).getOrNull()
+                    val inserted = window?.items?.firstOrNull { it.track?.id == queueTrack.id }
+                        ?: window?.items?.firstOrNull()
+                    if (inserted != null) {
+                        localCoreClient.executeCommand(
+                            CoreTypedCommand.SelectQueueIndex(
+                                id = updatedQueue.id,
+                                revision = updatedQueue.revision,
+                                index = inserted.index,
+                                occurrenceId = inserted.occurrenceId
+                            )
+                        )
+                    }
+                    val playRes = requestFocusAndPlay(0.0)
+                    if (playRes is CoreResult.Failure) {
+                        throw IllegalStateException(playRes.error.message)
+                    }
+                }
+            }
+        }
+
+        ExternalAudioResult(
+            track = finalTrack,
+            importedToLibrary = importToLibrary,
+            addedToQueue = addToQueue
+        )
     }
 
     private suspend fun collectLocalQueueEntryIds(
@@ -1620,6 +2263,7 @@ class AndroidPlaybackHost private constructor(
             artworkSyncJobs.clear()
             connections.values.forEach { it.transport.close() }
             connections.clear()
+            replayGainScanner.cancelScan()
             sleepTimer.close()
             audioFocusCoordinator.close()
             focusActions.close()
@@ -1631,6 +2275,7 @@ class AndroidPlaybackHost private constructor(
             nativeMetadataReader.close()
             plugins.close()
             resourceAccessAdapter.close()
+            runCatching { localDatabase.close() }
             hostScope.cancel()
         }
     }
