@@ -72,7 +72,7 @@ android {
     if (nativeJniEnabled) {
         externalNativeBuild {
             cmake {
-                path = jniCmakeLists
+                path = file("src/main/cpp/CMakeLists.txt")
                 version = "3.25.0+"
             }
         }

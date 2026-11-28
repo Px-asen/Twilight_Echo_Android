@@ -15,5 +15,6 @@ internal fun AudioSnapshot.withoutOutputFacts() = copy(
     latencyMs = 0.0, bufferSizeFrames = 0, dspActive = false, eqActive = false,
     gaplessActive = false, preloadReady = false, gaplessBlockedReason = null,
     crossfadeActive = false, crossfadeSeconds = 0.0, crossfadeMixActive = false,
-    crossfadeEffectiveSeconds = 0.0, crossfadeCurve = null, crossfadeBlockedReason = null
+    crossfadeEffectiveSeconds = 0.0, crossfadeCurve = null, crossfadeBlockedReason = null,
+    diagnosticLastError = null, sessionUnderrunCount = 0L
 )

@@ -11,6 +11,7 @@ import com.twilightecho.android.nativeintegration.usb.AndroidUsbDirectHost
 class TwilightAudioEngineJni {
 
     val isNativeLibraryLoaded: Boolean = Companion.nativeLoaded
+    val isExtNativeLibraryLoaded: Boolean = Companion.extNativeLoaded
 
     external fun nativeCreateEngine(): Long
     external fun nativeDestroyEngine(handle: Long)
@@ -64,6 +65,14 @@ class TwilightAudioEngineJni {
     external fun nativeAnalyzeAutoMix(handle: Long, source: String, optionsJson: String, token: Long): String
     external fun nativeIdentifyAutoMixSource(handle: Long, source: String, token: Long): String
 
+    external fun nativeGetDiagnosticLogJson(handle: Long, sinceSequence: Long, maxEntries: Int): String
+    external fun nativeAnalyzeLoudnessJson(handle: Long, source: String, optionsJson: String): String
+    external fun nativeExtractExtraMetadataJson(source: String, input: NativeAudioInput?): String
+    external fun nativeCreateOpenSlBridge(engineHandle: Long): Long
+    external fun nativeStartOpenSlBridge(bridgeHandle: Long, sampleRate: Int): Int
+    external fun nativeStopOpenSlBridge(bridgeHandle: Long)
+    external fun nativeDestroyOpenSlBridge(bridgeHandle: Long)
+
     companion object {
         const val TAE_RESULT_OK = 0
         const val TAE_RESULT_INVALID_ARGUMENT = 1
@@ -79,6 +88,15 @@ class TwilightAudioEngineJni {
                 System.loadLibrary("twilight_audio_engine")
                 true
             }.getOrDefault(false)
+        }
+
+        private val extNativeLoaded: Boolean = if (nativeLoaded) {
+            runCatching {
+                System.loadLibrary("twilight_audio_ext_jni")
+                true
+            }.getOrDefault(false)
+        } else {
+            false
         }
     }
 }

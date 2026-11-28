@@ -126,9 +126,24 @@ internal fun nativeOutputConfig(config: CoreEqConfigView, deviceSampleRates: Lis
 
 internal data class NativeOutputRoute(val backend: String, val device: String)
 
-internal fun nativeOutputRoute(config: CoreEqConfigView): NativeOutputRoute =
-    if (AndroidUsbDirectHost.isDirect(config.dsp.outputDeviceId)) NativeOutputRoute("usb-direct", config.dsp.outputDeviceId)
-    else NativeOutputRoute("oboe", config.dsp.outputDeviceId + if (config.dsp.exclusive) ":exclusive" else "")
+internal fun nativeOutputRoute(config: CoreEqConfigView, useOpenSlEsFallback: Boolean = false): NativeOutputRoute {
+    if (AndroidUsbDirectHost.isDirect(config.dsp.outputDeviceId)) {
+        return NativeOutputRoute("usb-direct", config.dsp.outputDeviceId)
+    }
+    if (useOpenSlEsFallback) {
+        require(!config.dsp.usbPcmPassthrough) {
+            "OpenSL ES 兼容输出不支持系统原样 USB PCM，请先关闭系统原样 PCM"
+        }
+        val preferred = config.dsp.outputStage.targetSampleRate.takeIf { it in 44100..192000 }
+            ?: config.dsp.continuitySampleRate.takeIf { it in 44100..192000 }
+            ?: 48000
+        val allowed = config.dsp.allowedSampleRates.filter { it in 44100..192000 }
+        val bridgeRate = if (allowed.isEmpty() || preferred in allowed) preferred
+        else allowed.minByOrNull { kotlin.math.abs(it - preferred) } ?: preferred
+        return NativeOutputRoute("bridge-pcm", "$bridgeRate/2")
+    }
+    return NativeOutputRoute("oboe", config.dsp.outputDeviceId + if (config.dsp.exclusive) ":exclusive" else "")
+}
 
 /** Route setters prepare native desired state; a rejected graph must not leave that route armed. */
 internal fun applyNativeOutputRoute(previous: NativeOutputRoute, next: NativeOutputRoute,

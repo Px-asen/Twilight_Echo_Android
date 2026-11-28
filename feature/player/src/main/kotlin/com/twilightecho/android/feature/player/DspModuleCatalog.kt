@@ -56,8 +56,8 @@ internal data class DspModuleSpec(val type: String, val title: String, val subti
 }
 
 internal val dspModules = listOf(
-    DspModuleSpec("replayGain", "响度标准化", "读取曲目或专辑的 ReplayGain 标签。", listOf(
-        DspControl.Choice("mode", "模式", "track", listOf("off" to "关闭", "track" to "曲目", "album" to "专辑")),
+    DspModuleSpec("replayGain", "响度标准化", "读取曲目或专辑的 ReplayGain 标签，或使用 EBU R128 响度均衡。", listOf(
+        DspControl.Choice("mode", "模式", "track", listOf("off" to "关闭", "track" to "曲目", "album" to "专辑", "loudnorm" to "响度均衡")),
         DspControl.Number("preampDb", "前置增益", 0.0, -24.0, 24.0, "dB"),
         DspControl.Number("fallbackDb", "缺少标签时的增益", 0.0, -24.0, 24.0, "dB"),
         DspControl.Toggle("clip", "防止削波", true))),

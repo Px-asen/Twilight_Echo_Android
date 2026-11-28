@@ -3,12 +3,20 @@ package com.twilightecho.android.nativeintegration
 import com.twilightecho.android.runtimehost.AudioSnapshot
 import kotlinx.serialization.json.*
 
-internal fun parseNativePlaybackSnapshot(payloadJson: String, current: AudioSnapshot, userVolume: Double, json: Json): AudioSnapshot? = runCatching {
+internal fun parseNativePlaybackSnapshot(
+    payloadJson: String,
+    current: AudioSnapshot,
+    userVolume: Double,
+    json: Json,
+    openSlEsActive: Boolean = false
+): AudioSnapshot? = runCatching {
     val obj = json.parseToJsonElement(payloadJson) as? JsonObject ?: return null
     val output = obj["outputInfo"] as? JsonObject
-    val diagnostics = output?.get("diagnostics") as? JsonObject
+    val diagnostics = (output?.get("diagnostics") as? JsonObject) ?: (obj["diagnostics"] as? JsonObject)
     fun positive(name: String) = output?.get(name)?.jsonPrimitive?.intOrNull?.takeIf { it > 0 }
     fun text(name: String) = output?.get(name)?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val rawBackend = obj["outputBackend"]?.jsonPrimitive?.contentOrNull
+    val isOpenSlBridge = openSlEsActive && rawBackend == "bridge-pcm"
     val released = output?.get("outputReleased")?.jsonPrimitive?.booleanOrNull == true
     val state = when (val nativeState = obj["state"]?.jsonPrimitive?.contentOrNull) {
         "stopped" -> "idle"
@@ -43,10 +51,10 @@ internal fun parseNativePlaybackSnapshot(payloadJson: String, current: AudioSnap
         codec = obj["codec"]?.jsonPrimitive?.contentOrNull,
         sampleRate = obj["sourceSampleRate"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 },
         bitDepth = obj["sourceBitDepth"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 },
-        outputBackend = obj["outputBackend"]?.jsonPrimitive?.contentOrNull,
+        outputBackend = if (isOpenSlBridge) "opensles" else rawBackend,
         actualSampleRate = obj["actualSampleRate"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 },
         actualBitDepth = obj["actualBitDepth"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 },
-        outputPerfect = obj["outputPerfect"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false,
+        outputPerfect = if (isOpenSlBridge) false else (obj["outputPerfect"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false),
         dspActive = obj["dspActive"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false,
         eqActive = obj["eqActive"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false,
         channels = obj["sourceChannels"]?.jsonPrimitive?.intOrNull,
@@ -62,9 +70,9 @@ internal fun parseNativePlaybackSnapshot(payloadJson: String, current: AudioSnap
         hardwareSampleFormat = text("hardwareSampleFormat"),
         perfectReason = obj["perfectReason"]?.jsonPrimitive?.contentOrNull,
         perfectReasonCode = obj["perfectReasonCode"]?.jsonPrimitive?.contentOrNull,
-        exclusive = (obj["outputInfo"] as? JsonObject)?.get("exclusive")?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false,
-        actualDeviceId = (obj["outputInfo"] as? JsonObject)?.get("actualDeviceId")?.jsonPrimitive?.contentOrNull,
-        actualDeviceName = (obj["outputInfo"] as? JsonObject)?.get("actualDeviceName")?.jsonPrimitive?.contentOrNull,
+        exclusive = if (isOpenSlBridge) false else ((obj["outputInfo"] as? JsonObject)?.get("exclusive")?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false),
+        actualDeviceId = if (isOpenSlBridge) null else (obj["outputInfo"] as? JsonObject)?.get("actualDeviceId")?.jsonPrimitive?.contentOrNull,
+        actualDeviceName = if (isOpenSlBridge) "Android OpenSL ES" else (obj["outputInfo"] as? JsonObject)?.get("actualDeviceName")?.jsonPrimitive?.contentOrNull,
         latencyMs = obj["latencyMs"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
         bufferSizeFrames = obj["bufferSizeFrames"]?.jsonPrimitive?.intOrNull ?: 0,
         gaplessActive = obj["gaplessActive"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false,
@@ -93,6 +101,10 @@ internal fun parseNativePlaybackSnapshot(payloadJson: String, current: AudioSnap
         autoMixPlanId = obj["autoMixPlanId"]?.jsonPrimitive?.longOrNull ?: 0,
         autoMixDurationSeconds = obj["autoMixDurationSeconds"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
         autoMixDecodeMs = obj["autoMixDecodeMs"]?.jsonPrimitive?.longOrNull ?: 0,
-        autoMixPrepareMs = obj["autoMixPrepareMs"]?.jsonPrimitive?.longOrNull ?: 0
+        autoMixPrepareMs = obj["autoMixPrepareMs"]?.jsonPrimitive?.longOrNull ?: 0,
+        diagnosticLastError = diagnostics?.get("lastError")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+        deviceLostCount = diagnostics?.get("deviceLostCount")?.jsonPrimitive?.longOrNull ?: current.deviceLostCount,
+        sessionUnderrunCount = diagnostics?.get("sessionUnderrunCount")?.jsonPrimitive?.longOrNull ?: 0L,
+        lifetimeUnderrunCount = diagnostics?.get("lifetimeUnderrunCount")?.jsonPrimitive?.longOrNull ?: current.lifetimeUnderrunCount
     ).let { if (released || state !in setOf("playing", "paused", "buffering")) it.withoutOutputFacts() else it }
 }.getOrNull()

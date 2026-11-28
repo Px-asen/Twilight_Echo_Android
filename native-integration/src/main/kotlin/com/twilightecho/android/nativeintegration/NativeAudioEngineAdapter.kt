@@ -6,6 +6,7 @@ import android.media.MediaPlayer
 import android.media.MediaDataSource
 import android.media.audiofx.Equalizer
 import android.net.Uri
+import android.content.res.AssetFileDescriptor
 import com.twilightecho.android.coreclient.CoreErrorCode
 import com.twilightecho.android.coreclient.CoreTrackView
 import com.twilightecho.android.coreclient.CueSource
@@ -28,6 +29,7 @@ import com.twilightecho.android.runtimehost.CancelHandle
 import com.twilightecho.android.runtimehost.ResourceAccessPort
 import com.twilightecho.android.runtimehost.ResourceAccessResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -39,8 +41,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -56,6 +60,152 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
+internal interface NativeEngineGateway {
+    val isNativeLibraryLoaded: Boolean
+    val isExtNativeLibraryLoaded: Boolean
+
+    fun nativeCreateEngine(): Long
+    fun nativeDestroyEngine(handle: Long)
+    fun nativeSetEventListener(handle: Long, listener: TwilightAudioEventListener?)
+    fun nativeSetStateEventsEnabled(handle: Long, enabled: Boolean): Int
+    fun nativeSetUsbPcmPolicy(handle: Long, policy: AndroidUsbPcmPolicy): Int
+    fun nativeSetUsbDirectHost(handle: Long, host: AndroidUsbDirectHost): Int
+    fun nativeSetInputProvider(handle: Long, provider: NativeAudioInputProvider): Int
+
+    fun nativePlay(handle: Long, source: String, startTimeSeconds: Double): Int
+    fun nativeLoad(handle: Long, source: String, startTimeSeconds: Double): Int
+    fun nativeSetPaused(handle: Long, paused: Boolean): Int
+    fun nativeSetPauseAtTrackEnd(handle: Long, enabled: Boolean): Int
+    fun nativeStop(handle: Long): Int
+    fun nativeSeek(handle: Long, positionSeconds: Double): Int
+    fun nativeSetVolume(handle: Long, volume: Double): Int
+    fun nativeSetPlaybackRate(handle: Long, rate: Double): Int
+    fun nativeSetPlayMode(handle: Long, mode: String): Int
+
+    fun nativeLoadQueue(handle: Long, queueJson: String, startIndex: Int): Int
+    fun nativeSelectQueueIndex(handle: Long, index: Int): Int
+
+    fun nativeSetOutputConfig(handle: Long, outputConfigJson: String): Int
+    fun nativeSetDspConfig(handle: Long, dspConfigJson: String): Int
+    fun nativeApplyDspState(handle: Long, revision: Long, stateJson: String): Int
+    fun nativeGetDspGraphStatusJson(handle: Long): String
+    fun nativeSetVisualizationDemand(handle: Long, enabled: Boolean): Int
+    fun nativeGetVisualizationDataJson(handle: Long, optionsJson: String): String
+    fun nativeSetOutputDevice(handle: Long, deviceId: String): Int
+    fun nativeSetOutputBackend(handle: Long, backendId: String): Int
+
+    fun nativeGetPlaybackInfoJson(handle: Long): String
+    fun nativeGetLastErrorJson(handle: Long): String
+    fun nativeSetAutoMixMode(handle: Long, mode: String): Int
+    fun nativeSelectAutoMix(handle: Long, requestJson: String): String
+    fun nativePrepareAutoMix(handle: Long, requestJson: String): Int
+    fun nativeSubmitAutoMix(handle: Long, planId: Long): Int
+    fun nativeCancelAutoMix(handle: Long): Int
+    fun nativeCreateAutoMixCancel(timeoutMs: Int): Long
+    fun nativeCancelAutoMixAnalysis(token: Long)
+    fun nativeDestroyAutoMixCancel(token: Long)
+    fun nativeAnalyzeAutoMix(handle: Long, source: String, optionsJson: String, token: Long): String
+    fun nativeIdentifyAutoMixSource(handle: Long, source: String, token: Long): String
+
+    fun nativeGetDiagnosticLogJson(handle: Long, sinceSequence: Long, maxEntries: Int): String
+    fun nativeAnalyzeLoudnessJson(handle: Long, source: String, optionsJson: String): String
+    fun nativeCreateOpenSlBridge(engineHandle: Long): Long
+    fun nativeStartOpenSlBridge(bridgeHandle: Long, sampleRate: Int): Int
+    fun nativeStopOpenSlBridge(bridgeHandle: Long)
+    fun nativeDestroyOpenSlBridge(bridgeHandle: Long)
+}
+
+internal class JniNativeEngineGateway(
+    private val delegate: TwilightAudioEngineJni = TwilightAudioEngineJni()
+) : NativeEngineGateway {
+    override val isNativeLibraryLoaded: Boolean get() = delegate.isNativeLibraryLoaded
+    override val isExtNativeLibraryLoaded: Boolean get() = delegate.isExtNativeLibraryLoaded
+    override fun nativeCreateEngine(): Long = delegate.nativeCreateEngine()
+    override fun nativeDestroyEngine(handle: Long) = delegate.nativeDestroyEngine(handle)
+    override fun nativeSetEventListener(handle: Long, listener: TwilightAudioEventListener?) =
+        delegate.nativeSetEventListener(handle, listener)
+    override fun nativeSetStateEventsEnabled(handle: Long, enabled: Boolean): Int =
+        delegate.nativeSetStateEventsEnabled(handle, enabled)
+    override fun nativeSetUsbPcmPolicy(handle: Long, policy: AndroidUsbPcmPolicy): Int =
+        delegate.nativeSetUsbPcmPolicy(handle, policy)
+    override fun nativeSetUsbDirectHost(handle: Long, host: AndroidUsbDirectHost): Int =
+        delegate.nativeSetUsbDirectHost(handle, host)
+    override fun nativeSetInputProvider(handle: Long, provider: NativeAudioInputProvider): Int =
+        delegate.nativeSetInputProvider(handle, provider)
+    override fun nativePlay(handle: Long, source: String, startTimeSeconds: Double): Int =
+        delegate.nativePlay(handle, source, startTimeSeconds)
+    override fun nativeLoad(handle: Long, source: String, startTimeSeconds: Double): Int =
+        delegate.nativeLoad(handle, source, startTimeSeconds)
+    override fun nativeSetPaused(handle: Long, paused: Boolean): Int =
+        delegate.nativeSetPaused(handle, paused)
+    override fun nativeSetPauseAtTrackEnd(handle: Long, enabled: Boolean): Int =
+        delegate.nativeSetPauseAtTrackEnd(handle, enabled)
+    override fun nativeStop(handle: Long): Int = delegate.nativeStop(handle)
+    override fun nativeSeek(handle: Long, positionSeconds: Double): Int =
+        delegate.nativeSeek(handle, positionSeconds)
+    override fun nativeSetVolume(handle: Long, volume: Double): Int =
+        delegate.nativeSetVolume(handle, volume)
+    override fun nativeSetPlaybackRate(handle: Long, rate: Double): Int =
+        delegate.nativeSetPlaybackRate(handle, rate)
+    override fun nativeSetPlayMode(handle: Long, mode: String): Int =
+        delegate.nativeSetPlayMode(handle, mode)
+    override fun nativeLoadQueue(handle: Long, queueJson: String, startIndex: Int): Int =
+        delegate.nativeLoadQueue(handle, queueJson, startIndex)
+    override fun nativeSelectQueueIndex(handle: Long, index: Int): Int =
+        delegate.nativeSelectQueueIndex(handle, index)
+    override fun nativeSetOutputConfig(handle: Long, outputConfigJson: String): Int =
+        delegate.nativeSetOutputConfig(handle, outputConfigJson)
+    override fun nativeSetDspConfig(handle: Long, dspConfigJson: String): Int =
+        delegate.nativeSetDspConfig(handle, dspConfigJson)
+    override fun nativeApplyDspState(handle: Long, revision: Long, stateJson: String): Int =
+        delegate.nativeApplyDspState(handle, revision, stateJson)
+    override fun nativeGetDspGraphStatusJson(handle: Long): String =
+        delegate.nativeGetDspGraphStatusJson(handle)
+    override fun nativeSetVisualizationDemand(handle: Long, enabled: Boolean): Int =
+        delegate.nativeSetVisualizationDemand(handle, enabled)
+    override fun nativeGetVisualizationDataJson(handle: Long, optionsJson: String): String =
+        delegate.nativeGetVisualizationDataJson(handle, optionsJson)
+    override fun nativeSetOutputDevice(handle: Long, deviceId: String): Int =
+        delegate.nativeSetOutputDevice(handle, deviceId)
+    override fun nativeSetOutputBackend(handle: Long, backendId: String): Int =
+        delegate.nativeSetOutputBackend(handle, backendId)
+    override fun nativeGetPlaybackInfoJson(handle: Long): String =
+        delegate.nativeGetPlaybackInfoJson(handle)
+    override fun nativeGetLastErrorJson(handle: Long): String =
+        delegate.nativeGetLastErrorJson(handle)
+    override fun nativeSetAutoMixMode(handle: Long, mode: String): Int =
+        delegate.nativeSetAutoMixMode(handle, mode)
+    override fun nativeSelectAutoMix(handle: Long, requestJson: String): String =
+        delegate.nativeSelectAutoMix(handle, requestJson)
+    override fun nativePrepareAutoMix(handle: Long, requestJson: String): Int =
+        delegate.nativePrepareAutoMix(handle, requestJson)
+    override fun nativeSubmitAutoMix(handle: Long, planId: Long): Int =
+        delegate.nativeSubmitAutoMix(handle, planId)
+    override fun nativeCancelAutoMix(handle: Long): Int = delegate.nativeCancelAutoMix(handle)
+    override fun nativeCreateAutoMixCancel(timeoutMs: Int): Long =
+        delegate.nativeCreateAutoMixCancel(timeoutMs)
+    override fun nativeCancelAutoMixAnalysis(token: Long) =
+        delegate.nativeCancelAutoMixAnalysis(token)
+    override fun nativeDestroyAutoMixCancel(token: Long) =
+        delegate.nativeDestroyAutoMixCancel(token)
+    override fun nativeAnalyzeAutoMix(handle: Long, source: String, optionsJson: String, token: Long): String =
+        delegate.nativeAnalyzeAutoMix(handle, source, optionsJson, token)
+    override fun nativeIdentifyAutoMixSource(handle: Long, source: String, token: Long): String =
+        delegate.nativeIdentifyAutoMixSource(handle, source, token)
+    override fun nativeGetDiagnosticLogJson(handle: Long, sinceSequence: Long, maxEntries: Int): String =
+        delegate.nativeGetDiagnosticLogJson(handle, sinceSequence, maxEntries)
+    override fun nativeAnalyzeLoudnessJson(handle: Long, source: String, optionsJson: String): String =
+        delegate.nativeAnalyzeLoudnessJson(handle, source, optionsJson)
+    override fun nativeCreateOpenSlBridge(engineHandle: Long): Long =
+        delegate.nativeCreateOpenSlBridge(engineHandle)
+    override fun nativeStartOpenSlBridge(bridgeHandle: Long, sampleRate: Int): Int =
+        delegate.nativeStartOpenSlBridge(bridgeHandle, sampleRate)
+    override fun nativeStopOpenSlBridge(bridgeHandle: Long) =
+        delegate.nativeStopOpenSlBridge(bridgeHandle)
+    override fun nativeDestroyOpenSlBridge(bridgeHandle: Long) =
+        delegate.nativeDestroyOpenSlBridge(bridgeHandle)
+}
+
 /**
  * Implements `AudioEnginePort` over `TwilightAudioEngineJni` (`twilight_audio_engine.h`) with a
  * shared FFmpeg -> C++ DSP -> AAudio path for local files and authenticated desktop bytes.
@@ -66,8 +216,8 @@ import kotlin.math.roundToInt
  * offered into a lock-free bounded `Channel` (`nonRtEventQueue`) drained by a dedicated non-RT
  * control dispatcher before notifying `runtime-host` subscribers.
  */
-class NativeAudioEngineAdapter(
-    private val jni: TwilightAudioEngineJni = TwilightAudioEngineJni(),
+class NativeAudioEngineAdapter internal constructor(
+    private val jni: NativeEngineGateway,
     private val resourceAccess: ResourceAccessPort? = null,
     private val appContext: Context? = null,
     private val json: Json = DefaultCoreClient.DefaultJson,
@@ -76,6 +226,26 @@ class NativeAudioEngineAdapter(
     private val onUserPause: () -> Unit = {},
     private val deviceSampleRates: (String) -> List<Int> = { emptyList() }
 ) : AudioEnginePort {
+
+    constructor(
+        jni: TwilightAudioEngineJni = TwilightAudioEngineJni(),
+        resourceAccess: ResourceAccessPort? = null,
+        appContext: Context? = null,
+        json: Json = DefaultCoreClient.DefaultJson,
+        desktopStream: ((String) -> MediaDataSource)? = null,
+        providerStream: ((String) -> MediaDataSource)? = null,
+        onUserPause: () -> Unit = {},
+        deviceSampleRates: (String) -> List<Int> = { emptyList() }
+    ) : this(
+        jni = JniNativeEngineGateway(jni),
+        resourceAccess = resourceAccess,
+        appContext = appContext,
+        json = json,
+        desktopStream = desktopStream,
+        providerStream = providerStream,
+        onUserPause = onUserPause,
+        deviceSampleRates = deviceSampleRates
+    )
 
     private val closed = AtomicBoolean(false)
     private val listeners = CopyOnWriteArraySet<(AudioEvent) -> Unit>()
@@ -147,6 +317,11 @@ class NativeAudioEngineAdapter(
     } }
     @Volatile var isUsbDirectOutputSelected: Boolean = false
         private set
+    @Volatile private var useOpenSlEsFallback: Boolean = false
+    @Volatile private var isOpenSlEsRouteActive: Boolean = false
+    @Volatile private var openSlBridgeHandle: Long = 0L
+    @Volatile private var isOpenSlBridgeStarted: Boolean = false
+    private var openSlSampleRate: Int = 48000
 
     fun usbDirectOutputs(): List<UsbDirectOutputDevice> =
         if (engineHandle == 0L) emptyList() else usbDirectHost?.devices().orEmpty()
@@ -331,6 +506,7 @@ class NativeAudioEngineAdapter(
                     }
                 }
                 requireNativeSuccess(jni.nativeSetPaused(handle, false))
+                if (isOpenSlEsRouteActive) ensureOpenSlBridgeStarted(openSlSampleRate)
                 cachedSnapshot = nativeSnapshot() ?: prepared.copy(state = "playing")
                 broadcastEvent(AudioEvent.SnapshotUpdated(cachedSnapshot))
                 return@withContext
@@ -346,6 +522,7 @@ class NativeAudioEngineAdapter(
             try {
                 requireNativeSuccess(jni.nativePlay(handle, playablePath, startTimeSeconds ?: (cachedSnapshot.positionMs / 1000.0)))
             } finally { preparingNative = false }
+            if (isOpenSlEsRouteActive) ensureOpenSlBridgeStarted(openSlSampleRate)
             nativeHandled = true
             nativeSourceLoaded = true
         }
@@ -403,6 +580,7 @@ class NativeAudioEngineAdapter(
             if (jni.isNativeLibraryLoaded && handle != 0L) {
                 requireNativeSuccess(jni.nativeSetPaused(handle, true))
             }
+            if (isOpenSlEsRouteActive) stopOpenSlBridge()
             runCatching {
                 platformMediaPlayer?.let { mp ->
                     if (mp.isPlaying) {
@@ -425,6 +603,7 @@ class NativeAudioEngineAdapter(
         inputProvider.cancelAll()
         withContext(controlDispatcher) {
             nativeSourceLoaded = false
+            stopOpenSlBridge()
             val handle = engineHandle
             if (jni.isNativeLibraryLoaded && handle != 0L) {
                 jni.nativeStop(handle)
@@ -440,6 +619,10 @@ class NativeAudioEngineAdapter(
     override suspend fun seek(positionMs: Long) = withContext(controlDispatcher) {
         val clampedMs = positionMs.coerceAtLeast(0L)
         val handle = engineHandle
+        val wasBridgeRunning = isOpenSlEsRouteActive && isOpenSlBridgeStarted
+        if (wasBridgeRunning) {
+            stopOpenSlBridge()
+        }
         if (nativeSourceLoaded && jni.isNativeLibraryLoaded && handle != 0L) {
             requireNativeSuccess(jni.nativeSeek(handle, clampedMs / 1000.0))
         }
@@ -447,7 +630,12 @@ class NativeAudioEngineAdapter(
             platformMediaPlayer?.seekTo(clampedMs.toInt())
         }
         // The engine keeps a seek inside the song, which for a CUE song ends where its part of the file does.
-        cachedSnapshot = (if (nativeSourceLoaded) nativeSnapshot() else null) ?: cachedSnapshot.copy(positionMs = clampedMs)
+        val latestSnapshot = (if (nativeSourceLoaded) nativeSnapshot() else null)
+            ?: cachedSnapshot.copy(positionMs = clampedMs)
+        if (isOpenSlEsRouteActive && latestSnapshot.state == "playing") {
+            ensureOpenSlBridgeStarted(openSlSampleRate)
+        }
+        cachedSnapshot = latestSnapshot
         broadcastEvent(AudioEvent.SnapshotUpdated(cachedSnapshot))
     }
 
@@ -518,6 +706,7 @@ class NativeAudioEngineAdapter(
             if (queueJson != null) {
                 if (changedSource) {
                     if (nativeSourceLoaded) jni.nativeStop(handle)
+                    stopOpenSlBridge()
                     nativeSourceLoaded = false
                 }
                 jni.nativeLoadQueue(handle, queueJson, safeIndex.coerceAtLeast(0))
@@ -527,6 +716,7 @@ class NativeAudioEngineAdapter(
             }
             if (changedSource) {
                 onUserPause()
+                stopOpenSlBridge()
                 nativeSourceLoaded = false
                 cachedSnapshot = cachedSnapshot.withoutOutputFacts()
                 releasePlatformMediaPlayer()
@@ -580,13 +770,16 @@ class NativeAudioEngineAdapter(
 
     override suspend fun setDspConfig(configJson: String) = withContext(controlDispatcher) {
         val obj = json.parseToJsonElement(configJson).jsonObject
+        val requestedFallback = obj["useOpenSlEsFallback"]?.jsonPrimitive?.booleanOrNull
+        val previousFallback = useOpenSlEsFallback
+        val candidateFallback = requestedFallback ?: previousFallback
         // Existing native JSON entry points remain usable for hosts without phone EQ controls.
         val phoneConfig = if ("bandsDb" in obj || "bitPerfect" in obj || "dsp" in obj)
             json.decodeFromJsonElement<CoreEqConfigView>(obj) else null
         // Validate request constraints before applying DSP or replacing the current output.
         val outputConfig = phoneConfig?.let { nativeOutputConfig(it, declaredSampleRates(it.dsp.outputDeviceId)) }
         if (phoneConfig != null && lastAppliedConfig?.copy(scenes = emptyList()) == phoneConfig.copy(scenes = emptyList()) &&
-            lastOutputConfigJson == outputConfig) {
+            lastOutputConfigJson == outputConfig && candidateFallback == previousFallback) {
             lastDspConfigJson = configJson
             lastAppliedConfig = phoneConfig
             return@withContext
@@ -596,6 +789,10 @@ class NativeAudioEngineAdapter(
         }
         val state = phoneConfig?.let { nativeDspState(it, json, dspRevision + 1L, outputConfig) }
         val handle = engineHandle
+        if (phoneConfig != null) {
+            // Validate OpenSL ES fallback route constraints even on JVM / JNI-disabled paths.
+            nativeOutputRoute(phoneConfig, candidateFallback)
+        }
         if (jni.isNativeLibraryLoaded && handle != 0L) {
             fun applied(result: Int) {
                 if (result != 0) {
@@ -605,18 +802,29 @@ class NativeAudioEngineAdapter(
             }
             if (phoneConfig != null && state != null) {
                 val previous = lastAppliedConfig
-                val route = nativeOutputRoute(phoneConfig)
-                val previousRoute = previous?.let(::nativeOutputRoute) ?: NativeOutputRoute("oboe", "auto")
+                val route = nativeOutputRoute(phoneConfig, candidateFallback)
+                val previousRoute = previous?.let { nativeOutputRoute(it, previousFallback) }
+                    ?: if (previousFallback) NativeOutputRoute("bridge-pcm", "48000/2") else NativeOutputRoute("oboe", "auto")
                 val routeChanged = route != previousRoute
                 val previousDopKey = previous?.dsp?.dopConfirmedDeviceKey.orEmpty()
                 usbDirectHost?.dopConfirmedDeviceKey = phoneConfig.dsp.dopConfirmedDeviceKey
                 try {
                     applyNativeOutputRoute(previousRoute, route,
-                        pause = { applied(jni.nativeSetPaused(handle, true)) },
+                        pause = {
+                            applied(jni.nativeSetPaused(handle, true))
+                            stopOpenSlBridge()
+                        },
                         select = { selected ->
+                            if (selected.backend != "bridge-pcm" || selected != previousRoute) {
+                                stopOpenSlBridge()
+                            }
                             applied(jni.nativeSetOutputBackend(handle, selected.backend))
                             applied(jni.nativeSetOutputDevice(handle, selected.device))
                             isUsbDirectOutputSelected = selected.backend == "usb-direct"
+                            isOpenSlEsRouteActive = selected.backend == "bridge-pcm"
+                            if (isOpenSlEsRouteActive) {
+                                openSlSampleRate = selected.device.substringBefore('/').toIntOrNull() ?: 48000
+                            }
                         },
                         apply = {
                             applied(jni.nativeApplyDspState(handle, ++dspRevision, state))
@@ -624,8 +832,17 @@ class NativeAudioEngineAdapter(
                                 applied(jni.nativeSetPlaybackRate(handle, phoneConfig.dsp.playbackRate))
                             // Device/backend setters prepare a route; commit even when the graph/policy was unchanged.
                             if (routeChanged && outputConfig != null) applied(jni.nativeSetOutputConfig(handle, outputConfig))
+                            if (isOpenSlEsRouteActive && (routeChanged || !isOpenSlBridgeStarted) &&
+                                (nativeSnapshot()?.state ?: cachedSnapshot.state) == "playing") {
+                                ensureOpenSlBridgeStarted(openSlSampleRate)
+                            }
                         },
                         restore = {
+                            useOpenSlEsFallback = previousFallback
+                            isUsbDirectOutputSelected = previousRoute.backend == "usb-direct"
+                            isOpenSlEsRouteActive = previousRoute.backend == "bridge-pcm"
+                            if (!isOpenSlEsRouteActive) stopOpenSlBridge()
+                            else openSlSampleRate = previousRoute.device.substringBefore('/').toIntOrNull() ?: 48000
                             usbDirectHost?.dopConfirmedDeviceKey = previousDopKey
                             if (previous != null) {
                                 val revision = ++dspRevision
@@ -636,11 +853,13 @@ class NativeAudioEngineAdapter(
                             applied(jni.nativeSetOutputConfig(handle, lastOutputConfigJson ?: "{}"))
                         })
                 } catch (error: Exception) {
+                    useOpenSlEsFallback = previousFallback
                     usbDirectHost?.dopConfirmedDeviceKey = previousDopKey
                     nativeSnapshot()?.let { cachedSnapshot = it }
                     broadcastEvent(AudioEvent.SnapshotUpdated(cachedSnapshot))
                     throw error
                 }
+                useOpenSlEsFallback = candidateFallback
                 lastOutputConfigJson = outputConfig
             } else applied(jni.nativeSetDspConfig(handle, configJson))
         } else if (phoneConfig != null && (phoneConfig.dsp.nodes.any { it.enabled } || phoneConfig.dsp.eqMode != "graphic" ||
@@ -649,12 +868,168 @@ class NativeAudioEngineAdapter(
                 phoneConfig.dsp.dsdOutputMode != "pcm" ||
                 AndroidUsbDirectHost.isDirect(phoneConfig.dsp.outputDeviceId))) {
             throw java.io.IOException("这些 DSP 功能需要包含共享原生引擎的版本")
+        } else {
+            useOpenSlEsFallback = candidateFallback
         }
         lastDspConfigJson = configJson
         lastAppliedConfig = phoneConfig
         applyDspConfigToPlatformEqualizer(obj)
         if (nativeSourceLoaded) nativeSnapshot()?.let { cachedSnapshot = it }
         broadcastEvent(AudioEvent.SnapshotUpdated(cachedSnapshot))
+    }
+
+    suspend fun setOpenSlEsFallback(enabled: Boolean) = withContext(controlDispatcher) {
+        val previousFallback = useOpenSlEsFallback
+        if (previousFallback == enabled) return@withContext
+        val config = lastAppliedConfig ?: CoreEqConfigView()
+        val previousRoute = nativeOutputRoute(config, previousFallback)
+        val nextRoute = nativeOutputRoute(config, enabled)
+        val effectiveOutputConfig = lastOutputConfigJson
+            ?: nativeOutputConfig(config, declaredSampleRates(config.dsp.outputDeviceId))
+        useOpenSlEsFallback = enabled
+        val handle = engineHandle
+        if (jni.isNativeLibraryLoaded && handle != 0L && nextRoute != previousRoute) {
+            fun applied(result: Int) {
+                if (result != 0) {
+                    val error = json.parseToJsonElement(jni.nativeGetLastErrorJson(handle)).jsonObject
+                    throw java.io.IOException(error["message"]?.jsonPrimitive?.contentOrNull ?: "音频输出切换失败 ($result)")
+                }
+            }
+            try {
+                applyNativeOutputRoute(
+                    previousRoute,
+                    nextRoute,
+                    pause = {
+                        applied(jni.nativeSetPaused(handle, true))
+                        stopOpenSlBridge()
+                    },
+                    select = { selected ->
+                        if (selected.backend != "bridge-pcm" || selected != previousRoute) stopOpenSlBridge()
+                        applied(jni.nativeSetOutputBackend(handle, selected.backend))
+                        applied(jni.nativeSetOutputDevice(handle, selected.device))
+                        isUsbDirectOutputSelected = selected.backend == "usb-direct"
+                        isOpenSlEsRouteActive = selected.backend == "bridge-pcm"
+                        if (isOpenSlEsRouteActive) {
+                            openSlSampleRate = selected.device.substringBefore('/').toIntOrNull() ?: 48000
+                        }
+                    },
+                    apply = {
+                        applied(jni.nativeSetOutputConfig(handle, effectiveOutputConfig))
+                        if (isOpenSlEsRouteActive && (nativeSnapshot()?.state ?: cachedSnapshot.state) == "playing") {
+                            ensureOpenSlBridgeStarted(openSlSampleRate)
+                        }
+                    },
+                    restore = {
+                        useOpenSlEsFallback = previousFallback
+                        isUsbDirectOutputSelected = previousRoute.backend == "usb-direct"
+                        isOpenSlEsRouteActive = previousRoute.backend == "bridge-pcm"
+                        if (!isOpenSlEsRouteActive) stopOpenSlBridge()
+                        else openSlSampleRate = previousRoute.device.substringBefore('/').toIntOrNull() ?: 48000
+                        applied(jni.nativeSetOutputConfig(handle, effectiveOutputConfig))
+                    }
+                )
+                if (lastOutputConfigJson == null) {
+                    lastOutputConfigJson = effectiveOutputConfig
+                }
+            } catch (error: Exception) {
+                useOpenSlEsFallback = previousFallback
+                nativeSnapshot()?.let { cachedSnapshot = it }
+                broadcastEvent(AudioEvent.SnapshotUpdated(cachedSnapshot))
+                throw error
+            }
+        } else {
+            isOpenSlEsRouteActive = nextRoute.backend == "bridge-pcm"
+            if (!isOpenSlEsRouteActive) stopOpenSlBridge()
+            else {
+                openSlSampleRate = nextRoute.device.substringBefore('/').toIntOrNull() ?: 48000
+                if ((nativeSnapshot()?.state ?: cachedSnapshot.state) == "playing") {
+                    ensureOpenSlBridgeStarted(openSlSampleRate)
+                }
+            }
+        }
+        if (nativeSourceLoaded) nativeSnapshot()?.let { cachedSnapshot = it }
+        broadcastEvent(AudioEvent.SnapshotUpdated(cachedSnapshot))
+    }
+
+    suspend fun getDiagnosticLogJson(sinceSequence: Long = 0L, maxEntries: Int = 128): String =
+        withContext(controlDispatcher) {
+            val handle = engineHandle
+            if (!jni.isNativeLibraryLoaded || !jni.isExtNativeLibraryLoaded || handle == 0L) {
+                """{"nextSequence":0,"entries":[]}"""
+            } else {
+                jni.nativeGetDiagnosticLogJson(handle, sinceSequence, maxEntries)
+            }
+        }
+
+    suspend fun analyzeLoudness(source: String, optionsJson: String = "{}"): String =
+        withContext(Dispatchers.IO) {
+            val handle = engineHandle
+            if (closed.get() || !jni.isNativeLibraryLoaded || !jni.isExtNativeLibraryLoaded || handle == 0L) {
+                return@withContext """{"available":false,"error":"native_engine_unavailable"}"""
+            }
+            val openHandles = mutableListOf<java.io.Closeable>()
+            try {
+                val resolver = appContext?.contentResolver
+                val (mappedSource, mappedOptions) = rewriteLoudnessContentUris(
+                    source = source,
+                    optionsJson = optionsJson,
+                    json = json
+                ) { contentUri ->
+                    val cr = resolver ?: throw java.io.IOException("无法访问 content:// 音频文件")
+                    val afd: AssetFileDescriptor = cr.openAssetFileDescriptor(Uri.parse(contentUri), "r")
+                        ?: throw java.io.IOException("无法打开音频文件：$contentUri")
+                    if (afd.startOffset != 0L) {
+                        afd.close()
+                        throw java.io.IOException("不支持偏移分片文件的响度分析：$contentUri")
+                    }
+                    openHandles.add(afd)
+                    "/proc/self/fd/${afd.parcelFileDescriptor.fd}"
+                }
+                jni.nativeAnalyzeLoudnessJson(handle, mappedSource, mappedOptions)
+            } catch (error: Exception) {
+                buildJsonObject {
+                    put("available", JsonPrimitive(false))
+                    put("error", JsonPrimitive(error.message ?: "loudness_analysis_failed"))
+                }.toString()
+            } finally {
+                openHandles.forEach { handleToClose -> runCatching { handleToClose.close() } }
+            }
+        }
+
+    private fun ensureOpenSlBridgeStarted(sampleRate: Int) {
+        val handle = engineHandle
+        if (!jni.isNativeLibraryLoaded || !jni.isExtNativeLibraryLoaded || handle == 0L) return
+        if (openSlBridgeHandle == 0L) {
+            openSlBridgeHandle = jni.nativeCreateOpenSlBridge(handle)
+        }
+        val bridge = openSlBridgeHandle
+        if (bridge == 0L) {
+            throw java.io.IOException("无法初始化 OpenSL ES 兼容输出")
+        }
+        openSlSampleRate = sampleRate
+        val rc = jni.nativeStartOpenSlBridge(bridge, sampleRate)
+        if (rc != 0) {
+            isOpenSlBridgeStarted = false
+            throw java.io.IOException("OpenSL ES 输出启动失败 ($rc)")
+        }
+        isOpenSlBridgeStarted = true
+    }
+
+    private fun stopOpenSlBridge() {
+        isOpenSlBridgeStarted = false
+        val bridge = openSlBridgeHandle
+        if (bridge != 0L && jni.isExtNativeLibraryLoaded) {
+            runCatching { jni.nativeStopOpenSlBridge(bridge) }
+        }
+    }
+
+    private fun destroyOpenSlBridge() {
+        isOpenSlBridgeStarted = false
+        val bridge = openSlBridgeHandle
+        openSlBridgeHandle = 0L
+        if (bridge != 0L && jni.isExtNativeLibraryLoaded) {
+            runCatching { jni.nativeDestroyOpenSlBridge(bridge) }
+        }
     }
 
     suspend fun getDspStatus(): CoreDspStatus = withContext(controlDispatcher) {
@@ -1020,6 +1395,7 @@ class NativeAudioEngineAdapter(
         if (raw.fromNative && platformMediaPlayer != null) return
         when (raw.eventType) {
             "safety-brake" -> {
+                if (isOpenSlEsRouteActive) stopOpenSlBridge()
                 if (nativeSourceLoaded) nativeSnapshot()?.let { cachedSnapshot = it }
                 broadcastEvent(AudioEvent.SnapshotUpdated(cachedSnapshot))
             }
@@ -1083,7 +1459,7 @@ class NativeAudioEngineAdapter(
     }
 
     private fun parsePlaybackInfoSnapshot(payloadJson: String): AudioSnapshot? =
-        parseNativePlaybackSnapshot(payloadJson, cachedSnapshot, gain.volume, json)
+        parseNativePlaybackSnapshot(payloadJson, cachedSnapshot, gain.volume, json, openSlEsActive = isOpenSlEsRouteActive)
 
     private fun broadcastEvent(raw: AudioEvent) {
         val event = if (raw is AudioEvent.SnapshotUpdated) {
@@ -1150,6 +1526,7 @@ class NativeAudioEngineAdapter(
             // Cleanup follows the in-flight native operation on the same serial executor.
             // cancelAll above unblocks its IO; never destroy a handle still in nativePlay.
             autoMixWorker.close { controlExecutor.execute {
+                destroyOpenSlBridge()
                 releasePlatformMediaPlayer()
                 val handle = engineHandle
                 engineHandle = 0L
@@ -1187,6 +1564,12 @@ internal fun nativeQueueJson(tracks: List<CoreTrackView>, source: (String, CoreT
                 put("artist", JsonPrimitive(track.artist))
                 put("album", JsonPrimitive(track.album))
                 put("duration", JsonPrimitive(track.duration))
+                track.measuredIntegratedLufs?.takeIf { it.isFinite() }?.let { put("measuredIntegratedLufs", JsonPrimitive(it)) }
+                track.measuredTruePeakDb?.takeIf { it.isFinite() }?.let { put("measuredTruePeakDb", JsonPrimitive(it)) }
+                track.replayGainTrackGainDb?.takeIf { it.isFinite() }?.let { put("replayGainTrackGainDb", JsonPrimitive(it)) }
+                track.replayGainAlbumGainDb?.takeIf { it.isFinite() }?.let { put("replayGainAlbumGainDb", JsonPrimitive(it)) }
+                track.r128TrackGainDb?.takeIf { it.isFinite() }?.let { put("r128TrackGainDb", JsonPrimitive(it)) }
+                track.r128AlbumGainDb?.takeIf { it.isFinite() }?.let { put("r128AlbumGainDb", JsonPrimitive(it)) }
                 if (range != null) put("cueRange", buildJsonObject {
                     put("startSeconds", JsonPrimitive(range.startSeconds))
                     put("endSeconds", JsonPrimitive(range.endSeconds))
@@ -1197,3 +1580,31 @@ internal fun nativeQueueJson(tracks: List<CoreTrackView>, source: (String, CoreT
             })
         }
     }.toString()
+
+internal fun rewriteLoudnessContentUris(
+    source: String,
+    optionsJson: String,
+    json: Json,
+    mapContentUri: (String) -> String
+): Pair<String, String> {
+    val resolvedByUri = LinkedHashMap<String, String>()
+    fun resolveUri(value: String): String {
+        if (!value.startsWith("content://", ignoreCase = true)) return value
+        return resolvedByUri.getOrPut(value) { mapContentUri(value) }
+    }
+    val mappedSource = resolveUri(source)
+    val trimmedOpts = optionsJson.trim()
+    if (trimmedOpts.isEmpty() || trimmedOpts == "{}") return mappedSource to optionsJson
+    val rootObj = runCatching { json.parseToJsonElement(trimmedOpts) as? JsonObject }.getOrNull()
+        ?: return mappedSource to optionsJson
+    val segments = rootObj["segments"] as? JsonArray ?: return mappedSource to optionsJson
+    val mappedSegments = JsonArray(segments.map { elem ->
+        val segObj = elem as? JsonObject ?: return@map elem
+        val segSource = segObj["source"]?.jsonPrimitive?.contentOrNull ?: return@map elem
+        val mappedSegSource = resolveUri(segSource)
+        if (mappedSegSource == segSource) segObj
+        else JsonObject(segObj.toMutableMap().apply { put("source", JsonPrimitive(mappedSegSource)) })
+    })
+    val mappedOptsObj = JsonObject(rootObj.toMutableMap().apply { put("segments", mappedSegments) })
+    return mappedSource to mappedOptsObj.toString()
+}
