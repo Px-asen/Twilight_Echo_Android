@@ -1,0 +1,9 @@
+[playlist]
+File1=Disc1/01_MuSeHuiXiang.flac
+Title1=暮色回响
+Length1=42
+File2=Disc2/02_YeQu.flac
+Title2=夜曲
+Length2=42
+NumberOfEntries=2
+Version=2

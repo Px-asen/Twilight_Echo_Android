@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "description": "Canonical opaque-box E2E test corpus metadata, Pinyin tokens, and calibrated LUFS expectations",
+  "tracks": [
+    {
+      "id": "e2e_cn_twilight",
+      "fileName": "01_MuSeHuiXiang.flac",
+      "title": "暮色回响",
+      "artist": "周杰伦",
+      "album": "Twilight Anthology",
+      "albumArtist": "周杰伦",
+      "discNumber": 1,
+      "trackNumber": 1,
+      "year": 2024,
+      "genre": "Pop",
+      "pinyinFull": "musehuixiang",
+      "pinyinInitials": "mshx",
+      "artistPinyinInitials": "zjl",
+      "replayGainTrackDb": -5.5
+    },
+    {
+      "id": "e2e_cn_nocturne",
+      "fileName": "02_YeQu.flac",
+      "title": "夜曲",
+      "artist": "周杰伦",
+      "album": "Twilight Anthology",
+      "albumArtist": "周杰伦",
+      "discNumber": 2,
+      "trackNumber": 1,
+      "year": 2024,
+      "genre": "Post-Rock",
+      "pinyinFull": "yequ",
+      "pinyinInitials": "yq",
+      "artistPinyinInitials": "zjl",
+      "replayGainTrackDb": -6.2
+    },
+    {
+      "id": "e2e_polyphonic_music",
+      "fileName": "03_ChongQingYinYue.flac",
+      "title": "重庆音乐",
+      "artist": "林海",
+      "album": "Acoustic Cities",
+      "albumArtist": "林海",
+      "discNumber": 1,
+      "trackNumber": 1,
+      "year": 2025,
+      "genre": "Jazz",
+      "pinyinFull": "chongqingyinyue",
+      "pinyinInitials": "cqyy",
+      "artistPinyinInitials": "lh"
+    }
+  ],
+  "calibratedWav": [
+    {
+      "id": "loud_wav",
+      "dbfsAmplitude": -6.0,
+      "expectedReplayGainSign": "negative"
+    },
+    {
+      "id": "quiet_wav",
+      "dbfsAmplitude": -26.0,
+      "expectedReplayGainSign": "positive"
+    }
+  ]
+}
