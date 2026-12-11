@@ -6,6 +6,7 @@ import com.twilightecho.android.coreclient.CoreLyricLine
 import com.twilightecho.android.coreclient.CoreLyricsView
 import com.twilightecho.android.coreclient.CoreResult
 import com.twilightecho.android.coreclient.CoreTrackView
+import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -133,5 +134,42 @@ class PlayerProgressTest {
         val (original, translation) = serializeLyricsViewToLrc(view)!!
         assertEquals("[00:01.250]First line\n[01:05.000]Second line", original)
         assertEquals("[00:01.250]第一句\n[01:05.000]第二句", translation)
+    }
+
+    @Test fun ncmImportKeepsOriginalAndOptionalTimedTranslationSeparate() {
+        val original = "[00:01.250]First line\n[00:05.000]Second line"
+        val translation = "[00:05.00]第二句"
+        val result = Json.parseToJsonElement(
+            """{"mobileLrc":"[00:01.250]First line\n[00:05.000]Second line","translatedLyrics":"[00:05.00]第二句"}"""
+        )
+        assertEquals(original to translation, ncmLyricsForImport(result, existing = null))
+        for (missing in listOf("null", "\"\"", "\"   \"", "{}")) {
+            val originalOnly = Json.parseToJsonElement(
+                """{"mobileLrc":"[00:01.250]First line\n[00:05.000]Second line","translatedLyrics":$missing}"""
+            )
+            assertEquals(original to null, ncmLyricsForImport(originalOnly, existing = null))
+        }
+        assertNull(ncmLyricsForImport(Json.parseToJsonElement("""{"translatedLyrics":"[00:05.00]第二句"}"""), null))
+    }
+
+    @Test fun ncmTranslationBackfillRequiresTheSameOriginalAndTimeline() {
+        val original = "[00:01.250]First line"
+        val translation = "[00:01.25]第一句"
+        val result = Json.parseToJsonElement("""{"mobileLrc":"$original","translatedLyrics":"$translation"}""")
+        val line = CoreLyricLine(1250L, "First line")
+        val cached = CoreLyricsView("provider://ncm/123", source = "imported", lines = listOf(line))
+        assertEquals(original to translation, ncmLyricsForImport(result, cached))
+        for (existing in listOf(
+            cached.copy(source = "embedded"),
+            cached.copy(synced = false),
+            cached.copy(lines = listOf(line.copy(text = "Edited line"))),
+            cached.copy(lines = listOf(line.copy(timeMs = 1270L))),
+            cached.copy(lines = listOf(line.copy(translation = "已有译文"))),
+            cached.copy(lines = listOf(line.copy(romanization = "Existing pronunciation")))
+        )) {
+            assertNull(ncmLyricsForImport(result, existing))
+        }
+        val originalOnly = Json.parseToJsonElement("""{"mobileLrc":"$original","translatedLyrics":null}""")
+        assertNull(ncmLyricsForImport(originalOnly, cached))
     }
 }

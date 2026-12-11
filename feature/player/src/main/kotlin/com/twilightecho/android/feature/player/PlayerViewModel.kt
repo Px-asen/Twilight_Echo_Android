@@ -497,7 +497,7 @@ class PlayerViewModel(
     @Volatile private var pendingSeek: PendingSeekHold? = null
     private var progressTimeline: String? = null
     private var bufferingFloor: Double? = null
-    private val attemptedAutoLyricsTrackIds: MutableSet<String> =
+    private val attemptedAutoLyrics: MutableSet<Pair<String, Boolean>> =
         java.util.Collections.synchronizedSet(LinkedHashSet())
 
     fun onSleepTimerOpen(open: Boolean) { _uiState.update { it.copy(sleepTimerOpen = open, sleepTimerError = null) } }
@@ -670,10 +670,13 @@ class PlayerViewModel(
             combine(
                 uiState.map { it.currentTrack }.distinctUntilChangedBy { it?.id },
                 playbackHost.operatingMode,
-                coreClient.snapshot.map { Triple(it?.epoch, it?.lyricsRevision, it?.lyricsContentRevision) }.distinctUntilChanged()
-            ) { track, mode, revisions -> Triple(track, mode, revisions) }
-                .collectLatest { (track, mode, _) ->
-                    if (track != null) resolveLyricsForTrack(track, mode)
+                coreClient.snapshot.map { Triple(it?.epoch, it?.lyricsRevision, it?.lyricsContentRevision) }.distinctUntilChanged(),
+                playbackHost.plugins.state.map { state ->
+                    state.installed.any { it.id == NCM_PLUGIN_ID && it.enabled }
+                }.distinctUntilChanged()
+            ) { track, mode, _, ncmEnabled -> Triple(track, mode, ncmEnabled) }
+                .collectLatest { (track, mode, ncmEnabled) ->
+                    if (track != null) resolveLyricsForTrack(track, mode, ncmEnabled)
                 }
         }
         val savedHost = playbackHost.getSavedRemoteDesktopUrl()
@@ -701,7 +704,7 @@ class PlayerViewModel(
                 if (changed) {
                     sourceGeneration++
                     pendingSeek = null
-                    attemptedAutoLyricsTrackIds.clear()
+                    attemptedAutoLyrics.clear()
                     queueJob?.cancel()
                     playTracksJob?.cancel()
                     _uiState.update { it.copy(queueItems = emptyList(), isLoadingQueue = false,
@@ -2598,33 +2601,53 @@ class PlayerViewModel(
         }
     }
 
-    private suspend fun resolveLyricsForTrack(track: CoreTrackView, mode: CoreOperatingMode) {
+    private suspend fun resolveLyricsForTrack(track: CoreTrackView, mode: CoreOperatingMode, ncmEnabled: Boolean) {
         if (mode is CoreOperatingMode.RemoteDesktopCore) {
             runCatching { coreClient.getCurrentLyrics(track.id) }
                 .onFailure { if (it is CancellationException) throw it }
             return
         }
 
-        val existing = coreClient.snapshot.value?.currentLyrics?.takeIf { it.trackId == track.id }
-        if (existing != null && existing.lines.isNotEmpty()) return
-        if (!attemptedAutoLyricsTrackIds.add(track.id)) return
-        while (attemptedAutoLyricsTrackIds.size > 256) {
-            val first = synchronized(attemptedAutoLyricsTrackIds) {
-                attemptedAutoLyricsTrackIds.firstOrNull()
+        val existing = currentLyricsFor(track.id)
+        val ncmSongId = NcmFallbackUri.directSongId(track.source)
+            ?: track.ncmSongId?.takeIf { it.matches(NCM_DIGITS_REGEX) }
+        val ncmFallback = NcmFallbackUri.parse(track.source)
+        if (existing != null) {
+            if (!ncmEnabled || (ncmSongId == null && ncmFallback == null)) return
+            if (!existing.canBackfillNcmTranslation()) return
+        }
+        val attempt = track.id to ncmEnabled
+        if (!attemptedAutoLyrics.add(attempt)) return
+        while (attemptedAutoLyrics.size > 256) {
+            val first = synchronized(attemptedAutoLyrics) {
+                attemptedAutoLyrics.firstOrNull()
             } ?: break
-            attemptedAutoLyricsTrackIds.remove(first)
+            attemptedAutoLyrics.remove(first)
         }
 
+        try {
+            if (existing != null || track.source?.startsWith("provider://ncm/") == true) {
+                if (ncmEnabled) {
+                    val id = ncmSongId ?: ncmFallback?.let { playbackHost.resolveNcmFallbackMatch(it)?.ncmSongId }
+                        ?.takeIf { it.matches(NCM_DIGITS_REGEX) }
+                    if (id != null && importNcmLyricsById(track.id, id)) return
+                }
+                if (existing == null) fetchOnlineLyricsSilently(track.id)
+            } else {
+                loadMissingLyrics(track)
+            }
+        } catch (cancel: CancellationException) {
+            attemptedAutoLyrics.remove(attempt)
+            throw cancel
+        }
+    }
+
+    private fun currentLyricsFor(trackId: String): CoreLyricsView? =
+        coreClient.snapshot.value?.currentLyrics?.takeIf { it.trackId == trackId && it.lines.isNotEmpty() }
+
+    private suspend fun loadMissingLyrics(track: CoreTrackView) {
         val trackSource = track.source
         when {
-            trackSource?.startsWith("provider://ncm/") == true -> {
-                val ncmId = NcmFallbackUri.directSongId(trackSource)
-                    ?: track.ncmSongId?.takeIf { it.matches(NCM_DIGITS_REGEX) }
-                    ?: NcmFallbackUri.parse(trackSource)?.let { playbackHost.resolveNcmFallbackMatch(it)?.ncmSongId }
-                        ?.takeIf { it.matches(NCM_DIGITS_REGEX) }
-                if (ncmId != null && importNcmLyricsById(track.id, ncmId)) return
-                fetchOnlineLyricsSilently(track.id)
-            }
             trackSource != null && trackSource.startsWith("provider://") -> {
                 val imported = try {
                     val lrc = playbackHost.plugins.providerLyrics(trackSource)
@@ -2661,27 +2684,19 @@ class PlayerViewModel(
 
     private fun isStillActiveLocalTrack(trackId: String): Boolean =
         playbackHost.operatingMode.value is CoreOperatingMode.StandaloneLocal &&
-            uiState.value.currentTrack?.id == trackId
+            coreClient.snapshot.value?.track?.id == trackId
 
     private suspend fun importNcmLyricsById(trackId: String, ncmSongId: String): Boolean {
         return try {
-            val lyrics = playbackHost.plugins.call(
+            if (!isStillActiveLocalTrack(trackId)) return false
+            val result = playbackHost.plugins.call(
                 NCM_PLUGIN_ID,
                 "getLyrics",
-                kotlinx.serialization.json.buildJsonArray {
-                    add(
-                        kotlinx.serialization.json.buildJsonObject {
-                            put("ncmSongId", kotlinx.serialization.json.JsonPrimitive(ncmSongId))
-                        }
-                    )
-                }
-            ) as? kotlinx.serialization.json.JsonObject
-            val lrc = lyrics?.get("mobileLrc")?.jsonPrimitive?.contentOrNull
-            if (!lrc.isNullOrBlank() && isStillActiveLocalTrack(trackId)) {
-                coreClient.importLrcLyrics(trackId, lrc).isSuccess
-            } else {
-                false
-            }
+                buildJsonArray { add(buildJsonObject { put("ncmSongId", ncmSongId) }) }
+            )
+            if (!isStillActiveLocalTrack(trackId)) return false
+            val (original, translation) = ncmLyricsForImport(result, currentLyricsFor(trackId)) ?: return false
+            coreClient.importLrcLyrics(trackId, original, translation).isSuccess
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
@@ -2710,7 +2725,7 @@ class PlayerViewModel(
     }
 
     private suspend fun fetchOnlineLyricsSilently(trackId: String) {
-        if (!isStillActiveLocalTrack(trackId)) return
+        if (!isStillActiveLocalTrack(trackId) || currentLyricsFor(trackId) != null) return
         try {
             coreClient.fetchOnlineLyrics(trackId)
         } catch (cancel: CancellationException) {
@@ -2727,7 +2742,7 @@ class PlayerViewModel(
             sourceGeneration++
             playPauseRequest++
             pendingSeek = null
-            attemptedAutoLyricsTrackIds.clear()
+            attemptedAutoLyrics.clear()
             queueJob?.cancel()
             _uiState.update { it.copy(queueItems = emptyList(), isLoadingQueue = false, queueError = null, requestedPlaying = null) }
         }
@@ -2941,6 +2956,27 @@ internal fun evaluatePendingSeekHold(
 
 internal fun shouldSurfaceCoreError(result: CoreResult<*>): Boolean =
     result is CoreResult.Failure && result.error.code != CoreErrorCode.CANCELLED
+
+private fun CoreLyricsView.canBackfillNcmTranslation(): Boolean =
+    source == "imported" && synced && lines.all {
+        it.translation.isNullOrBlank() && it.words.isEmpty() && it.romanization.isNullOrBlank()
+    }
+
+internal fun ncmLyricsForImport(result: JsonElement, existing: CoreLyricsView?): Pair<String, String?>? {
+    val value = result as? JsonObject ?: return null
+    fun lyrics(key: String) = (value[key] as? JsonPrimitive)
+        ?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
+    val original = lyrics("mobileLrc") ?: return null
+    val translation = lyrics("translatedLyrics")
+    if (existing != null) {
+        // Old NetEase lyrics and user imports share the same source marker.
+        // Only backfill when the original text and timeline both match.
+        if (translation == null || !existing.canBackfillNcmTranslation() ||
+            serializeLyricsViewToLrc(existing)?.first != original
+        ) return null
+    }
+    return original to translation
+}
 
 internal fun serializeLyricsViewToLrc(view: CoreLyricsView): Pair<String, String?>? {
     if (view.lines.isEmpty()) return null

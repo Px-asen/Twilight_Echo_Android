@@ -42,6 +42,32 @@ class P0SessionRecoveryTest {
         }
     }
 
+    @Test fun realQuickJsPublishesSparseTranslatedLyricsAlongsideOriginalLines() = runBlocking {
+        val directory = File(context.cacheDir, "lyric-translation-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            Session(directory).use { session ->
+                session.start()
+                val track = CoreTrackView("ncm-lyrics-fixture", title = "Lyrics fixture", duration = 42.0)
+                session.command(CoreTypedCommand.ReplaceQueue(tracks = listOf(track), play = false))
+                session.client.importLrcLyrics(
+                    track.id,
+                    "[00:01.250]First line\n[00:05.000]Second line\n[00:09.000]Third line",
+                    "[00:09.10]第三句\n[00:01.25]第一句"
+                ).getOrThrow()
+                assertTrue(session.client.reconcileState().isSuccess)
+
+                val lyrics = requireNotNull(session.client.snapshot.value?.currentLyrics)
+                assertEquals(track.id, lyrics.trackId)
+                assertTrue(lyrics.synced)
+                assertEquals(listOf(
+                    CoreLyricLine(1250L, "First line", "第一句"),
+                    CoreLyricLine(5000L, "Second line"),
+                    CoreLyricLine(9000L, "Third line", "第三句")
+                ), lyrics.lines)
+            }
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun realQuickJsRestoresPositionVolumeAndAudioSettingsPaused() = runBlocking {
         val directory = File(context.cacheDir, "p0-session-${System.nanoTime()}").apply { mkdirs() }
         val file = File(directory, "source.flac")

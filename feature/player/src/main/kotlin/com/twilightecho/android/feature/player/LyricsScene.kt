@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -416,11 +417,14 @@ internal fun LyricsStage(
     motionEnabled: Boolean,
     onSeek: (Double) -> Unit,
     onImport: (() -> Unit)?,
+    onToggleTranslation: () -> Unit,
     modifier: Modifier = Modifier,
     preferences: LyricsPreferences = LyricsPreferences(),
     onPreferencesChange: (((LyricsPreferences) -> LyricsPreferences) -> Unit)? = null,
     positionSeconds: (() -> Double)? = null,
-    activeIndexIncludesOffset: Boolean = false
+    activeIndexIncludesOffset: Boolean = false,
+    showRomanizationControl: Boolean = true,
+    viewportModifier: Modifier = Modifier
 ) {
     val lines = lyrics?.lines.orEmpty()
     if (lines.isEmpty()) {
@@ -435,11 +439,19 @@ internal fun LyricsStage(
         }
         return
     }
-    var localOverrides by remember(preferences) { mutableStateOf(preferences) }
-    val effectivePrefs = if (onPreferencesChange != null) preferences else localOverrides
+    var localRomanization by remember(preferences.showRomanization) { mutableStateOf(preferences.showRomanization) }
+    var localOffsetMs by remember(preferences.lyricOffsetMs) { mutableLongStateOf(preferences.lyricOffsetMs) }
+    val effectivePrefs = if (onPreferencesChange != null) preferences else preferences.copy(
+        showRomanization = localRomanization,
+        lyricOffsetMs = localOffsetMs
+    )
     fun updatePrefs(edit: (LyricsPreferences) -> LyricsPreferences) {
         if (onPreferencesChange != null) onPreferencesChange(edit)
-        else localOverrides = edit(localOverrides).normalized()
+        else {
+            val next = edit(effectivePrefs).normalized()
+            localRomanization = next.showRomanization
+            localOffsetMs = next.lyricOffsetMs
+        }
     }
     val playerProgress = if (positionSeconds == null) LocalPlayerProgress.current else null
     val positionProvider: () -> Double = positionSeconds ?: { playerProgress!!.positionSeconds.value }
@@ -478,7 +490,7 @@ internal fun LyricsStage(
         list.interactionSource.interactions.collect { if (it is DragInteraction.Start) follow.browse() }
     }
     Column(modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().then(viewportModifier)) {
             // LazyList item offsets are relative to its content padding: offset=0 places the row here.
             val anchor = maxHeight / 3
             // Content padding follows viewport resizing by itself. Restarting this effect on each chrome/inset
@@ -551,6 +563,8 @@ internal fun LyricsStage(
         }
         LyricsControlsBar(
             preferences = effectivePrefs,
+            onToggleTranslation = onToggleTranslation,
+            showRomanizationControl = showRomanizationControl,
             onToggleRomanization = {
                 updatePrefs { it.copy(showRomanization = !it.showRomanization) }
             },
@@ -564,6 +578,8 @@ internal fun LyricsStage(
 @Composable
 private fun LyricsControlsBar(
     preferences: LyricsPreferences,
+    onToggleTranslation: () -> Unit,
+    showRomanizationControl: Boolean,
     onToggleRomanization: () -> Unit,
     onAdjustOffset: (Long) -> Unit,
     modifier: Modifier = Modifier
@@ -579,24 +595,18 @@ private fun LyricsControlsBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val romaActive = preferences.showRomanization
-        Box(
-            modifier = Modifier
-                .heightIn(min = 36.dp)
-                .clip(CircleShape)
-                .background(if (romaActive) colors.primary.copy(alpha = 0.22f) else pillBg)
-                .border(1.dp, if (romaActive) colors.primary.copy(alpha = 0.55f) else borderColor, CircleShape)
-                .clickable(role = Role.Button, onClick = onToggleRomanization)
-                .semantics { selected = romaActive }
-                .testTag("lyricRomanizationToggle")
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "罗马音",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (romaActive) colors.primary else colors.onSurfaceVariant,
-                maxLines = 1
+        LyricsTogglePill(
+            label = if (preferences.showTranslation) "译文 开" else "译文 关",
+            checked = preferences.showTranslation,
+            onToggle = onToggleTranslation,
+            modifier = Modifier.testTag("lyricTranslationToggle").semantics { contentDescription = "译文" }
+        )
+        if (showRomanizationControl) {
+            LyricsTogglePill(
+                label = "罗马音",
+                checked = preferences.showRomanization,
+                onToggle = onToggleRomanization,
+                modifier = Modifier.testTag("lyricRomanizationToggle")
             )
         }
         Row(
@@ -643,6 +653,29 @@ private fun LyricsControlsBar(
                 Text("+", style = MaterialTheme.typography.labelLarge, color = colors.onSurface, maxLines = 1)
             }
         }
+    }
+}
+
+@Composable
+private fun LyricsTogglePill(
+    label: String,
+    checked: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .heightIn(min = 36.dp)
+            .clip(CircleShape)
+            .background(colors.surfaceContainerHigh.copy(alpha = 0.72f))
+            .border(1.dp, if (checked) colors.primary.copy(alpha = 0.55f) else colors.onSurface.copy(alpha = 0.12f), CircleShape)
+            .toggleable(value = checked, role = Role.Switch) { onToggle() }
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium,
+            color = if (checked) colors.onSurface else colors.onSurfaceVariant, maxLines = 1)
     }
 }
 

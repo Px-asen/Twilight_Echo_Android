@@ -29,6 +29,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import kotlinx.coroutines.delay
@@ -109,6 +110,14 @@ internal fun ImmersiveNowPlayingScreen(state: PlayerUiState, actions: PlayerActi
     val hasLyrics = lyricsSceneIdentity(state).lyrics?.lines?.isNotEmpty() == true
     var immersiveRequested by rememberSaveable { mutableStateOf(false) }
     val immersive = immersiveRequested && state.isLyricsMode && hasLyrics
+    if (immersive && state.isImmersivePlayerOpen) {
+        val view = LocalView.current
+        DisposableEffect(view) {
+            val wasKeepingScreenOn = view.keepScreenOn
+            view.keepScreenOn = true
+            onDispose { view.keepScreenOn = wasKeepingScreenOn }
+        }
+    }
     var touches by remember { mutableIntStateOf(0) }
     val accessibility = LocalContext.current.getSystemService(AccessibilityManager::class.java)
     LaunchedEffect(state.isLyricsMode, immersive, touches, state.isPlaying, hasLyrics, moreOpen, state.isQueueDrawerOpen, state.sleepTimerOpen) {
@@ -182,7 +191,7 @@ internal fun ImmersiveNowPlayingScreen(state: PlayerUiState, actions: PlayerActi
                     label = "coverLyrics"
                 ) { lyrics ->
                     if (lyrics) LyricsPlayerLayout(state, playerActions, lyricsViewport, artwork, motionEnabled,
-                        immersive, hasLyrics, stageTap, chromeEnter, chromeExit)
+                        immersive, stageTap, chromeEnter, chromeExit)
                     else CoverPlayerLayout(state, playerActions, artwork, motionEnabled)
                 }
             }
@@ -523,7 +532,7 @@ private fun PlayPauseButton(state: PlayerUiState, actions: PlayerActions, size: 
 @Composable
 private fun LyricsPlayerLayout(state: PlayerUiState, actions: PlayerActions,
     viewport: LyricsViewportState, artwork: TrackArtworkVisual, motionEnabled: Boolean,
-    immersive: Boolean, hasLyrics: Boolean, onStageTap: (onLine: Boolean) -> Unit,
+    immersive: Boolean, onStageTap: (onLine: Boolean) -> Unit,
     chromeEnter: EnterTransition, chromeExit: ExitTransition) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val density = LocalDensity.current
@@ -534,15 +543,19 @@ private fun LyricsPlayerLayout(state: PlayerUiState, actions: PlayerActions,
         val lyrics = lyricsSceneIdentity(state).lyrics
         val condensed = maxHeight < 600.dp || density.fontScale > 1.2f
         val import = actions.importLyrics.takeIf { state.operatingMode is CoreOperatingMode.StandaloneLocal }
+        val toggleTranslation = {
+            actions.editPreferences { it.copy(lyrics = it.lyrics.copy(showTranslation = !it.lyrics.showTranslation)) }
+        }
         // Reserve the final width once; animate placement without re-wrapping every line on every frame.
         val stage = Modifier.padding(start = targetInset)
             .graphicsLayer { translationX = (inset.value - targetInset).toPx() }
-            .then(if (hasLyrics) Modifier.stageTaps(immersive, onStageTap) else Modifier)
+        val viewportModifier = Modifier.stageTaps(immersive, onStageTap)
         if (landscape) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 Column(Modifier.weight(1.2f).fillMaxHeight()) {
                     LyricsStage(lyrics, LocalPlayerProgress.current.lyricIndex.value, viewport, state.isLyricsMode, motionEnabled,
-                        actions.seek, import, stage.weight(1f), state.preferences.lyrics)
+                        actions.seek, import, toggleTranslation, stage.weight(1f), state.preferences.lyrics,
+                        showRomanizationControl = !immersive, viewportModifier = viewportModifier)
                 }
                 if (!immersive) Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.Center) {
@@ -558,7 +571,8 @@ private fun LyricsPlayerLayout(state: PlayerUiState, actions: PlayerActions,
                 LyricsTrackHeader(state, actions, artwork, condensed)
             }
             LyricsStage(lyrics, LocalPlayerProgress.current.lyricIndex.value, viewport, state.isLyricsMode, motionEnabled,
-                actions.seek, import, stage.weight(1f).fillMaxWidth(), state.preferences.lyrics)
+                actions.seek, import, toggleTranslation, stage.weight(1f).fillMaxWidth(), state.preferences.lyrics,
+                showRomanizationControl = !immersive, viewportModifier = viewportModifier)
             AnimatedVisibility(!immersive, enter = chromeEnter, exit = chromeExit) {
                 Column {
                     SeekControl(state, actions)
@@ -572,7 +586,7 @@ private fun LyricsPlayerLayout(state: PlayerUiState, actions: PlayerActions,
 
 /**
  * Taps on the lyrics stage, seen after the lines have had their turn. A tap on empty stage enters
- * full immersion; while immersed, any tap brings the controls back (a tapped line still seeks).
+ * full immersion; while immersed, tapping the lyrics brings the playback controls back.
  * Drags and long presses are ignored, so browsing the lyrics never toggles anything.
  */
 private fun Modifier.stageTaps(immersive: Boolean, onTap: (onLine: Boolean) -> Unit): Modifier = composed {

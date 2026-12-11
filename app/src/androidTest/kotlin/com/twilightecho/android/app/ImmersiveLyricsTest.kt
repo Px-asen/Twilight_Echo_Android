@@ -6,8 +6,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.Base64
+import android.view.View
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.ImageBitmap
@@ -39,6 +41,7 @@ import kotlin.math.abs
 class ImmersiveLyricsTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private lateinit var ui: MutableState<PlayerUiState>
+    private lateinit var composeView: View
     private var fontScale by mutableFloatStateOf(1f)
     private var densityMultiplier by mutableFloatStateOf(1f)
     private var lastSeek: Double? = null
@@ -82,6 +85,7 @@ class ImmersiveLyricsTest {
             setQueueOpen = { ui.value = ui.value.copy(isQueueDrawerOpen = it) },
             togglePlayback = { ui.value = ui.value.copy(isPlaying = !ui.value.isPlaying) },
             toggleFavorite = { ui.value = ui.value.copy(isCurrentTrackFavorite = !ui.value.isCurrentTrackFavorite) },
+            editPreferences = { edit -> ui.value = ui.value.copy(preferences = edit(ui.value.preferences).normalized()) },
             seek = { position ->
                 lastSeek = position
                 ui.value = ui.value.copy(displayedPositionSeconds = position,
@@ -98,6 +102,8 @@ class ImmersiveLyricsTest {
 
     @Composable private fun TestContent() {
         val density = LocalDensity.current
+        val view = LocalView.current
+        SideEffect { composeView = view }
         CompositionLocalProvider(LocalDensity provides Density(density.density * densityMultiplier, fontScale)) {
             TwilightEchoTheme { PlayerAppContent(ui.value, contentActions) }
         }
@@ -659,6 +665,43 @@ class ImmersiveLyricsTest {
         rule.onNodeWithTag("lyricsImmersive").assertDoesNotExist()
         rule.onNodeWithTag("playerPlayPause").assertIsDisplayed()
         assertTrue(ui.value.isImmersivePlayerOpen)
+    }
+
+    @Test fun translationControlWorksInFullImmersionAndScreenOnFollowsItsLifetime() {
+        start()
+        val translation = rule.onNodeWithTag("lyricTranslationToggle")
+        val romanization = rule.onNodeWithTag("lyricRomanizationToggle")
+        val translatedLine = rule.onNode(
+            hasText("Let the evening stay a little longer") and hasAnyAncestor(hasTestTag("lyric-line-4")),
+            useUnmergedTree = true
+        )
+        translation.assertIsOn()
+        translatedLine.assertIsDisplayed()
+        romanization.assertIsDisplayed()
+        rule.runOnIdle { assertFalse(composeView.keepScreenOn) }
+
+        val stage = rule.onNodeWithTag("lyrics").fetchSemanticsNode().boundsInRoot
+        val row = rule.onNodeWithTag("lyric-line-5").fetchSemanticsNode().boundsInRoot
+        rule.onRoot().performTouchInput { click(Offset(stage.right - 8f, row.center.y)) }
+        rule.onNodeWithTag("lyricsImmersive").assertIsDisplayed()
+        romanization.assertDoesNotExist()
+        rule.runOnIdle { assertTrue(composeView.keepScreenOn) }
+        shot("23-full-lyrics-translation-on")
+
+        translation.performTouchInput { click() }.assertIsOff()
+        translatedLine.assertDoesNotExist()
+        rule.onNodeWithTag("lyricsImmersive").assertIsDisplayed()
+        rule.runOnIdle {
+            assertFalse(ui.value.preferences.lyrics.showTranslation)
+            assertTrue(composeView.keepScreenOn)
+        }
+        shot("24-full-lyrics-translation-off")
+
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.runOnIdle { assertFalse(composeView.keepScreenOn) }
+        romanization.assertIsDisplayed()
+        translation.assertIsOff().performClick().assertIsOn()
+        translatedLine.assertIsDisplayed()
     }
 
     /** Every row rides the wave: a row whose only change is depth of field must not wait at its old place. */
