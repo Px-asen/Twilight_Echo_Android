@@ -239,6 +239,8 @@ Twilight_Echo_Android/
 
 将 `JAVA_HOME` 指向本机 JDK 安装目录；仓库不固定个人机器的 JDK 路径。
 
+Android 仓库已包含运行所需的 Music Core。复现构建时，请在相邻的 `../Twilight_Echo` 使用本仓库 `core-lock.json` 的 `commit` 字段指定的提交；桌面端 `main` 已不包含这套构建脚本。在独立检出目录中切换版本，避免影响正在开发的桌面项目。
+
 1. **构建 Android FFmpeg 依赖**（首次构建原生音频链路时，在相邻的 `Twilight_Echo` 主仓库执行）：
    ```powershell
    $env:ANDROID_NDK_HOME='你的_NDK_路径'

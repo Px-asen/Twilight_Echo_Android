@@ -2356,11 +2356,11 @@ var TwilightPortableCore = function (exports) {
   }
   function libraryArtistCredits(track) {
     var _a, _b, _c, _d, _e;
-    var artists = Array.isArray(track.artists) ? track.artists.filter(artist => artist && typeof artist.name === "string" && artist.name.trim()) : void 0;
-    if ((artists == null ? void 0 : artists.length) && (artists.length > 1 || artists[0].id !== void 0)) return [...artists];
+    var artists2 = Array.isArray(track.artists) ? track.artists.filter(artist => artist && typeof artist.name === "string" && artist.name.trim()) : void 0;
+    if ((artists2 == null ? void 0 : artists2.length) && (artists2.length > 1 || artists2[0].id !== void 0)) return [...artists2];
     var fileCredits = fileArtistCredits(track.identityTags);
-    var copiedFileCredit = (artists == null ? void 0 : artists.length) === 1 && fileCredits.length === 1 && artists[0].name.trim() === fileCredits[0].name;
-    if ((artists == null ? void 0 : artists.length) && !copiedFileCredit) return [...artists];
+    var copiedFileCredit = (artists2 == null ? void 0 : artists2.length) === 1 && fileCredits.length === 1 && artists2[0].name.trim() === fileCredits[0].name;
+    if ((artists2 == null ? void 0 : artists2.length) && !copiedFileCredit) return [...artists2];
     if (fileCredits.length > 1 || ((_c = (_b = (_a = track.identityTags) == null ? void 0 : _a.ncm) == null ? void 0 : _b.artists) == null ? void 0 : _c.length)) return fileCredits;
     var displayArtist = typeof track.artist === "string" ? track.artist : "";
     return splitJoinedArtistNames((_e = (_d = fileCredits[0]) == null ? void 0 : _d.name) != null ? _e : displayArtist).map(name => ({
@@ -2389,8 +2389,8 @@ var TwilightPortableCore = function (exports) {
     return [...new Set(names)];
   }
   function libraryArtistNames(track) {
-    var credits = libraryArtistCredits(track).map(artist => artist.name.trim()).filter(Boolean);
-    return credits.length ? [...new Set(credits)] : ["未知艺术家"];
+    var credits2 = libraryArtistCredits(track).map(artist => artist.name.trim()).filter(Boolean);
+    return credits2.length ? [...new Set(credits2)] : ["未知艺术家"];
   }
   function resolveAlbumArtist(tracks2) {
     return resolveAlbumArtistNames(tracks2.map(track => {
@@ -2401,10 +2401,10 @@ var TwilightPortableCore = function (exports) {
       return (_a = track.artist) != null ? _a : "";
     }));
   }
-  function resolveAlbumArtistNames(owners, artists) {
+  function resolveAlbumArtistNames(owners, artists2) {
     var meaningful = values => new Set([...values].map(value => value.trim()).filter(value => value && !/^(?:unknown(?: artist)?|未知(?:艺术家|歌手))$/i.test(value)));
     var ownerNames = meaningful(owners),
-      artistNames2 = meaningful(artists);
+      artistNames2 = meaningful(artists2);
     if (ownerNames.size === 1) return [...ownerNames][0];
     if (artistNames2.size === 1) return [...artistNames2][0];
     return artistNames2.size > 1 ? "群星" : "未知歌手";
@@ -2442,9 +2442,9 @@ var TwilightPortableCore = function (exports) {
     var _a = record2,
       _queueEntryId = _a.queueEntryId,
       metadata = __objRest(_a, ["queueEntryId"]);
-    var artists = libraryArtistCredits(record2);
-    return __spreadProps(__spreadValues(__spreadValues({}, metadata), artists.length ? {
-      artists
+    var artists2 = libraryArtistCredits(record2);
+    return __spreadProps(__spreadValues(__spreadValues({}, metadata), artists2.length ? {
+      artists: artists2
     } : {}), {
       // Legacy SQL rows have arbitrary IDs (e.g. track:10:2), not provider IDs.
       source: typeof record2.source === "string" ? getTrackSource({
@@ -3143,14 +3143,14 @@ var TwilightPortableCore = function (exports) {
     var text2 = typeof value === "number" && Number.isInteger(value) ? String(value) : typeof value === "string" ? value.trim() : "";
     var match = /^(\d{4})(?:([-/])(\d{2})(?:\2(\d{2}))?)?(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):?(\d{2}))?)?$/.exec(text2);
     if (!match) return void 0;
-    var year = Number(match[1]);
-    if (year < 1) return void 0;
+    var year2 = Number(match[1]);
+    if (year2 < 1) return void 0;
     var month = match[3] ? Number(match[3]) : void 0;
     var day = match[4] ? Number(match[4]) : void 0;
     if (match[5] !== void 0 && (day === void 0 || Number(match[5]) > 23 || Number(match[6]) > 59 || Number((_a = match[7]) != null ? _a : 0) > 59 || Number((_b = match[8]) != null ? _b : 0) > 23 || Number((_c = match[9]) != null ? _c : 0) > 59)) return void 0;
     if (month !== void 0 && (month < 1 || month > 12)) return void 0;
     if (day !== void 0) {
-      var leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+      var leap = year2 % 4 === 0 && (year2 % 100 !== 0 || year2 % 400 === 0);
       var days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
       if (day < 1 || day > days[month - 1]) return void 0;
     }
@@ -3182,10 +3182,10 @@ var TwilightPortableCore = function (exports) {
     try {
       for (_iterator8.s(); !(_step8 = _iterator8.n()).done;) {
         var _step8$value = _slicedToArray(_step8.value, 2),
-          year = _step8$value[0],
+          year2 = _step8$value[0],
           count = _step8$value[1];
         if (count > yearCount) {
-          selectedYear = year;
+          selectedYear = year2;
           yearCount = count;
         }
       }
@@ -4011,55 +4011,6 @@ var TwilightPortableCore = function (exports) {
   var DEFAULT_SOFTWARE_VOLUME = 0.7;
   var EQ_BAND_MIN_FREQUENCY_HZ = 10;
   var EQ_BAND_MAX_FREQUENCY_HZ = 96e3;
-  var HEADPHONE_COMPENSATION_DEFAULT_FREQUENCIES = [31, 62, 125, 250, 500, 1e3, 2e3, 4e3, 8e3, 16e3];
-  var DEFAULT_HEADPHONE_COMPENSATION = {
-    enabled: false,
-    productId: "",
-    productName: "",
-    vendorName: "",
-    eqId: "",
-    author: "",
-    details: "",
-    link: "",
-    preampDb: 0,
-    bands: []
-  };
-  function clampCompensationNumber(value, min, max, fallback) {
-    return typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
-  }
-  function normalizeCompensationFilterType(value) {
-    if (value === "lowShelf" || value === "highShelf" || value === "bandPass" || value === "lowPass" || value === "highPass" || value === "allPass" || value === "notch") {
-      return value;
-    }
-    return "peak";
-  }
-  function normalizeHeadphoneCompensationSettings(settings) {
-    var rawBands = Array.isArray(settings == null ? void 0 : settings.bands) ? settings.bands : [];
-    var normalizedBands = rawBands.slice(0, 32).map((band, index) => {
-      var fallbackFrequency = HEADPHONE_COMPENSATION_DEFAULT_FREQUENCIES[index % HEADPHONE_COMPENSATION_DEFAULT_FREQUENCIES.length];
-      var rawBand = band && typeof band === "object" ? band : {};
-      return {
-        frequency: clampCompensationNumber(rawBand.frequency, EQ_BAND_MIN_FREQUENCY_HZ, EQ_BAND_MAX_FREQUENCY_HZ, fallbackFrequency),
-        gain: clampCompensationNumber(rawBand.gain, -24, 24, 0),
-        q: clampCompensationNumber(rawBand.q, 0.1, 20, 1),
-        filterType: normalizeCompensationFilterType(rawBand.filterType),
-        enabled: rawBand.enabled !== false,
-        channelMask: Math.max(0, Math.min(4294967295, Math.trunc(typeof rawBand.channelMask === "number" && Number.isFinite(rawBand.channelMask) ? rawBand.channelMask : 4294967295)))
-      };
-    });
-    return {
-      enabled: (settings == null ? void 0 : settings.enabled) === true,
-      productId: typeof (settings == null ? void 0 : settings.productId) === "string" ? settings.productId : "",
-      productName: typeof (settings == null ? void 0 : settings.productName) === "string" ? settings.productName : "",
-      vendorName: typeof (settings == null ? void 0 : settings.vendorName) === "string" ? settings.vendorName : "",
-      eqId: typeof (settings == null ? void 0 : settings.eqId) === "string" ? settings.eqId : "",
-      author: typeof (settings == null ? void 0 : settings.author) === "string" ? settings.author : "",
-      details: typeof (settings == null ? void 0 : settings.details) === "string" ? settings.details : "",
-      link: typeof (settings == null ? void 0 : settings.link) === "string" ? settings.link : "",
-      preampDb: clampCompensationNumber(settings == null ? void 0 : settings.preampDb, -24, 24, 0),
-      bands: normalizedBands
-    };
-  }
   var DEFAULT_DSD_ROUTE = {
     enabled: false,
     backend: "",
@@ -4077,6 +4028,53 @@ var TwilightPortableCore = function (exports) {
       device,
       applyToPcmToDsd: route.applyToPcmToDsd !== false,
       strictPassthrough: route.strictPassthrough === true
+    };
+  }
+  var HEADPHONE_COMPENSATION_DEFAULT_FREQUENCIES = [31, 62, 125, 250, 500, 1e3, 2e3, 4e3, 8e3, 16e3];
+  var DEFAULT_HEADPHONE_COMPENSATION = {
+    enabled: false,
+    productId: "",
+    productName: "",
+    vendorName: "",
+    eqId: "",
+    author: "",
+    details: "",
+    link: "",
+    preampDb: 0,
+    bands: []
+  };
+  function clampCompensationNumber(value, min, max, fallback) {
+    return typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+  }
+  function normalizeCompensationFilterType(value) {
+    if (value === "lowShelf" || value === "highShelf" || value === "bandPass" || value === "lowPass" || value === "highPass" || value === "allPass" || value === "notch") return value;
+    return "peak";
+  }
+  function normalizeHeadphoneCompensationSettings(settings) {
+    var rawBands = Array.isArray(settings == null ? void 0 : settings.bands) ? settings.bands : [];
+    var normalizedBands = rawBands.slice(0, 32).map((band, index) => {
+      var fallbackFrequency = HEADPHONE_COMPENSATION_DEFAULT_FREQUENCIES[index % HEADPHONE_COMPENSATION_DEFAULT_FREQUENCIES.length];
+      var rawBand = band && typeof band === "object" ? band : {};
+      return {
+        frequency: clampCompensationNumber(rawBand.frequency, EQ_BAND_MIN_FREQUENCY_HZ, EQ_BAND_MAX_FREQUENCY_HZ, fallbackFrequency),
+        gain: clampCompensationNumber(rawBand.gain, -24, 24, 0),
+        q: clampCompensationNumber(rawBand.q, 0.1, 20, 1),
+        filterType: normalizeCompensationFilterType(rawBand.filterType),
+        enabled: rawBand.enabled !== false,
+        channelMask: Math.trunc(clampCompensationNumber(rawBand.channelMask, 0, 4294967295, 4294967295))
+      };
+    });
+    return {
+      enabled: (settings == null ? void 0 : settings.enabled) === true,
+      productId: typeof (settings == null ? void 0 : settings.productId) === "string" ? settings.productId : "",
+      productName: typeof (settings == null ? void 0 : settings.productName) === "string" ? settings.productName : "",
+      vendorName: typeof (settings == null ? void 0 : settings.vendorName) === "string" ? settings.vendorName : "",
+      eqId: typeof (settings == null ? void 0 : settings.eqId) === "string" ? settings.eqId : "",
+      author: typeof (settings == null ? void 0 : settings.author) === "string" ? settings.author : "",
+      details: typeof (settings == null ? void 0 : settings.details) === "string" ? settings.details : "",
+      link: typeof (settings == null ? void 0 : settings.link) === "string" ? settings.link : "",
+      preampDb: clampCompensationNumber(settings == null ? void 0 : settings.preampDb, -24, 24, 0),
+      bands: normalizedBands
     };
   }
   var DSP_GRAPH_VERSION = 2;
@@ -8425,7 +8423,7 @@ var TwilightPortableCore = function (exports) {
     }
     dispatch(request, signal, identity) {
       return __async$D(this, null, /*#__PURE__*/_regenerator().m(function _callee46() {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K, _L, _M, _N, _O, _P, _Q, _R, _S, _T, _U, _V, _W, _X, playback, browse, service, focus, tags, preferences, ratings, albums, unified, genres, catalog, opra, expected, page2, _request$payload, id2, revision2, queue, occurrenceIds, tracks2, libraryRevision, _iterator20, _step20, occurrenceId, _page, item, _request$payload2, name, _revision, _queue2, themes, visualization, installer, backup, transfers, health, inbox, loudness, analysis, result, _backup, _result, duplicates, playlists, maintenance, settings, timer, p, zones, _request$payload3, target, _queue3, selection, play, restore, seed, _zones, _zones2, bridge, cast, remote, recovery, test, audition, dsp, output, cache, downloads, network, streams, source, podcast, _streams, workspace, lyrics, previews, status, resolve, _request$payload4, _id3, _revision2, entryId, input, track, _previews, sources, _page4, _track2, imports, _this$dependencies, _playlists, resolvePlaylistInputs, _tracks2, _catalog2, _playlists2, _request$payload5, _id4, _revision3, catalogRevision, sourceIds, _tracks3, _iterator23, _step23, sourceId, _track3, _request$payload6, providerId, method, args, idempotencyKey, _result2, value, userId, experiences, _request$payload7, _id5, pluginRequest, management, administrator, market, plugins, _service, entities, platformContexts, _page5, versions, versionsRevision, versionSnapshot, _result3, _page6, _request$payload8, _id6, _revision4, offset, limit, search, _page7, volume2, snapshot, _result4, _t27, _t28, _t29, _t30, _t31, _t32, _t33, _t34, _t35, _t36, _t37, _t38, _t39, _t40, _t41, _t42, _t43, _t44, _t45, _t46, _t47, _t48, _t49, _t50, _t51, _t52, _t53, _t54, _t55, _t56, _t57, _t58, _t59, _t60, _t61, _t62, _t63, _t64, _t65, _t66, _t67, _t68, _t69, _t70, _t71, _t72;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K, _L, _M, _N, _O, _P, _Q, _R, _S, _T, _U, _V, _W, _X, playback, browse, service, focus, tags, preferences, ratings, albums, unified, genres2, catalog, opra, expected, page2, _request$payload, id2, revision2, queue, occurrenceIds, tracks2, libraryRevision, _iterator20, _step20, occurrenceId, _page, item, _request$payload2, name, _revision, _queue2, themes, visualization, installer, backup, transfers, health, inbox, loudness, analysis, result, _backup, _result, duplicates, playlists, maintenance, settings, timer, p, zones, _request$payload3, target, _queue3, selection, play, restore, seed, _zones, _zones2, bridge, cast, remote, recovery, test, audition, dsp, output, cache, downloads, network, streams, source, podcast, _streams, workspace, lyrics, previews, status, resolve, _request$payload4, _id3, _revision2, entryId, input, track, _previews, sources, _page4, _track2, imports, _this$dependencies, _playlists, resolvePlaylistInputs, _tracks2, _catalog2, _playlists2, _request$payload5, _id4, _revision3, catalogRevision, sourceIds, _tracks3, _iterator23, _step23, sourceId, _track3, _request$payload6, providerId, method, args, idempotencyKey, _result2, value, userId, experiences, _request$payload7, _id5, pluginRequest, management, administrator, market, plugins, _service, entities, platformContexts, _page5, versions, versionsRevision, versionSnapshot, _result3, _page6, _request$payload8, _id6, _revision4, offset, limit, search, _page7, volume2, snapshot, _result4, _t27, _t28, _t29, _t30, _t31, _t32, _t33, _t34, _t35, _t36, _t37, _t38, _t39, _t40, _t41, _t42, _t43, _t44, _t45, _t46, _t47, _t48, _t49, _t50, _t51, _t52, _t53, _t54, _t55, _t56, _t57, _t58, _t59, _t60, _t61, _t62, _t63, _t64, _t65, _t66, _t67, _t68, _t69, _t70, _t71, _t72;
         return _regenerator().w(function (_context46) {
           while (1) switch (_context46.p = _context46.n) {
             case 0:
@@ -8832,8 +8830,8 @@ var TwilightPortableCore = function (exports) {
                 }, _callee35, this);
               }))));
             case 70:
-              genres = this.dependencies.genres;
-              if (genres) {
+              genres2 = this.dependencies.genres;
+              if (genres2) {
                 _context46.n = 71;
                 break;
               }
@@ -8843,23 +8841,23 @@ var TwilightPortableCore = function (exports) {
               _context46.n = _t34 === "genres.tree" ? 72 : _t34 === "genres.browse" ? 73 : _t34 === "genres.members" ? 74 : _t34 === "genres.facets" ? 75 : _t34 === "genres.unmapped" ? 76 : _t34 === "genres.evidence" ? 77 : _t34 === "genres.edit" ? 78 : _t34 === "genres.map" ? 79 : _t34 === "genres.override" ? 80 : 81;
               break;
             case 72:
-              return _context46.a(2, genres.tree(request.payload));
+              return _context46.a(2, genres2.tree(request.payload));
             case 73:
-              return _context46.a(2, genres.browse(request.payload));
+              return _context46.a(2, genres2.browse(request.payload));
             case 74:
-              return _context46.a(2, genres.members(request.payload));
+              return _context46.a(2, genres2.members(request.payload));
             case 75:
-              return _context46.a(2, genres.facets(request.payload));
+              return _context46.a(2, genres2.facets(request.payload));
             case 76:
-              return _context46.a(2, genres.unmapped(request.payload));
+              return _context46.a(2, genres2.unmapped(request.payload));
             case 77:
-              return _context46.a(2, genres.evidence(request.payload));
+              return _context46.a(2, genres2.evidence(request.payload));
             case 78:
-              return _context46.a(2, genres.edit(request.payload));
+              return _context46.a(2, genres2.edit(request.payload));
             case 79:
-              return _context46.a(2, genres.map(request.payload));
+              return _context46.a(2, genres2.map(request.payload));
             case 80:
-              return _context46.a(2, genres.override(request.payload));
+              return _context46.a(2, genres2.override(request.payload));
             case 81:
               return _context46.a(3, 677);
             case 82:
@@ -18588,28 +18586,7 @@ var TwilightPortableCore = function (exports) {
     }
     return a;
   }
-  var __async$m = (__this, __arguments, generator) => {
-    return new Promise((resolve, reject) => {
-      var fulfilled = value => {
-        try {
-          step(generator.next(value));
-        } catch (e) {
-          reject(e);
-        }
-      };
-      var rejected = value => {
-        try {
-          step(generator.throw(value));
-        } catch (e) {
-          reject(e);
-        }
-      };
-      var step = x => x.done ? resolve(x.value) : Promise.resolve(x.value).then(fulfilled, rejected);
-      step((generator = generator.apply(__this, __arguments)).next());
-    });
-  };
-  var MAX_RECENT_ROAM_IDS = 200;
-  var PITCH_CLASS_BY_NOTE = {
+  var PITCH_CLASS = {
     c: 0,
     "b#": 0,
     "c#": 1,
@@ -18632,101 +18609,76 @@ var TwilightPortableCore = function (exports) {
     b: 11,
     cb: 11
   };
-  var MAJOR_CAMELOT_BY_PITCH = [8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1];
-  var MINOR_CAMELOT_BY_PITCH = [5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10];
-  function parseHarmonicCamelotKey(raw) {
+  var MAJOR_WHEEL = [8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1];
+  var MINOR_WHEEL = [5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10];
+  function parseKey(raw) {
     var _a;
     var value = raw == null ? void 0 : raw.trim();
     if (!value) return null;
-    var camelotMatch = /^(1[0-2]|[1-9])\s*([abAB])$/.exec(value);
-    if (camelotMatch) {
-      return {
-        wheel: Number(camelotMatch[1]),
-        mode: camelotMatch[2].toUpperCase()
-      };
-    }
-    var openKeyMatch = /^(1[0-2]|[1-9])\s*([dmDM])$/.exec(value);
-    if (openKeyMatch) {
-      return {
-        wheel: Number(openKeyMatch[1]),
-        mode: openKeyMatch[2].toLowerCase() === "m" ? "A" : "B"
-      };
-    }
-    var classicalMatch = /^([a-gA-G][#b♯♭]?)\s*(m|min|minor|maj|major)?$/i.exec(value.replace(/♯/g, "#").replace(/♭/g, "b"));
-    if (!classicalMatch) return null;
-    var pitch = PITCH_CLASS_BY_NOTE[classicalMatch[1].toLowerCase()];
+    var wheel = /^(1[0-2]|[1-9])\s*([abdm])$/i.exec(value);
+    if (wheel) return {
+      wheel: Number(wheel[1]),
+      minor: /[am]/i.test(wheel[2])
+    };
+    var note = /^([a-g][#b]?)\s*(m|min|minor|maj|major)?$/i.exec(value.replace(/♯/g, "#").replace(/♭/g, "b"));
+    if (!note) return null;
+    var pitch = PITCH_CLASS[note[1].toLowerCase()];
     if (pitch === void 0) return null;
-    var modeRaw = ((_a = classicalMatch[2]) != null ? _a : "").toLowerCase();
-    var isMinor = modeRaw === "m" || modeRaw === "min" || modeRaw === "minor";
+    var minor = /^(m|min|minor)$/i.test((_a = note[2]) != null ? _a : "");
     return {
-      wheel: isMinor ? MINOR_CAMELOT_BY_PITCH[pitch] : MAJOR_CAMELOT_BY_PITCH[pitch],
-      mode: isMinor ? "A" : "B"
+      wheel: (minor ? MINOR_WHEEL : MAJOR_WHEEL)[pitch],
+      minor
     };
   }
-  function harmonicDistanceScore(seedKey, candidateKey) {
-    if (!seedKey || !candidateKey) return 0;
-    var rawDiff = Math.abs(seedKey.wheel - candidateKey.wheel);
-    var wheelDiff = Math.min(rawDiff, 12 - rawDiff);
-    if (wheelDiff === 0 && seedKey.mode === candidateKey.mode) return 8;
-    if (wheelDiff === 0 && seedKey.mode !== candidateKey.mode) return 7;
-    if (wheelDiff === 1 && seedKey.mode === candidateKey.mode) return 6;
-    if (wheelDiff === 1) return 3;
+  function harmonicScore(a, b) {
+    if (!a || !b) return 0;
+    var delta = Math.abs(a.wheel - b.wheel);
+    if (!delta) return a.minor === b.minor ? 8 : 7;
+    if (delta === 1 || delta === 11) return a.minor === b.minor ? 6 : 3;
     return 0;
   }
-  function normalizeToken(value) {
+  function normalize(value) {
     return (value != null ? value : "").normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
   }
-  function extractGenreTokens(track) {
-    var _a;
+  function tokens(values, delimiter) {
     var result = /* @__PURE__ */new Set();
-    var sources = [...((_a = track.genres) != null ? _a : []), ...(track.genre ? [track.genre] : [])];
-    for (var _i12 = 0, _sources = sources; _i12 < _sources.length; _i12++) {
-      var raw = _sources[_i12];
-      var _iterator33 = _createForOfIteratorHelper(raw.split(/[;,/、，；]+/u)),
-        _step33;
-      try {
-        for (_iterator33.s(); !(_step33 = _iterator33.n()).done;) {
-          var part = _step33.value;
-          var normalized = normalizeToken(part);
-          if (normalized) result.add(normalized);
+    var _iterator33 = _createForOfIteratorHelper(values),
+      _step33;
+    try {
+      for (_iterator33.s(); !(_step33 = _iterator33.n()).done;) {
+        var raw = _step33.value;
+        if (!raw) continue;
+        var _iterator34 = _createForOfIteratorHelper(raw.split(delimiter)),
+          _step34;
+        try {
+          for (_iterator34.s(); !(_step34 = _iterator34.n()).done;) {
+            var part = _step34.value;
+            var token2 = normalize(part);
+            if (token2) result.add(token2);
+          }
+        } catch (err) {
+          _iterator34.e(err);
+        } finally {
+          _iterator34.f();
         }
-      } catch (err) {
-        _iterator33.e(err);
-      } finally {
-        _iterator33.f();
       }
+    } catch (err) {
+      _iterator33.e(err);
+    } finally {
+      _iterator33.f();
     }
     return result;
   }
-  function extractArtistTokens(track) {
-    var result = /* @__PURE__ */new Set();
+  function artists(track) {
+    var names = /* @__PURE__ */new Set();
     if (Array.isArray(track.artists)) {
-      var _iterator34 = _createForOfIteratorHelper(track.artists),
-        _step34;
-      try {
-        for (_iterator34.s(); !(_step34 = _iterator34.n()).done;) {
-          var artist = _step34.value;
-          var name = normalizeToken(artist == null ? void 0 : artist.name);
-          if (name) result.add(name);
-        }
-      } catch (err) {
-        _iterator34.e(err);
-      } finally {
-        _iterator34.f();
-      }
-    }
-    for (var _i13 = 0, _arr0 = [track.artist, track.albumArtist]; _i13 < _arr0.length; _i13++) {
-      var raw = _arr0[_i13];
-      if (!raw) continue;
-      var _iterator35 = _createForOfIteratorHelper(raw.split(/[;；、]+|\s+\/\s+|\s+feat\.?\s+|\s+ft\.?\s+/iu)),
+      var _iterator35 = _createForOfIteratorHelper(track.artists),
         _step35;
       try {
         for (_iterator35.s(); !(_step35 = _iterator35.n()).done;) {
-          var part = _step35.value;
-          var normalized = normalizeToken(part);
-          if (normalized && normalized !== "未知艺术家" && normalized !== "unknown artist") {
-            result.add(normalized);
-          }
+          var artist = _step35.value;
+          var name = normalize(artist == null ? void 0 : artist.name);
+          if (name) names.add(name);
         }
       } catch (err) {
         _iterator35.e(err);
@@ -18734,212 +18686,187 @@ var TwilightPortableCore = function (exports) {
         _iterator35.f();
       }
     }
-    return result;
-  }
-  function extractCreditTokens(track) {
-    var result = /* @__PURE__ */new Set();
-    for (var _i14 = 0, _arr1 = [track.composer, track.conductor]; _i14 < _arr1.length; _i14++) {
-      var raw = _arr1[_i14];
-      if (!raw) continue;
-      var _iterator36 = _createForOfIteratorHelper(raw.split(/[;；、]+|\s+\/\s+/u)),
-        _step36;
-      try {
-        for (_iterator36.s(); !(_step36 = _iterator36.n()).done;) {
-          var part = _step36.value;
-          var normalized = normalizeToken(part);
-          if (normalized) result.add(normalized);
-        }
-      } catch (err) {
-        _iterator36.e(err);
-      } finally {
-        _iterator36.f();
+    var entries = tokens([track.artist, track.albumArtist], /[;；、]+|\s+\/\s+|\s+feat\.?\s+|\s+ft\.?\s+/iu);
+    var _iterator36 = _createForOfIteratorHelper(entries),
+      _step36;
+    try {
+      for (_iterator36.s(); !(_step36 = _iterator36.n()).done;) {
+        var entry = _step36.value;
+        if (entry !== "未知艺术家" && entry !== "unknown artist") names.add(entry);
       }
+    } catch (err) {
+      _iterator36.e(err);
+    } finally {
+      _iterator36.f();
     }
-    return result;
+    return names;
   }
-  function extractReleaseYear(track) {
-    if (!track.releaseDate) return null;
-    var match = /\b(1[6-9]\d{2}|20\d{2}|2100)\b/.exec(track.releaseDate);
-    return match ? Number(match[1]) : null;
+  function credits(track) {
+    return tokens([track.composer, track.conductor], /[;；、]+|\s+\/\s+/u);
   }
-  function unwrapCandidate(entry) {
-    if ("track" in entry && entry.track && typeof entry.track === "object") {
-      return entry;
-    }
-    return {
-      track: entry
-    };
+  function genres(track) {
+    var _a;
+    return tokens([...((_a = track.genres) != null ? _a : []), track.genre], /[;,/、，；]+/u);
   }
-  function tempoProximityScore(seedBpm, candidateBpm) {
-    if (typeof seedBpm !== "number" || !Number.isFinite(seedBpm) || seedBpm <= 0 || typeof candidateBpm !== "number" || !Number.isFinite(candidateBpm) || candidateBpm <= 0) {
-      return 0;
-    }
-    var delta = Math.min(Math.abs(seedBpm - candidateBpm), Math.abs(seedBpm * 2 - candidateBpm), Math.abs(seedBpm - candidateBpm * 2));
-    if (delta <= 4) return 14;
-    if (delta <= 10) return 10;
-    if (delta <= 18) return 6;
-    if (delta <= 28) return 2;
-    if (delta > 45) return -4;
-    return 0;
-  }
-  function genreSimilarityScore(seedGenres, candidateGenres) {
-    if (seedGenres.size === 0 || candidateGenres.size === 0) return 0;
-    var exactMatches = 0;
-    var _iterator37 = _createForOfIteratorHelper(seedGenres),
+  function intersects(a, b) {
+    var _iterator37 = _createForOfIteratorHelper(a),
       _step37;
     try {
       for (_iterator37.s(); !(_step37 = _iterator37.n()).done;) {
-        var genre = _step37.value;
-        if (candidateGenres.has(genre)) exactMatches += 1;
+        var item = _step37.value;
+        if (b.has(item)) return true;
       }
     } catch (err) {
       _iterator37.e(err);
     } finally {
       _iterator37.f();
     }
-    if (exactMatches > 0) {
-      var union = (/* @__PURE__ */new Set([...seedGenres, ...candidateGenres])).size;
-      return 20 + Math.round(exactMatches / Math.max(1, union) * 15);
+    return false;
+  }
+  function genreScore(a, b) {
+    if (!a.size || !b.size) return 0;
+    var matches2 = [...a].filter(genre => b.has(genre)).length;
+    if (matches2) return 20 + Math.round(matches2 / (a.size + b.size - matches2) * 15);
+    var words = tags => new Set([...tags].flatMap(g => g.split(/[\s-]+/u)).filter(w => w.length >= 3));
+    return intersects(words(a), words(b)) ? 10 : 0;
+  }
+  function year(track) {
+    var _a;
+    var match = /\b(1[6-9]\d{2}|20\d{2}|2100)\b/.exec((_a = track.releaseDate) != null ? _a : "");
+    return match ? Number(match[1]) : null;
+  }
+  function tempoScore(a, b) {
+    if (!a || !b || !Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return 0;
+    var delta = Math.min(Math.abs(a - b), Math.abs(a * 2 - b), Math.abs(a - b * 2));
+    if (delta <= 4) return 14;
+    if (delta <= 10) return 10;
+    if (delta <= 18) return 6;
+    if (delta <= 28) return 2;
+    return delta > 45 ? -4 : 0;
+  }
+  function historyScore({
+    personalRating,
+    lastPlayedAt,
+    playCount = 0
+  }, now) {
+    var score = 0;
+    if (typeof personalRating === "number" && Number.isFinite(personalRating)) {
+      if (personalRating >= 4.5) score += 10;else if (personalRating >= 4) score += 7;else if (personalRating >= 3.5) score += 4;else if (personalRating <= 2) score -= 10;
     }
-    var seedWords = new Set([...seedGenres].flatMap(g => g.split(/[\s-]+/u)).filter(w => w.length >= 3));
-    var candWords = new Set([...candidateGenres].flatMap(g => g.split(/[\s-]+/u)).filter(w => w.length >= 3));
-    var _iterator38 = _createForOfIteratorHelper(seedWords),
+    if (typeof lastPlayedAt === "number" && lastPlayedAt > 0) {
+      var elapsed = now - lastPlayedAt;
+      if (elapsed < 2 * 36e5) score -= 24;else if (elapsed < 24 * 36e5) score -= 8;else if (elapsed > 30 * 864e5) score += 8;else if (playCount >= 2 && playCount <= 25) score += 3;
+    } else if (!playCount) score += 6;
+    return score;
+  }
+  function buildOfflineHeartRecommendations(seed, pool, options = {}) {
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+    var count = Math.max(1, Math.min(100, (_a = options.count) != null ? _a : 20));
+    var now = (_b = options.now) != null ? _b : Date.now();
+    var seedTitle = normalize(seed.title);
+    var seedArtists = artists(seed);
+    var seedCredits = credits(seed);
+    var seedGenres = genres(seed);
+    var seedKey = parseKey(seed.initialKey);
+    var seedYear = year(seed);
+    var seedAlbum = normalize(seed.album);
+    var seen = /* @__PURE__ */new Set([seed.id]);
+    var scored = [];
+    var _iterator38 = _createForOfIteratorHelper(pool),
       _step38;
     try {
       for (_iterator38.s(); !(_step38 = _iterator38.n()).done;) {
-        var word = _step38.value;
-        if (candWords.has(word)) return 10;
+        var raw = _step38.value;
+        var entry = "track" in raw ? raw : {
+          track: raw
+        };
+        var candidate = entry.track;
+        if (!candidate || typeof candidate.id !== "string" || !candidate.id) continue;
+        if (seen.has(candidate.id) || ((_c = options.excludeIds) == null ? void 0 : _c.has(candidate.id))) continue;
+        if (candidate.source === "radio" || candidate.source === "podcast") continue;
+        var names = artists(candidate);
+        var sameArtist = intersects(seedArtists, names);
+        if (seedTitle && normalize(candidate.title) === seedTitle && sameArtist) continue;
+        seen.add(candidate.id);
+        var _score = genreScore(seedGenres, genres(candidate));
+        if (sameArtist) _score += 22;else if (intersects(seedCredits, credits(candidate))) _score += 18;
+        var _album = normalize(candidate.album);
+        if (seedAlbum && seedAlbum === _album && seedAlbum !== "未知专辑") _score += 4;
+        _score += tempoScore(seed.bpm, candidate.bpm);
+        _score += harmonicScore(seedKey, parseKey(candidate.initialKey));
+        var release = year(candidate);
+        if (seedYear !== null && release !== null) {
+          var diff = Math.abs(seedYear - release);
+          if (diff <= 3) _score += 12;else if (diff <= 8) _score += 8;else if (diff <= 15) _score += 4;
+        }
+        _score += historyScore(entry, now);
+        scored.push({
+          track: candidate,
+          score: _score,
+          artist: (_d = [...names][0]) != null ? _d : normalize(candidate.artist),
+          album: _album
+        });
       }
     } catch (err) {
       _iterator38.e(err);
     } finally {
       _iterator38.f();
     }
-    return 0;
-  }
-  function setIntersects(left, right) {
-    var _iterator39 = _createForOfIteratorHelper(left),
-      _step39;
-    try {
-      for (_iterator39.s(); !(_step39 = _iterator39.n()).done;) {
-        var item = _step39.value;
-        if (right.has(item)) return true;
-      }
-    } catch (err) {
-      _iterator39.e(err);
-    } finally {
-      _iterator39.f();
-    }
-    return false;
-  }
-  function buildOfflineHeartRecommendations(seed, pool, options = {}) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i;
-    var targetCount = Math.max(1, Math.min(100, (_a = options.count) != null ? _a : 20));
-    var now = (_b = options.now) != null ? _b : Date.now();
-    var excludeIds = options.excludeIds;
-    var seedTitle = normalizeToken(seed.title);
-    var seedArtists = extractArtistTokens(seed);
-    var seedCredits = extractCreditTokens(seed);
-    var seedGenres = extractGenreTokens(seed);
-    var seedKey = parseHarmonicCamelotKey(seed.initialKey);
-    var seedYear = extractReleaseYear(seed);
-    var seedAlbum = normalizeToken(seed.album);
-    var seenIds = /* @__PURE__ */new Set([seed.id]);
-    var scored = [];
-    var _iterator40 = _createForOfIteratorHelper(pool),
-      _step40;
-    try {
-      for (_iterator40.s(); !(_step40 = _iterator40.n()).done;) {
-        var rawEntry = _step40.value;
-        var entry = unwrapCandidate(rawEntry);
-        var candidate = entry.track;
-        if (!candidate || typeof candidate.id !== "string" || !candidate.id) continue;
-        if (seenIds.has(candidate.id) || (excludeIds == null ? void 0 : excludeIds.has(candidate.id))) continue;
-        if (candidate.source === "radio" || candidate.source === "podcast") continue;
-        var candTitle = normalizeToken(candidate.title);
-        var candArtists = extractArtistTokens(candidate);
-        if (seedTitle && candTitle === seedTitle && setIntersects(seedArtists, candArtists)) {
-          continue;
-        }
-        seenIds.add(candidate.id);
-        var score = 0;
-        score += genreSimilarityScore(seedGenres, extractGenreTokens(candidate));
-        if (setIntersects(seedArtists, candArtists)) {
-          score += 22;
-        } else if (setIntersects(seedCredits, extractCreditTokens(candidate))) {
-          score += 18;
-        }
-        var candAlbum = normalizeToken(candidate.album);
-        if (seedAlbum && candAlbum && seedAlbum === candAlbum && seedAlbum !== "未知专辑") {
-          score += 4;
-        }
-        score += tempoProximityScore(seed.bpm, candidate.bpm);
-        score += harmonicDistanceScore(seedKey, parseHarmonicCamelotKey(candidate.initialKey));
-        var candYear = extractReleaseYear(candidate);
-        if (seedYear !== null && candYear !== null) {
-          var diff = Math.abs(seedYear - candYear);
-          if (diff <= 3) score += 12;else if (diff <= 8) score += 8;else if (diff <= 15) score += 4;
-        }
-        var rating = entry.personalRating;
-        if (typeof rating === "number" && Number.isFinite(rating)) {
-          if (rating >= 4.5) score += 10;else if (rating >= 4) score += 7;else if (rating >= 3.5) score += 4;else if (rating <= 2) score -= 10;
-        }
-        var lastPlayed = entry.lastPlayedAt;
-        var playCount = (_c = entry.playCount) != null ? _c : 0;
-        if (typeof lastPlayed === "number" && lastPlayed > 0) {
-          var elapsedMs = Math.max(0, now - lastPlayed);
-          if (elapsedMs < 2 * 36e5) score -= 24;else if (elapsedMs < 24 * 36e5) score -= 8;else if (elapsedMs > 30 * 864e5) score += 8;else if (playCount >= 2 && playCount <= 25) score += 3;
-        } else if (playCount === 0) {
-          score += 6;
-        }
-        scored.push({
-          track: candidate,
-          baseScore: score,
-          primaryArtist: (_d = [...candArtists][0]) != null ? _d : normalizeToken(candidate.artist),
-          albumKey: candAlbum
-        });
-      }
-    } catch (err) {
-      _iterator40.e(err);
-    } finally {
-      _iterator40.f();
-    }
-    scored.sort((left, right) => right.baseScore - left.baseScore || left.track.title.localeCompare(right.track.title, "zh") || left.track.id.localeCompare(right.track.id));
+    scored.sort((a, b) => b.score - a.score || a.track.title.localeCompare(b.track.title, "zh") || a.track.id.localeCompare(b.track.id));
+    var remaining = scored.slice(0, Math.max(count * 8, 160));
     var selected = [];
-    var remaining = scored.slice(0, Math.max(targetCount * 8, 160));
     var artistCounts = /* @__PURE__ */new Map();
     var albumCounts = /* @__PURE__ */new Map();
-    var lastArtist = (_e = [...seedArtists][0]) != null ? _e : normalizeToken(seed.artist);
-    while (selected.length < targetCount && remaining.length > 0) {
-      var bestIndex = 0;
-      var bestEffective = Number.NEGATIVE_INFINITY;
-      for (var index = 0; index < remaining.length; index += 1) {
-        var item = remaining[index];
-        var artistUsed = item.primaryArtist ? (_f = artistCounts.get(item.primaryArtist)) != null ? _f : 0 : 0;
-        var albumUsed = item.albumKey ? (_g = albumCounts.get(item.albumKey)) != null ? _g : 0 : 0;
-        var consecutiveArtistPenalty = item.primaryArtist && item.primaryArtist === lastArtist ? 8 : 0;
-        var effective = item.baseScore - artistUsed * 9 - albumUsed * 12 - consecutiveArtistPenalty;
-        if (effective > bestEffective) {
-          bestEffective = effective;
-          bestIndex = index;
+    var lastArtist = (_e = [...seedArtists][0]) != null ? _e : normalize(seed.artist);
+    while (selected.length < count && remaining.length) {
+      var best = 0;
+      var bestScore = Number.NEGATIVE_INFINITY;
+      for (var i = 0; i < remaining.length; i++) {
+        var _remaining$i = remaining[i],
+          score = _remaining$i.score,
+          artist = _remaining$i.artist,
+          album = _remaining$i.album;
+        var effective = score - ((_f = artistCounts.get(artist)) != null ? _f : 0) * 9 - ((_g = albumCounts.get(album)) != null ? _g : 0) * 12 - (artist && artist === lastArtist ? 8 : 0);
+        if (effective > bestScore) {
+          bestScore = effective;
+          best = i;
         }
       }
-      var _remaining$splice = remaining.splice(bestIndex, 1),
+      var _remaining$splice = remaining.splice(best, 1),
         _remaining$splice2 = _slicedToArray(_remaining$splice, 1),
         picked = _remaining$splice2[0];
       selected.push(picked.track);
-      if (picked.primaryArtist) {
-        artistCounts.set(picked.primaryArtist, ((_h = artistCounts.get(picked.primaryArtist)) != null ? _h : 0) + 1);
-        lastArtist = picked.primaryArtist;
+      if (picked.artist) {
+        artistCounts.set(picked.artist, ((_h = artistCounts.get(picked.artist)) != null ? _h : 0) + 1);
+        lastArtist = picked.artist;
       }
-      if (picked.albumKey) {
-        albumCounts.set(picked.albumKey, ((_i = albumCounts.get(picked.albumKey)) != null ? _i : 0) + 1);
-      }
+      if (picked.album) albumCounts.set(picked.album, ((_i = albumCounts.get(picked.album)) != null ? _i : 0) + 1);
     }
     return selected;
   }
+  var __async$m = (__this, __arguments, generator) => {
+    return new Promise((resolve, reject) => {
+      var fulfilled = value => {
+        try {
+          step(generator.next(value));
+        } catch (e) {
+          reject(e);
+        }
+      };
+      var rejected = value => {
+        try {
+          step(generator.throw(value));
+        } catch (e) {
+          reject(e);
+        }
+      };
+      var step = x => x.done ? resolve(x.value) : Promise.resolve(x.value).then(fulfilled, rejected);
+      step((generator = generator.apply(__this, __arguments)).next());
+    });
+  };
+  var MAX_RECENT_ROAM_IDS = 200;
   function normalizeQueueCandidate(track) {
-    var snapshot = toPlaybackQueueSnapshot(libraryTrack(track));
+    var snapshot = toPlaybackQueueSnapshot(libraryTrack(__spreadValues({}, track)));
     if (snapshot.source !== "local" && snapshot.source !== "network") {
       snapshot.filePath = "";
       snapshot.streamUrl = null;
@@ -18975,14 +18902,14 @@ var TwilightPortableCore = function (exports) {
       return typeof this.options.call === "function" && (track == null ? void 0 : track.source) === "ncm" && Boolean(track.ncmSongId && track.ncmSongId > 0) && (playlistId === void 0 || playlistId > 0);
     }
     canUseOfflineSeed(track) {
-      return typeof this.options.candidates === "function" && Boolean(track) && track.source !== "radio" && track.source !== "podcast";
+      return typeof this.options.candidates === "function" && !!track && track.source !== "radio" && track.source !== "podcast";
     }
     rememberOfflineBatch(batch) {
-      var _iterator41 = _createForOfIteratorHelper(batch),
-        _step41;
+      var _iterator39 = _createForOfIteratorHelper(batch),
+        _step39;
       try {
-        for (_iterator41.s(); !(_step41 = _iterator41.n()).done;) {
-          var track = _step41.value;
+        for (_iterator39.s(); !(_step39 = _iterator39.n()).done;) {
+          var track = _step39.value;
           this.recentOfflineIds.add(track.id);
           while (this.recentOfflineIds.size > MAX_RECENT_ROAM_IDS) {
             var oldest = this.recentOfflineIds.values().next().value;
@@ -18991,9 +18918,9 @@ var TwilightPortableCore = function (exports) {
           }
         }
       } catch (err) {
-        _iterator41.e(err);
+        _iterator39.e(err);
       } finally {
-        _iterator41.f();
+        _iterator39.f();
       }
     }
     attach(context) {
@@ -19377,8 +19304,8 @@ var TwilightPortableCore = function (exports) {
       (_a2 = entry.release) == null ? void 0 : _a2.call(entry);
     };
     var clearEntries = () => {
-      for (var _i15 = 0, _arr10 = [...entries.keys()]; _i15 < _arr10.length; _i15++) {
-        var key = _arr10[_i15];
+      for (var _i12 = 0, _arr0 = [...entries.keys()]; _i12 < _arr0.length; _i12++) {
+        var key = _arr0[_i12];
         dropEntry(key);
       }
     };
@@ -19497,8 +19424,8 @@ var TwilightPortableCore = function (exports) {
       schedule(tracks2) {
         var snapshot = [...tracks2].slice(0, ahead);
         var keep = new Set(snapshot.map(track => options.key(track)));
-        for (var _i16 = 0, _arr11 = [...entries.keys()]; _i16 < _arr11.length; _i16++) {
-          var key = _arr11[_i16];
+        for (var _i13 = 0, _arr1 = [...entries.keys()]; _i13 < _arr1.length; _i13++) {
+          var key = _arr1[_i13];
           if (!keep.has(key)) dropEntry(key);
         }
         run == null ? void 0 : run.abort();
@@ -20514,19 +20441,19 @@ var TwilightPortableCore = function (exports) {
         var source = getTrackSource(snapshot.track);
         if (source && source !== "local") ids.add(source);
       }
-      var _iterator42 = _createForOfIteratorHelper((_f = (_e = this.controller.window.value) == null ? void 0 : _e.items) != null ? _f : []),
-        _step42;
+      var _iterator40 = _createForOfIteratorHelper((_f = (_e = this.controller.window.value) == null ? void 0 : _e.items) != null ? _f : []),
+        _step40;
       try {
-        for (_iterator42.s(); !(_step42 = _iterator42.n()).done;) {
-          var item = _step42.value;
+        for (_iterator40.s(); !(_step40 = _iterator40.n()).done;) {
+          var item = _step40.value;
           if (!item.track) continue;
           var _source = getTrackSource(item.track);
           if (_source && _source !== "local") ids.add(_source);
         }
       } catch (err) {
-        _iterator42.e(err);
+        _iterator40.e(err);
       } finally {
-        _iterator42.f();
+        _iterator40.f();
       }
       return [...ids];
     }
@@ -24293,7 +24220,7 @@ var TwilightPortableCore = function (exports) {
               _context248.p = 1;
               _context248.n = 2;
               return this.commit(() => __async$k(this, null, /*#__PURE__*/_regenerator().m(function _callee247() {
-                var _a2, _b, _c, native, previous, result, selected, _ref, _t205, _t206, _t207, _t208, _t209, _t210;
+                var _a2, _b, _c, native, previous, result, selected, ref, _t205, _t206, _t207, _t208, _t209, _t210;
                 return _regenerator().w(function (_context247) {
                   while (1) switch (_context247.p = _context247.n) {
                     case 0:
@@ -24347,9 +24274,6 @@ var TwilightPortableCore = function (exports) {
                       return this.updateTrack(selected);
                     case 8:
                       if (!(!this.detachedHeartTrack && ((selected == null ? void 0 : selected.queueEntryId) !== (previous == null ? void 0 : previous.queueEntryId) || !selected))) {
-                        if (!this.detachedHeartTrack && selected && this.mapping.length > 0 && (_ref = this.controller.reference())) {
-                          this.mapping = [_ref.index];
-                        }
                         _context247.n = 16;
                         break;
                       }
@@ -24390,24 +24314,31 @@ var TwilightPortableCore = function (exports) {
                         duration: (_c = selected == null ? void 0 : selected.duration) != null ? _c : 0
                       });
                       this.restored = true;
-                    case 16:
-                      _context247.n = 19;
+                      _context247.n = 17;
                       break;
+                    case 16:
+                      if (!this.detachedHeartTrack && selected && this.mapping.length > 0) {
+                        ref = this.controller.reference();
+                        if (ref) this.mapping = [ref.index];
+                      }
                     case 17:
-                      _context247.p = 17;
+                      _context247.n = 20;
+                      break;
+                    case 18:
+                      _context247.p = 18;
                       _t210 = _context247.v;
-                      if ((_t210 == null ? void 0 : _t210.code) === "NOT_FOUND" || (_t210 == null ? void 0 : _t210.code) === "INVALID_REQUEST") {
-                        _context247.n = 18;
+                      if (!((_t210 == null ? void 0 : _t210.code) !== "NOT_FOUND" && (_t210 == null ? void 0 : _t210.code) !== "INVALID_REQUEST")) {
+                        _context247.n = 19;
                         break;
                       }
-                      _context247.n = 18;
+                      _context247.n = 19;
                       return this.failStopped(_t210);
-                    case 18:
-                      throw _t210;
                     case 19:
+                      throw _t210;
+                    case 20:
                       return _context247.a(2);
                   }
-                }, _callee247, this, [[3, 17]]);
+                }, _callee247, this, [[3, 18]]);
               })));
             case 2:
               this.publish();
@@ -26599,18 +26530,18 @@ var TwilightPortableCore = function (exports) {
     }
     disconnect(clientId) {
       return __async$j(this, null, /*#__PURE__*/_regenerator().m(function _callee300() {
-        var work, _i17, _arr12, submission;
+        var work, _i14, _arr10, submission;
         return _regenerator().w(function (_context300) {
           while (1) switch (_context300.n) {
             case 0:
               work = [];
-              _i17 = 0, _arr12 = [...this.submissions.values()];
+              _i14 = 0, _arr10 = [...this.submissions.values()];
             case 1:
-              if (!(_i17 < _arr12.length)) {
+              if (!(_i14 < _arr10.length)) {
                 _context300.n = 4;
                 break;
               }
-              submission = _arr12[_i17];
+              submission = _arr10[_i14];
               if (!(submission.clientId !== clientId || submission.committing)) {
                 _context300.n = 2;
                 break;
@@ -26621,7 +26552,7 @@ var TwilightPortableCore = function (exports) {
               this.cleanup(submission);
               work.push(submission.work);
             case 3:
-              _i17++;
+              _i14++;
               _context300.n = 1;
               break;
             case 4:
@@ -26635,13 +26566,13 @@ var TwilightPortableCore = function (exports) {
     }
     shutdown() {
       return __async$j(this, null, /*#__PURE__*/_regenerator().m(function _callee301() {
-        var submissions, _i18, _submissions, submission;
+        var submissions, _i15, _submissions, submission;
         return _regenerator().w(function (_context301) {
           while (1) switch (_context301.n) {
             case 0:
               submissions = [...this.submissions.values()];
-              for (_i18 = 0, _submissions = submissions; _i18 < _submissions.length; _i18++) {
-                submission = _submissions[_i18];
+              for (_i15 = 0, _submissions = submissions; _i15 < _submissions.length; _i15++) {
+                submission = _submissions[_i15];
                 submission.controller.abort(new Error("Core is shutting down"));
                 this.cleanup(submission);
               }
@@ -26740,17 +26671,17 @@ var TwilightPortableCore = function (exports) {
           groupsByKey.set(candidateKey, [nextGroup]);
         }
       };
-      var _iterator43 = _createForOfIteratorHelper(inputs),
-        _step43;
+      var _iterator41 = _createForOfIteratorHelper(inputs),
+        _step41;
       try {
-        for (_iterator43.s(); !(_step43 = _iterator43.n()).done;) {
-          var input = _step43.value;
+        for (_iterator41.s(); !(_step41 = _iterator41.n()).done;) {
+          var input = _step41.value;
           if (_loop4()) continue;
         }
       } catch (err) {
-        _iterator43.e(err);
+        _iterator41.e(err);
       } finally {
-        _iterator43.f();
+        _iterator41.f();
       }
       var _loop5 = function () {
         group.variants.sort(compareSourceVariants);
@@ -26758,8 +26689,8 @@ var TwilightPortableCore = function (exports) {
         var preferred = preferredSourceKey(group.preferredTrack);
         group.preferenceUnavailable = !!preferred && !group.variants.some(variant => versionSourceKey(variant.track) === preferred && variant.providerAvailable);
       };
-      for (var _i19 = 0, _groups = groups; _i19 < _groups.length; _i19++) {
-        var group = _groups[_i19];
+      for (var _i16 = 0, _groups = groups; _i16 < _groups.length; _i16++) {
+        var group = _groups[_i16];
         _loop5();
       }
       return groups;
@@ -26842,68 +26773,68 @@ var TwilightPortableCore = function (exports) {
     if (raw.length > 8 * 1024 * 1024) throw new Error("版本记录超过 8 MiB");
     var value = JSON.parse(raw);
     if (!value || value.version !== 1) throw new Error("不支持的版本记录格式");
-    for (var _i20 = 0, _arr13 = ["tracks", "albums"]; _i20 < _arr13.length; _i20++) {
-      var scope = _arr13[_i20];
+    for (var _i17 = 0, _arr11 = ["tracks", "albums"]; _i17 < _arr11.length; _i17++) {
+      var scope = _arr11[_i17];
       var domain = value[scope];
       if (!domain || !Array.isArray(domain.versions) || !Array.isArray(domain.families) || domain.versions.length > 2e4) throw new Error("版本记录结构无效");
       var ids = /* @__PURE__ */new Set(),
         sources = /* @__PURE__ */new Set();
-      var _iterator44 = _createForOfIteratorHelper(domain.versions),
-        _step44;
+      var _iterator42 = _createForOfIteratorHelper(domain.versions),
+        _step42;
       try {
-        for (_iterator44.s(); !(_step44 = _iterator44.n()).done;) {
-          var version = _step44.value;
+        for (_iterator42.s(); !(_step42 = _iterator42.n()).done;) {
+          var version = _step42.value;
           if (!version || typeof version.id !== "string" || !version.id || ids.has(version.id) || typeof version.label !== "string" || version.label.length > 100 || !Array.isArray(version.sources) || !version.sources.length) throw new Error("版本信息无效");
           ids.add(version.id);
-          var _iterator46 = _createForOfIteratorHelper(version.sources),
-            _step46;
+          var _iterator44 = _createForOfIteratorHelper(version.sources),
+            _step44;
           try {
-            for (_iterator46.s(); !(_step46 = _iterator46.n()).done;) {
-              var source = _step46.value;
+            for (_iterator44.s(); !(_step44 = _iterator44.n()).done;) {
+              var source = _step44.value;
               if (typeof source !== "string" || !source || source.length > 8192 || sources.has(source)) throw new Error("来源身份重复或无效");
               sources.add(source);
             }
           } catch (err) {
-            _iterator46.e(err);
+            _iterator44.e(err);
           } finally {
-            _iterator46.f();
+            _iterator44.f();
           }
           if (version.preferredSource !== null && !version.sources.includes(version.preferredSource)) throw new Error("偏好来源不属于该版本");
         }
       } catch (err) {
-        _iterator44.e(err);
+        _iterator42.e(err);
       } finally {
-        _iterator44.f();
+        _iterator42.f();
       }
       if (sources.size > 4e4) throw new Error("版本来源超过 40,000 项");
       var familyIds = /* @__PURE__ */new Set(),
         assigned = /* @__PURE__ */new Set();
-      var _iterator45 = _createForOfIteratorHelper(domain.families),
-        _step45;
+      var _iterator43 = _createForOfIteratorHelper(domain.families),
+        _step43;
       try {
-        for (_iterator45.s(); !(_step45 = _iterator45.n()).done;) {
-          var family = _step45.value;
+        for (_iterator43.s(); !(_step43 = _iterator43.n()).done;) {
+          var family = _step43.value;
           if (!family || typeof family.id !== "string" || !family.id || familyIds.has(family.id) || !Array.isArray(family.versions) || family.versions.length < 2) throw new Error("版本集合无效");
           familyIds.add(family.id);
-          var _iterator47 = _createForOfIteratorHelper(family.versions),
-            _step47;
+          var _iterator45 = _createForOfIteratorHelper(family.versions),
+            _step45;
           try {
-            for (_iterator47.s(); !(_step47 = _iterator47.n()).done;) {
-              var id2 = _step47.value;
+            for (_iterator45.s(); !(_step45 = _iterator45.n()).done;) {
+              var id2 = _step45.value;
               if (!ids.has(id2) || assigned.has(id2)) throw new Error("版本集合引用无效");
               assigned.add(id2);
             }
           } catch (err) {
-            _iterator47.e(err);
+            _iterator45.e(err);
           } finally {
-            _iterator47.f();
+            _iterator45.f();
           }
           if (family.preferredVersion !== null && !family.versions.includes(family.preferredVersion)) throw new Error("偏好版本不属于该集合");
         }
       } catch (err) {
-        _iterator45.e(err);
+        _iterator43.e(err);
       } finally {
-        _iterator45.f();
+        _iterator43.f();
       }
     }
     return value;
@@ -26933,32 +26864,32 @@ var TwilightPortableCore = function (exports) {
     };
     if (operation === "reset" || operation === "split") {
       var chosen = new Set(selected);
-      var _iterator48 = _createForOfIteratorHelper(domain.versions),
-        _step48;
+      var _iterator46 = _createForOfIteratorHelper(domain.versions),
+        _step46;
       try {
-        for (_iterator48.s(); !(_step48 = _iterator48.n()).done;) {
-          var version = _step48.value;
+        for (_iterator46.s(); !(_step46 = _iterator46.n()).done;) {
+          var version = _step46.value;
           version.sources = version.sources.filter(key => !chosen.has(key));
           if (version.preferredSource && chosen.has(version.preferredSource)) version.preferredSource = null;
         }
       } catch (err) {
-        _iterator48.e(err);
+        _iterator46.e(err);
       } finally {
-        _iterator48.f();
+        _iterator46.f();
       }
       if (operation === "split") {
-        var _iterator49 = _createForOfIteratorHelper(selected),
-          _step49;
+        var _iterator47 = _createForOfIteratorHelper(selected),
+          _step47;
         try {
-          for (_iterator49.s(); !(_step49 = _iterator49.n()).done;) {
-            var key = _step49.value;
+          for (_iterator47.s(); !(_step47 = _iterator47.n()).done;) {
+            var key = _step47.value;
             bySource.delete(key);
             ensure(key);
           }
         } catch (err) {
-          _iterator49.e(err);
+          _iterator47.e(err);
         } finally {
-          _iterator49.f();
+          _iterator47.f();
         }
       }
     } else {
@@ -26968,18 +26899,18 @@ var TwilightPortableCore = function (exports) {
         var merged = new Set(versions.map(version => version.id));
         target.sources = versions.flatMap(version => version.sources);
         if (label.trim()) target.label = label.trim();
-        var _iterator50 = _createForOfIteratorHelper(domain.families),
-          _step50;
+        var _iterator48 = _createForOfIteratorHelper(domain.families),
+          _step48;
         try {
-          for (_iterator50.s(); !(_step50 = _iterator50.n()).done;) {
-            var family = _step50.value;
+          for (_iterator48.s(); !(_step48 = _iterator48.n()).done;) {
+            var family = _step48.value;
             family.versions = [...new Set(family.versions.map(id2 => merged.has(id2) ? target.id : id2))];
             if (family.preferredVersion && merged.has(family.preferredVersion)) family.preferredVersion = target.id;
           }
         } catch (err) {
-          _iterator50.e(err);
+          _iterator48.e(err);
         } finally {
-          _iterator50.f();
+          _iterator48.f();
         }
         domain.versions = domain.versions.filter(version => version === target || !merged.has(version.id));
         var related = domain.families.filter(family => family.versions.includes(target.id));
@@ -26990,28 +26921,28 @@ var TwilightPortableCore = function (exports) {
       } else if (operation === "family") {
         var _chosen = new Set(versions.map(version => version.id));
         var _related = domain.families.filter(family => family.versions.some(id2 => _chosen.has(id2)));
-        var _iterator51 = _createForOfIteratorHelper(_related),
-          _step51;
+        var _iterator49 = _createForOfIteratorHelper(_related),
+          _step49;
         try {
-          for (_iterator51.s(); !(_step51 = _iterator51.n()).done;) {
-            var _family = _step51.value;
-            var _iterator52 = _createForOfIteratorHelper(_family.versions),
-              _step52;
+          for (_iterator49.s(); !(_step49 = _iterator49.n()).done;) {
+            var _family = _step49.value;
+            var _iterator50 = _createForOfIteratorHelper(_family.versions),
+              _step50;
             try {
-              for (_iterator52.s(); !(_step52 = _iterator52.n()).done;) {
-                var id2 = _step52.value;
+              for (_iterator50.s(); !(_step50 = _iterator50.n()).done;) {
+                var id2 = _step50.value;
                 _chosen.add(id2);
               }
             } catch (err) {
-              _iterator52.e(err);
+              _iterator50.e(err);
             } finally {
-              _iterator52.f();
+              _iterator50.f();
             }
           }
         } catch (err) {
-          _iterator51.e(err);
+          _iterator49.e(err);
         } finally {
-          _iterator51.f();
+          _iterator49.f();
         }
         if (_chosen.size < 2) throw new Error("所选来源已属于同一版本，请先拆分");
         domain.families = domain.families.filter(family => !_related.includes(family));
@@ -27036,18 +26967,18 @@ var TwilightPortableCore = function (exports) {
     }
     domain.versions = domain.versions.filter(version => version.sources.length);
     var ids = new Set(domain.versions.map(version => version.id));
-    var _iterator53 = _createForOfIteratorHelper(domain.families),
-      _step53;
+    var _iterator51 = _createForOfIteratorHelper(domain.families),
+      _step51;
     try {
-      for (_iterator53.s(); !(_step53 = _iterator53.n()).done;) {
-        var _family3 = _step53.value;
+      for (_iterator51.s(); !(_step51 = _iterator51.n()).done;) {
+        var _family3 = _step51.value;
         _family3.versions = _family3.versions.filter(id2 => ids.has(id2));
         if (_family3.preferredVersion && !ids.has(_family3.preferredVersion)) _family3.preferredVersion = null;
       }
     } catch (err) {
-      _iterator53.e(err);
+      _iterator51.e(err);
     } finally {
-      _iterator53.f();
+      _iterator51.f();
     }
     domain.families = domain.families.filter(family => family.versions.length > 1);
     return parseMusicVersions(JSON.stringify(next));
@@ -27092,7 +27023,7 @@ var TwilightPortableCore = function (exports) {
     }
     initialize() {
       return __async$i(this, null, /*#__PURE__*/_regenerator().m(function _callee302() {
-        var _a, next, after, revision2, page2, _iterator54, _step54, row, _row$key$split, _row$key$split2, scope, kind;
+        var _a, next, after, revision2, page2, _iterator52, _step52, row, _row$key$split, _row$key$split2, scope, kind;
         return _regenerator().w(function (_context302) {
           while (1) switch (_context302.n) {
             case 0:
@@ -27103,17 +27034,17 @@ var TwilightPortableCore = function (exports) {
             case 2:
               page2 = _context302.v;
               revision2 = page2.revision;
-              _iterator54 = _createForOfIteratorHelper(page2.rows);
+              _iterator52 = _createForOfIteratorHelper(page2.rows);
               try {
-                for (_iterator54.s(); !(_step54 = _iterator54.n()).done;) {
-                  row = _step54.value;
+                for (_iterator52.s(); !(_step52 = _iterator52.n()).done;) {
+                  row = _step52.value;
                   _row$key$split = row.key.split(":"), _row$key$split2 = _slicedToArray(_row$key$split, 2), scope = _row$key$split2[0], kind = _row$key$split2[1];
                   next[scope][kind].push(row.value);
                 }
               } catch (err) {
-                _iterator54.e(err);
+                _iterator52.e(err);
               } finally {
-                _iterator54.f();
+                _iterator52.f();
               }
               after = (_a = page2.next) != null ? _a : void 0;
             case 3:
@@ -27134,28 +27065,28 @@ var TwilightPortableCore = function (exports) {
       this.document = next;
       this.revision = revision2;
       this.tracks.clear();
-      var _iterator55 = _createForOfIteratorHelper(this.document.tracks.versions),
-        _step55;
+      var _iterator53 = _createForOfIteratorHelper(this.document.tracks.versions),
+        _step53;
       try {
-        for (_iterator55.s(); !(_step55 = _iterator55.n()).done;) {
-          var version = _step55.value;
-          var _iterator56 = _createForOfIteratorHelper(version.sources),
-            _step56;
+        for (_iterator53.s(); !(_step53 = _iterator53.n()).done;) {
+          var version = _step53.value;
+          var _iterator54 = _createForOfIteratorHelper(version.sources),
+            _step54;
           try {
-            for (_iterator56.s(); !(_step56 = _iterator56.n()).done;) {
-              var source = _step56.value;
+            for (_iterator54.s(); !(_step54 = _iterator54.n()).done;) {
+              var source = _step54.value;
               this.tracks.set(source, version);
             }
           } catch (err) {
-            _iterator56.e(err);
+            _iterator54.e(err);
           } finally {
-            _iterator56.f();
+            _iterator54.f();
           }
         }
       } catch (err) {
-        _iterator55.e(err);
+        _iterator53.e(err);
       } finally {
-        _iterator55.f();
+        _iterator53.f();
       }
     }
     snapshot() {
@@ -27302,11 +27233,11 @@ var TwilightPortableCore = function (exports) {
     var entries = [];
     var warnings = [];
     var pending = {};
-    var _iterator57 = _createForOfIteratorHelper(text2.split(/\r?\n/)),
-      _step57;
+    var _iterator55 = _createForOfIteratorHelper(text2.split(/\r?\n/)),
+      _step55;
     try {
-      for (_iterator57.s(); !(_step57 = _iterator57.n()).done;) {
-        var raw = _step57.value;
+      for (_iterator55.s(); !(_step55 = _iterator55.n()).done;) {
+        var raw = _step55.value;
         var line = cleanLine(raw);
         if (!line) continue;
         if (/^#EXTINF:/i.test(line)) {
@@ -27320,9 +27251,9 @@ var TwilightPortableCore = function (exports) {
         pending = {};
       }
     } catch (err) {
-      _iterator57.e(err);
+      _iterator55.e(err);
     } finally {
-      _iterator57.f();
+      _iterator55.f();
     }
     return {
       format,
@@ -27335,11 +27266,11 @@ var TwilightPortableCore = function (exports) {
     var fields2 = /* @__PURE__ */new Map();
     var warnings = [];
     var inPlaylistSection = false;
-    var _iterator58 = _createForOfIteratorHelper(text2.split(/\r?\n/)),
-      _step58;
+    var _iterator56 = _createForOfIteratorHelper(text2.split(/\r?\n/)),
+      _step56;
     try {
-      for (_iterator58.s(); !(_step58 = _iterator58.n()).done;) {
-        var raw = _step58.value;
+      for (_iterator56.s(); !(_step56 = _iterator56.n()).done;) {
+        var raw = _step56.value;
         var line = cleanLine(raw);
         if (!line || line.startsWith(";") || line.startsWith("#")) continue;
         if (/^\[playlist\]$/i.test(line)) {
@@ -27368,17 +27299,17 @@ var TwilightPortableCore = function (exports) {
         fields2.set(index, current2);
       }
     } catch (err) {
-      _iterator58.e(err);
+      _iterator56.e(err);
     } finally {
-      _iterator58.f();
+      _iterator56.f();
     }
     var entries = [];
-    var _iterator59 = _createForOfIteratorHelper([...fields2.entries()].sort(([left], [right]) => left - right)),
-      _step59;
+    var _iterator57 = _createForOfIteratorHelper([...fields2.entries()].sort(([left], [right]) => left - right)),
+      _step57;
     try {
-      for (_iterator59.s(); !(_step59 = _iterator59.n()).done;) {
-        var _step59$value = _slicedToArray(_step59.value, 2),
-          entry = _step59$value[1];
+      for (_iterator57.s(); !(_step57 = _iterator57.n()).done;) {
+        var _step57$value = _slicedToArray(_step57.value, 2),
+          entry = _step57$value[1];
         if (!entry.path) {
           warnings.push("已跳过没有 FileN 的 PLS 条目");
           continue;
@@ -27386,9 +27317,9 @@ var TwilightPortableCore = function (exports) {
         pushEntry(entries, warnings, entry);
       }
     } catch (err) {
-      _iterator59.e(err);
+      _iterator57.e(err);
     } finally {
-      _iterator59.f();
+      _iterator57.f();
     }
     return {
       format: "pls",
@@ -27410,17 +27341,17 @@ var TwilightPortableCore = function (exports) {
   }
   function exportPlaylistDocument(tracks2, format) {
     var writer = createPlaylistDocumentWriter(format);
-    var _iterator60 = _createForOfIteratorHelper(tracks2),
-      _step60;
+    var _iterator58 = _createForOfIteratorHelper(tracks2),
+      _step58;
     try {
-      for (_iterator60.s(); !(_step60 = _iterator60.n()).done;) {
-        var track = _step60.value;
+      for (_iterator58.s(); !(_step58 = _iterator58.n()).done;) {
+        var track = _step58.value;
         writer.append(track);
       }
     } catch (err) {
-      _iterator60.e(err);
+      _iterator58.e(err);
     } finally {
-      _iterator60.f();
+      _iterator58.f();
     }
     return writer.finish();
   }
@@ -27469,17 +27400,17 @@ var TwilightPortableCore = function (exports) {
         unresolvedTrackIds.push(missing.id);
       }
     };
-    var _iterator61 = _createForOfIteratorHelper(missingTracks),
-      _step61;
+    var _iterator59 = _createForOfIteratorHelper(missingTracks),
+      _step59;
     try {
-      for (_iterator61.s(); !(_step61 = _iterator61.n()).done;) {
-        var missing = _step61.value;
+      for (_iterator59.s(); !(_step59 = _iterator59.n()).done;) {
+        var missing = _step59.value;
         if (_loop6(missing)) continue;
       }
     } catch (err) {
-      _iterator61.e(err);
+      _iterator59.e(err);
     } finally {
-      _iterator61.f();
+      _iterator59.f();
     }
     return {
       relocations,
@@ -27765,8 +27696,8 @@ var TwilightPortableCore = function (exports) {
     }
     if (!membershipIntent && !manualIntent && base.generation !== current2.generation) return clone(current2);
     var next = clone(current2);
-    for (var _i21 = 0, _arr14 = ["complete", "readError", "expectedTotal", "locallyEdited"]; _i21 < _arr14.length; _i21++) {
-      var key = _arr14[_i21];
+    for (var _i18 = 0, _arr12 = ["complete", "readError", "expectedTotal", "locallyEdited"]; _i18 < _arr12.length; _i18++) {
+      var key = _arr12[_i18];
       if (sameRefresh && !equal(base[key], local[key])) Object.assign(next, {
         [key]: local[key]
       });
@@ -27786,20 +27717,20 @@ var TwilightPortableCore = function (exports) {
       return entry;
     });
     var ids = new Set(next.entries.map(entry => entry.entryId));
-    var _iterator62 = _createForOfIteratorHelper(local.entries),
-      _step62;
+    var _iterator60 = _createForOfIteratorHelper(local.entries),
+      _step60;
     try {
-      for (_iterator62.s(); !(_step62 = _iterator62.n()).done;) {
-        var entry = _step62.value;
+      for (_iterator60.s(); !(_step60 = _iterator60.n()).done;) {
+        var entry = _step60.value;
         if (!old.has(entry.entryId) && !ids.has(entry.entryId)) {
           next.entries.push(clone(entry));
           ids.add(entry.entryId);
         }
       }
     } catch (err) {
-      _iterator62.e(err);
+      _iterator60.e(err);
     } finally {
-      _iterator62.f();
+      _iterator60.f();
     }
     var localOrder = local.entries.filter(entry => old.has(entry.entryId) && ids.has(entry.entryId)).map(entry => entry.entryId);
     var baseOrder = base.entries.filter(entry => ids.has(entry.entryId)).map(entry => entry.entryId);
@@ -27829,13 +27760,13 @@ var TwilightPortableCore = function (exports) {
   function mergeAlbumGroupsByReleaseEvidence(albumMap) {
     var result = /* @__PURE__ */new Map();
     var fallbackIdByReleaseEvidence = /* @__PURE__ */new Map();
-    var _iterator63 = _createForOfIteratorHelper(albumMap),
-      _step63;
+    var _iterator61 = _createForOfIteratorHelper(albumMap),
+      _step61;
     try {
-      for (_iterator63.s(); !(_step63 = _iterator63.n()).done;) {
-        var _step63$value = _slicedToArray(_step63.value, 2),
-          id2 = _step63$value[0],
-          group = _step63$value[1];
+      for (_iterator61.s(); !(_step61 = _iterator61.n()).done;) {
+        var _step61$value = _slicedToArray(_step61.value, 2),
+          id2 = _step61$value[0],
+          group = _step61$value[1];
         if (!id2.startsWith("dir:")) {
           result.set(id2, group);
           continue;
@@ -27864,9 +27795,9 @@ var TwilightPortableCore = function (exports) {
         target.cover || (target.cover = group.cover);
       }
     } catch (err) {
-      _iterator63.e(err);
+      _iterator61.e(err);
     } finally {
-      _iterator63.f();
+      _iterator61.f();
     }
     return result;
   }
@@ -27885,25 +27816,25 @@ var TwilightPortableCore = function (exports) {
   }
   function deduplicateLibraryPaths(paths) {
     var values = /* @__PURE__ */new Map();
-    var _iterator64 = _createForOfIteratorHelper(paths),
-      _step64;
+    var _iterator62 = _createForOfIteratorHelper(paths),
+      _step62;
     try {
-      for (_iterator64.s(); !(_step64 = _iterator64.n()).done;) {
-        var path = _step64.value;
+      for (_iterator62.s(); !(_step62 = _iterator62.n()).done;) {
+        var path = _step62.value;
         var trimmed = path.trim();
         var normalized = normalizeLibraryPath(trimmed);
         if (trimmed && normalized && !values.has(normalized)) values.set(normalized, trimmed);
       }
     } catch (err) {
-      _iterator64.e(err);
+      _iterator62.e(err);
     } finally {
-      _iterator64.f();
+      _iterator62.f();
     }
     return [...values.values()];
   }
   function toPlaylistTrackSnapshot(track) {
     var source = getTrackSource(track);
-    return __spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadProps(__spreadValues(__spreadValues(__spreadValues(__spreadProps(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadProps(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadProps(__spreadValues(__spreadProps(__spreadValues(__spreadValues({
+    return __spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadProps(__spreadValues(__spreadValues(__spreadValues(__spreadProps(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadProps(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadValues(__spreadProps(__spreadValues(__spreadProps(__spreadValues(__spreadValues({
       id: track.id
     }, track.isrc ? {
       isrc: track.isrc
@@ -27928,12 +27859,12 @@ var TwilightPortableCore = function (exports) {
       discNumber: track.discNumber
     } : {}), track.trackNumber !== void 0 ? {
       trackNumber: track.trackNumber
-    } : {}), __spreadValues({
+    } : {}), {
       filePath: track.filePath,
       fileName: track.fileName
-    }, track.relativePath !== void 0 ? {
+    }), track.relativePath !== void 0 ? {
       relativePath: track.relativePath
-    } : {})), track.dir !== void 0 ? {
+    } : {}), track.dir !== void 0 ? {
       dir: track.dir
     } : {}), track.subTrack !== void 0 ? {
       subTrack: track.subTrack
@@ -28001,8 +27932,8 @@ var TwilightPortableCore = function (exports) {
     if (!snapshots) return playlist;
     var changed = false;
     var next = {};
-    for (var _i22 = 0, _Object$entries = Object.entries(snapshots); _i22 < _Object$entries.length; _i22++) {
-      var _Object$entries$_i = _slicedToArray(_Object$entries[_i22], 2),
+    for (var _i19 = 0, _Object$entries = Object.entries(snapshots); _i19 < _Object$entries.length; _i19++) {
+      var _Object$entries$_i = _slicedToArray(_Object$entries[_i19], 2),
         trackId = _Object$entries$_i[0],
         snapshot = _Object$entries$_i[1];
       if (hasHeavySnapshotPayload(snapshot)) {
@@ -28020,23 +27951,23 @@ var TwilightPortableCore = function (exports) {
     var baseById = new Map(base.map(playlist => [playlist.id, playlist]));
     var localById = new Map(local.map(playlist => [playlist.id, playlist]));
     var merged = new Map(authoritative.map(playlist => [playlist.id, clonePlaylist(playlist)]));
-    var _iterator65 = _createForOfIteratorHelper(base),
-      _step65;
+    var _iterator63 = _createForOfIteratorHelper(base),
+      _step63;
     try {
-      for (_iterator65.s(); !(_step65 = _iterator65.n()).done;) {
-        var playlist = _step65.value;
+      for (_iterator63.s(); !(_step63 = _iterator63.n()).done;) {
+        var playlist = _step63.value;
         if (!localById.has(playlist.id)) merged.delete(playlist.id);
       }
     } catch (err) {
-      _iterator65.e(err);
+      _iterator63.e(err);
     } finally {
-      _iterator65.f();
+      _iterator63.f();
     }
-    var _iterator66 = _createForOfIteratorHelper(local),
-      _step66;
+    var _iterator64 = _createForOfIteratorHelper(local),
+      _step64;
     try {
-      for (_iterator66.s(); !(_step66 = _iterator66.n()).done;) {
-        var localPlaylist = _step66.value;
+      for (_iterator64.s(); !(_step64 = _iterator64.n()).done;) {
+        var localPlaylist = _step64.value;
         var basePlaylist = baseById.get(localPlaylist.id);
         var current2 = merged.get(localPlaylist.id);
         if (!basePlaylist) {
@@ -28056,17 +27987,17 @@ var TwilightPortableCore = function (exports) {
         merged.set(localPlaylist.id, replayPlaylistRecord(basePlaylist, localPlaylist, current2));
       }
     } catch (err) {
-      _iterator66.e(err);
+      _iterator64.e(err);
     } finally {
-      _iterator66.f();
+      _iterator64.f();
     }
     var ordered = authoritative.map(playlist => merged.get(playlist.id)).filter(playlist => !!playlist);
     var known = new Set(ordered.map(playlist => playlist.id));
-    var _iterator67 = _createForOfIteratorHelper(local),
-      _step67;
+    var _iterator65 = _createForOfIteratorHelper(local),
+      _step65;
     try {
-      for (_iterator67.s(); !(_step67 = _iterator67.n()).done;) {
-        var _playlist = _step67.value;
+      for (_iterator65.s(); !(_step65 = _iterator65.n()).done;) {
+        var _playlist = _step65.value;
         var next = merged.get(_playlist.id);
         if (next && !known.has(next.id)) {
           ordered.push(next);
@@ -28074,9 +28005,9 @@ var TwilightPortableCore = function (exports) {
         }
       }
     } catch (err) {
-      _iterator67.e(err);
+      _iterator65.e(err);
     } finally {
-      _iterator67.f();
+      _iterator65.f();
     }
     return ordered;
   }
@@ -28106,20 +28037,20 @@ var TwilightPortableCore = function (exports) {
     var locallyAdded = local.trackIds.filter(id2 => !baseIds.has(id2));
     var nextIds = current2.trackIds.filter(id2 => !locallyRemoved.has(id2));
     var nextIdSet = new Set(nextIds);
-    var _iterator68 = _createForOfIteratorHelper(locallyAdded),
-      _step68;
+    var _iterator66 = _createForOfIteratorHelper(locallyAdded),
+      _step66;
     try {
-      for (_iterator68.s(); !(_step68 = _iterator68.n()).done;) {
-        var _id9 = _step68.value;
+      for (_iterator66.s(); !(_step66 = _iterator66.n()).done;) {
+        var _id9 = _step66.value;
         if (!nextIdSet.has(_id9)) {
           nextIds.push(_id9);
           nextIdSet.add(_id9);
         }
       }
     } catch (err) {
-      _iterator68.e(err);
+      _iterator66.e(err);
     } finally {
-      _iterator68.f();
+      _iterator66.f();
     }
     var baseSet = new Set(base.trackIds);
     var localBaseOrder = local.trackIds.filter(id2 => baseSet.has(id2) && nextIdSet.has(id2));
@@ -28132,31 +28063,31 @@ var TwilightPortableCore = function (exports) {
     var baseSnapshots = (_c = base.trackSnapshots) != null ? _c : {};
     var localSnapshots = (_d = local.trackSnapshots) != null ? _d : {};
     var snapshots = __spreadValues({}, (_e = current2.trackSnapshots) != null ? _e : {});
-    var _iterator69 = _createForOfIteratorHelper(locallyRemoved),
-      _step69;
+    var _iterator67 = _createForOfIteratorHelper(locallyRemoved),
+      _step67;
     try {
-      for (_iterator69.s(); !(_step69 = _iterator69.n()).done;) {
-        var _id0 = _step69.value;
+      for (_iterator67.s(); !(_step67 = _iterator67.n()).done;) {
+        var _id0 = _step67.value;
         delete snapshots[_id0];
       }
     } catch (err) {
-      _iterator69.e(err);
+      _iterator67.e(err);
     } finally {
-      _iterator69.f();
+      _iterator67.f();
     }
-    for (var _i23 = 0, _Object$entries2 = Object.entries(localSnapshots); _i23 < _Object$entries2.length; _i23++) {
-      var _Object$entries2$_i = _slicedToArray(_Object$entries2[_i23], 2),
+    for (var _i20 = 0, _Object$entries2 = Object.entries(localSnapshots); _i20 < _Object$entries2.length; _i20++) {
+      var _Object$entries2$_i = _slicedToArray(_Object$entries2[_i20], 2),
         id2 = _Object$entries2$_i[0],
         snapshot = _Object$entries2$_i[1];
       var before = baseSnapshots[id2];
       if (!before || !playlistDataEqual(before, snapshot)) snapshots[id2] = clonePlaylist(snapshot);
     }
-    for (var _i24 = 0, _Object$keys = Object.keys(baseSnapshots); _i24 < _Object$keys.length; _i24++) {
-      var _id7 = _Object$keys[_i24];
+    for (var _i21 = 0, _Object$keys = Object.keys(baseSnapshots); _i21 < _Object$keys.length; _i21++) {
+      var _id7 = _Object$keys[_i21];
       if (!localSnapshots[_id7] && localIds.has(_id7)) delete snapshots[_id7];
     }
-    for (var _i25 = 0, _Object$keys2 = Object.keys(snapshots); _i25 < _Object$keys2.length; _i25++) {
-      var _id8 = _Object$keys2[_i25];
+    for (var _i22 = 0, _Object$keys2 = Object.keys(snapshots); _i22 < _Object$keys2.length; _i22++) {
+      var _id8 = _Object$keys2[_i22];
       if (!nextIdSet.has(_id8)) delete snapshots[_id8];
     }
     next.trackSnapshots = Object.keys(snapshots).length > 0 ? snapshots : void 0;
@@ -28196,13 +28127,13 @@ var TwilightPortableCore = function (exports) {
     }
     var leftRecord = left;
     var rightRecord = right;
-    for (var _i26 = 0, _Object$keys3 = Object.keys(leftRecord); _i26 < _Object$keys3.length; _i26++) {
-      var key = _Object$keys3[_i26];
+    for (var _i23 = 0, _Object$keys3 = Object.keys(leftRecord); _i23 < _Object$keys3.length; _i23++) {
+      var key = _Object$keys3[_i23];
       if (leftRecord[key] === void 0) continue;
       if (!playlistDataEqual(leftRecord[key], rightRecord[key])) return false;
     }
-    for (var _i27 = 0, _Object$keys4 = Object.keys(rightRecord); _i27 < _Object$keys4.length; _i27++) {
-      var _key5 = _Object$keys4[_i27];
+    for (var _i24 = 0, _Object$keys4 = Object.keys(rightRecord); _i24 < _Object$keys4.length; _i24++) {
+      var _key5 = _Object$keys4[_i24];
       if (rightRecord[_key5] === void 0) continue;
       if (leftRecord[_key5] === void 0) return false;
     }
@@ -28767,11 +28698,11 @@ var TwilightPortableCore = function (exports) {
       }
       var ids = /* @__PURE__ */new Set();
       var snapshotsByLogicalKey = /* @__PURE__ */new Map();
-      var _iterator70 = _createForOfIteratorHelper(playlist.trackIds),
-        _step70;
+      var _iterator68 = _createForOfIteratorHelper(playlist.trackIds),
+        _step68;
       try {
-        for (_iterator70.s(); !(_step70 = _iterator70.n()).done;) {
-          var trackId = _step70.value;
+        for (_iterator68.s(); !(_step68 = _iterator68.n()).done;) {
+          var trackId = _step68.value;
           ids.add(trackId);
           var snapshot = getPlaylistTrackSnapshot(playlist, trackId);
           if (!snapshot) continue;
@@ -28780,9 +28711,9 @@ var TwilightPortableCore = function (exports) {
           if (bucket) bucket.push(snapshot);else snapshotsByLogicalKey.set(key, [snapshot]);
         }
       } catch (err) {
-        _iterator70.e(err);
+        _iterator68.e(err);
       } finally {
-        _iterator70.f();
+        _iterator68.f();
       }
       playlistIdentityCache = {
         playlist,
@@ -28802,19 +28733,19 @@ var TwilightPortableCore = function (exports) {
       }
       var result = /* @__PURE__ */new Map();
       var localInputs = /*#__PURE__*/_regenerator().m(function _callee316() {
-        var _iterator71, _step71, track, _t228;
+        var _iterator69, _step69, track, _t228;
         return _regenerator().w(function (_context316) {
           while (1) switch (_context316.p = _context316.n) {
             case 0:
-              _iterator71 = _createForOfIteratorHelper(tracks2.value);
+              _iterator69 = _createForOfIteratorHelper(tracks2.value);
               _context316.p = 1;
-              _iterator71.s();
+              _iterator69.s();
             case 2:
-              if ((_step71 = _iterator71.n()).done) {
+              if ((_step69 = _iterator69.n()).done) {
                 _context316.n = 5;
                 break;
               }
-              track = _step71.value;
+              track = _step69.value;
               if (!(getTrackSource(track) !== "local")) {
                 _context316.n = 3;
                 break;
@@ -28837,21 +28768,21 @@ var TwilightPortableCore = function (exports) {
             case 6:
               _context316.p = 6;
               _t228 = _context316.v;
-              _iterator71.e(_t228);
+              _iterator69.e(_t228);
             case 7:
               _context316.p = 7;
-              _iterator71.f();
+              _iterator69.f();
               return _context316.f(7);
             case 8:
               return _context316.a(2);
           }
         }, _callee316, null, [[1, 6, 7, 8]]);
       })();
-      var _iterator72 = _createForOfIteratorHelper(buildLogicalTracks(localInputs)),
-        _step72;
+      var _iterator70 = _createForOfIteratorHelper(buildLogicalTracks(localInputs)),
+        _step70;
       try {
-        for (_iterator72.s(); !(_step72 = _iterator72.n()).done;) {
-          var logicalTrack = _step72.value;
+        for (_iterator70.s(); !(_step70 = _iterator70.n()).done;) {
+          var logicalTrack = _step70.value;
           var key = getLogicalTrackKey2(logicalTrack.preferredTrack);
           var existing = result.get(key);
           if (existing) existing.variants.push(...logicalTrack.variants);else result.set(key, __spreadProps(__spreadValues({}, logicalTrack), {
@@ -28859,9 +28790,9 @@ var TwilightPortableCore = function (exports) {
           }));
         }
       } catch (err) {
-        _iterator72.e(err);
+        _iterator70.e(err);
       } finally {
-        _iterator72.f();
+        _iterator70.f();
       }
       localLogicalTrackMapCache = result;
       localLogicalTrackMapRevision = getTracksRevision();
@@ -29042,18 +28973,18 @@ var TwilightPortableCore = function (exports) {
               _context319.n = 2;
               return stagePlaylistPages(produce, page2 => {
                 if (additions.length + page2.length > EXTERNAL_PLAYLIST_MAX_ENTRIES) throw new Error("歌单超过 20,000 条上限");
-                var _iterator73 = _createForOfIteratorHelper(page2),
-                  _step73;
+                var _iterator71 = _createForOfIteratorHelper(page2),
+                  _step71;
                 try {
-                  for (_iterator73.s(); !(_step73 = _iterator73.n()).done;) {
-                    var track = _step73.value;
+                  for (_iterator71.s(); !(_step71 = _iterator71.n()).done;) {
+                    var track = _step71.value;
                     validateTrack(track);
                     additions.push(externalEntryForTrack(track, additions.length));
                   }
                 } catch (err) {
-                  _iterator73.e(err);
+                  _iterator71.e(err);
                 } finally {
-                  _iterator73.f();
+                  _iterator71.f();
                 }
               }, signal);
             case 2:
@@ -29109,11 +29040,11 @@ var TwilightPortableCore = function (exports) {
               _context322.n = 1;
               return stagePlaylistPages(produce, page2 => {
                 var _a, _b;
-                var _iterator74 = _createForOfIteratorHelper(page2),
-                  _step74;
+                var _iterator72 = _createForOfIteratorHelper(page2),
+                  _step72;
                 try {
-                  for (_iterator74.s(); !(_step74 = _iterator74.n()).done;) {
-                    var item = _step74.value;
+                  for (_iterator72.s(); !(_step72 = _iterator72.n()).done;) {
+                    var item = _step72.value;
                     var member = asMember(item);
                     var id2 = member == null ? void 0 : member.id;
                     if (typeof id2 !== "string" || !id2) throw new Error("歌单成员身份无效");
@@ -29127,9 +29058,9 @@ var TwilightPortableCore = function (exports) {
                     }
                   }
                 } catch (err) {
-                  _iterator74.e(err);
+                  _iterator72.e(err);
                 } finally {
-                  _iterator74.f();
+                  _iterator72.f();
                 }
               }, signal);
             case 1:
@@ -29161,17 +29092,17 @@ var TwilightPortableCore = function (exports) {
         removed
       };
       var snapshots = __spreadValues({}, current2.trackSnapshots);
-      var _iterator75 = _createForOfIteratorHelper(selected),
-        _step75;
+      var _iterator73 = _createForOfIteratorHelper(selected),
+        _step73;
       try {
-        for (_iterator75.s(); !(_step75 = _iterator75.n()).done;) {
-          var id2 = _step75.value;
+        for (_iterator73.s(); !(_step73 = _iterator73.n()).done;) {
+          var id2 = _step73.value;
           delete snapshots[id2];
         }
       } catch (err) {
-        _iterator75.e(err);
+        _iterator73.e(err);
       } finally {
-        _iterator75.f();
+        _iterator73.f();
       }
       return {
         next: __spreadProps(__spreadValues({}, current2), {
@@ -29224,7 +29155,7 @@ var TwilightPortableCore = function (exports) {
     }
     function moveMembers(sourceId, targetId, collect) {
       return __async$f(this, null, /*#__PURE__*/_regenerator().m(function _callee326() {
-        var _a, _b, _c, _d, sourceTarget, targetTarget, _yield$collect, selected, fallbacks, finish, source, target, _withoutTracks2, nextSource, sourceRemoved, known, trackIds, snapshots, entries, moved, appendEntry, appendTrack, _iterator76, _step76, entry, snapshot, _iterator77, _step77, id2, _snapshot, updatedAt, _t230, _t231;
+        var _a, _b, _c, _d, sourceTarget, targetTarget, _yield$collect, selected, fallbacks, finish, source, target, _withoutTracks2, nextSource, sourceRemoved, known, trackIds, snapshots, entries, moved, appendEntry, appendTrack, _iterator74, _step74, entry, snapshot, _iterator75, _step75, id2, _snapshot, updatedAt, _t230, _t231;
         return _regenerator().w(function (_context326) {
           while (1) switch (_context326.p = _context326.n) {
             case 0:
@@ -29289,15 +29220,15 @@ var TwilightPortableCore = function (exports) {
                 _context326.n = 15;
                 break;
               }
-              _iterator76 = _createForOfIteratorHelper(source.imported.entries);
+              _iterator74 = _createForOfIteratorHelper(source.imported.entries);
               _context326.p = 5;
-              _iterator76.s();
+              _iterator74.s();
             case 6:
-              if ((_step76 = _iterator76.n()).done) {
+              if ((_step74 = _iterator74.n()).done) {
                 _context326.n = 11;
                 break;
               }
-              entry = _step76.value;
+              entry = _step74.value;
               if (selected.has(entry.entryId)) {
                 _context326.n = 7;
                 break;
@@ -29329,24 +29260,24 @@ var TwilightPortableCore = function (exports) {
             case 12:
               _context326.p = 12;
               _t230 = _context326.v;
-              _iterator76.e(_t230);
+              _iterator74.e(_t230);
             case 13:
               _context326.p = 13;
-              _iterator76.f();
+              _iterator74.f();
               return _context326.f(13);
             case 14:
               _context326.n = 23;
               break;
             case 15:
-              _iterator77 = _createForOfIteratorHelper(source.trackIds);
+              _iterator75 = _createForOfIteratorHelper(source.trackIds);
               _context326.p = 16;
-              _iterator77.s();
+              _iterator75.s();
             case 17:
-              if ((_step77 = _iterator77.n()).done) {
+              if ((_step75 = _iterator75.n()).done) {
                 _context326.n = 20;
                 break;
               }
-              id2 = _step77.value;
+              id2 = _step75.value;
               if (selected.has(id2)) {
                 _context326.n = 18;
                 break;
@@ -29364,10 +29295,10 @@ var TwilightPortableCore = function (exports) {
             case 21:
               _context326.p = 21;
               _t231 = _context326.v;
-              _iterator77.e(_t231);
+              _iterator75.e(_t231);
             case 22:
               _context326.p = 22;
-              _iterator77.f();
+              _iterator75.f();
               return _context326.f(22);
             case 23:
               updatedAt = new Date(runtime.now()).toISOString();
@@ -29465,18 +29396,18 @@ var TwilightPortableCore = function (exports) {
         var bucket = byKey.get(key);
         if (bucket) bucket.push(entry);else byKey.set(key, [entry]);
       }
-      var _iterator78 = _createForOfIteratorHelper(ids),
-        _step78;
+      var _iterator76 = _createForOfIteratorHelper(ids),
+        _step76;
       try {
-        for (_iterator78.s(); !(_step78 = _iterator78.n()).done;) {
-          var id2 = _step78.value;
+        for (_iterator76.s(); !(_step76 = _iterator76.n()).done;) {
+          var id2 = _step76.value;
           var snapshot = options.getPlaylistTrackSnapshot(playlist, id2);
           if (snapshot) add(id2, snapshot);
         }
       } catch (err) {
-        _iterator78.e(err);
+        _iterator76.e(err);
       } finally {
-        _iterator78.f();
+        _iterator76.f();
       }
       function matches2(track) {
         var _a;
@@ -29520,19 +29451,19 @@ var TwilightPortableCore = function (exports) {
               count = 0, favoriteCount = 0;
               _context328.n = 1;
               return stagePlaylistPages(produce, page2 => {
-                var _iterator79 = _createForOfIteratorHelper(page2),
-                  _step79;
+                var _iterator77 = _createForOfIteratorHelper(page2),
+                  _step77;
                 try {
-                  for (_iterator79.s(); !(_step79 = _iterator79.n()).done;) {
-                    var track = _step79.value;
+                  for (_iterator77.s(); !(_step77 = _iterator77.n()).done;) {
+                    var track = _step77.value;
                     validateTrack(track);
                     count++;
                     if (index.matches(track)) favoriteCount++;
                   }
                 } catch (err) {
-                  _iterator79.e(err);
+                  _iterator77.e(err);
                 } finally {
-                  _iterator79.f();
+                  _iterator77.f();
                 }
               }, signal);
             case 1:
@@ -29556,7 +29487,7 @@ var TwilightPortableCore = function (exports) {
     }
     function setFavoriteTrackPages(produce, favorite, signal, exactAdditions) {
       return __async$f(this, null, /*#__PURE__*/_regenerator().m(function _callee329() {
-        var _captureFavorites2, base, current2, index, additions, removals, finish, latest, _withoutTracks3, next2, removed, latestIndex, next, added, _iterator82, _step82, snapshot, _t232;
+        var _captureFavorites2, base, current2, index, additions, removals, finish, latest, _withoutTracks3, next2, removed, latestIndex, next, added, _iterator80, _step80, snapshot, _t232;
         return _regenerator().w(function (_context329) {
           while (1) switch (_context329.p = _context329.n) {
             case 0:
@@ -29566,11 +29497,11 @@ var TwilightPortableCore = function (exports) {
               _context329.n = 1;
               return stagePlaylistPages(produce, page2 => {
                 var _a;
-                var _iterator80 = _createForOfIteratorHelper(page2),
-                  _step80;
+                var _iterator78 = _createForOfIteratorHelper(page2),
+                  _step78;
                 try {
-                  for (_iterator80.s(); !(_step80 = _iterator80.n()).done;) {
-                    var track = _step80.value;
+                  for (_iterator78.s(); !(_step78 = _iterator78.n()).done;) {
+                    var track = _step78.value;
                     validateTrack(track);
                     if (favorite) {
                       if (index.ids.has(track.id) || !(exactAdditions == null ? void 0 : exactAdditions.has(track.id)) && index.matches(track)) continue;
@@ -29579,24 +29510,24 @@ var TwilightPortableCore = function (exports) {
                       index.add(track.id, snapshot);
                     } else {
                       if (index.ids.has(track.id)) removals.add(track.id);
-                      var _iterator81 = _createForOfIteratorHelper((_a = index.byKey.get(getRecordingTrackKey(track))) != null ? _a : []),
-                        _step81;
+                      var _iterator79 = _createForOfIteratorHelper((_a = index.byKey.get(getRecordingTrackKey(track))) != null ? _a : []),
+                        _step79;
                       try {
-                        for (_iterator81.s(); !(_step81 = _iterator81.n()).done;) {
-                          var candidate = _step81.value;
+                        for (_iterator79.s(); !(_step79 = _iterator79.n()).done;) {
+                          var candidate = _step79.value;
                           if (canShareTrackIdentity(candidate.track, track)) removals.add(candidate.id);
                         }
                       } catch (err) {
-                        _iterator81.e(err);
+                        _iterator79.e(err);
                       } finally {
-                        _iterator81.f();
+                        _iterator79.f();
                       }
                     }
                   }
                 } catch (err) {
-                  _iterator80.e(err);
+                  _iterator78.e(err);
                 } finally {
-                  _iterator80.f();
+                  _iterator78.f();
                 }
               }, signal);
             case 1:
@@ -29636,15 +29567,15 @@ var TwilightPortableCore = function (exports) {
                 createdAt: new Date(runtime.now()).toISOString()
               };
               added = 0;
-              _iterator82 = _createForOfIteratorHelper(additions.values());
+              _iterator80 = _createForOfIteratorHelper(additions.values());
               _context329.p = 5;
-              _iterator82.s();
+              _iterator80.s();
             case 6:
-              if ((_step82 = _iterator82.n()).done) {
+              if ((_step80 = _iterator80.n()).done) {
                 _context329.n = 9;
                 break;
               }
-              snapshot = _step82.value;
+              snapshot = _step80.value;
               if (!(latestIndex.ids.has(snapshot.id) || !(exactAdditions == null ? void 0 : exactAdditions.has(snapshot.id)) && latestIndex.matches(snapshot))) {
                 _context329.n = 7;
                 break;
@@ -29664,10 +29595,10 @@ var TwilightPortableCore = function (exports) {
             case 10:
               _context329.p = 10;
               _t232 = _context329.v;
-              _iterator82.e(_t232);
+              _iterator80.e(_t232);
             case 11:
               _context329.p = 11;
-              _iterator82.f();
+              _iterator80.f();
               return _context329.f(11);
             case 12:
               if (added) publish([next]);
@@ -29775,7 +29706,7 @@ var TwilightPortableCore = function (exports) {
     }
     function stagePlaylistTrackPages(original, name, produce, signal, kind) {
       return __async$e(this, null, /*#__PURE__*/_regenerator().m(function _callee330() {
-        var _a, base, draft, known, changed, finish, current2, _i28, _Object$keys5, id2, next, added, before, _t233, _t234;
+        var _a, base, draft, known, changed, finish, current2, _i25, _Object$keys5, id2, next, added, before, _t233, _t234;
         return _regenerator().w(function (_context330) {
           while (1) switch (_context330.n) {
             case 0:
@@ -29817,11 +29748,11 @@ var TwilightPortableCore = function (exports) {
               changed = false;
               _context330.n = 4;
               return stagePlaylistPages(produce, page2 => {
-                var _iterator83 = _createForOfIteratorHelper(page2),
-                  _step83;
+                var _iterator81 = _createForOfIteratorHelper(page2),
+                  _step81;
                 try {
-                  for (_iterator83.s(); !(_step83 = _iterator83.n()).done;) {
-                    var track = _step83.value;
+                  for (_iterator81.s(); !(_step81 = _iterator81.n()).done;) {
+                    var track = _step81.value;
                     if (!track || typeof track.id !== "string" || !track.id) throw new Error("歌单曲目身份无效");
                     if (track.source === "playlist-import") throw new Error("未匹配的导入条目不能作为可播放曲目添加");
                     if (!known.has(track.id)) {
@@ -29840,9 +29771,9 @@ var TwilightPortableCore = function (exports) {
                     }
                   }
                 } catch (err) {
-                  _iterator83.e(err);
+                  _iterator81.e(err);
                 } finally {
-                  _iterator83.f();
+                  _iterator81.f();
                 }
               }, signal);
             case 4:
@@ -29871,8 +29802,8 @@ var TwilightPortableCore = function (exports) {
               });
             case 7:
               if (current2 == null ? void 0 : current2.trackSnapshots) {
-                for (_i28 = 0, _Object$keys5 = Object.keys(draft.trackSnapshots); _i28 < _Object$keys5.length; _i28++) {
-                  id2 = _Object$keys5[_i28];
+                for (_i25 = 0, _Object$keys5 = Object.keys(draft.trackSnapshots); _i25 < _Object$keys5.length; _i25++) {
+                  id2 = _Object$keys5[_i25];
                   if (Object.hasOwn(current2.trackSnapshots, id2)) draft.trackSnapshots[id2] = current2.trackSnapshots[id2];
                 }
               }
@@ -30038,11 +29969,11 @@ var TwilightPortableCore = function (exports) {
       var nextTargetIds = target.trackIds.slice();
       var nextTargetSnapshots = __spreadValues({}, (_a = target.trackSnapshots) != null ? _a : {});
       var moved = 0;
-      var _iterator84 = _createForOfIteratorHelper(sourceIds),
-        _step84;
+      var _iterator82 = _createForOfIteratorHelper(sourceIds),
+        _step82;
       try {
-        for (_iterator84.s(); !(_step84 = _iterator84.n()).done;) {
-          var _id1 = _step84.value;
+        for (_iterator82.s(); !(_step82 = _iterator82.n()).done;) {
+          var _id1 = _step82.value;
           if (!targetKnown.has(_id1)) {
             targetKnown.add(_id1);
             nextTargetIds.push(_id1);
@@ -30052,24 +29983,24 @@ var TwilightPortableCore = function (exports) {
           if (snapshot && !nextTargetSnapshots[_id1]) nextTargetSnapshots[_id1] = toPlaylistTrackSnapshot(snapshot);
         }
       } catch (err) {
-        _iterator84.e(err);
+        _iterator82.e(err);
       } finally {
-        _iterator84.f();
+        _iterator82.f();
       }
       source.trackIds = source.trackIds.filter(id2 => !selected.has(id2));
       if (source.trackSnapshots) {
         var nextSourceSnapshots = __spreadValues({}, source.trackSnapshots);
-        var _iterator85 = _createForOfIteratorHelper(selected),
-          _step85;
+        var _iterator83 = _createForOfIteratorHelper(selected),
+          _step83;
         try {
-          for (_iterator85.s(); !(_step85 = _iterator85.n()).done;) {
-            var id2 = _step85.value;
+          for (_iterator83.s(); !(_step83 = _iterator83.n()).done;) {
+            var id2 = _step83.value;
             delete nextSourceSnapshots[id2];
           }
         } catch (err) {
-          _iterator85.e(err);
+          _iterator83.e(err);
         } finally {
-          _iterator85.f();
+          _iterator83.f();
         }
         source.trackSnapshots = nonEmptySnapshots(nextSourceSnapshots);
       }
@@ -30098,17 +30029,17 @@ var TwilightPortableCore = function (exports) {
       if (batch.length === 0) return [];
       var normalizedNames = batch.map(item => normalizePlaylistName(item.name));
       var byPath = /* @__PURE__ */new Map();
-      var _iterator86 = _createForOfIteratorHelper(tracks2.value),
-        _step86;
+      var _iterator84 = _createForOfIteratorHelper(tracks2.value),
+        _step84;
       try {
-        for (_iterator86.s(); !(_step86 = _iterator86.n()).done;) {
-          var track = _step86.value;
+        for (_iterator84.s(); !(_step84 = _iterator84.n()).done;) {
+          var track = _step84.value;
           byPath.set(normalizePortableLibraryPath(track.filePath), track);
         }
       } catch (err) {
-        _iterator86.e(err);
+        _iterator84.e(err);
       } finally {
-        _iterator86.f();
+        _iterator84.f();
       }
       var resolved = batch.map(({
         entries,
@@ -30126,17 +30057,17 @@ var TwilightPortableCore = function (exports) {
           }
           if (matched) imported.push(matched);else unresolvedEntries++;
         };
-        var _iterator87 = _createForOfIteratorHelper(entries),
-          _step87;
+        var _iterator85 = _createForOfIteratorHelper(entries),
+          _step85;
         try {
-          for (_iterator87.s(); !(_step87 = _iterator87.n()).done;) {
-            var entry = _step87.value;
+          for (_iterator85.s(); !(_step85 = _iterator85.n()).done;) {
+            var entry = _step85.value;
             _loop7();
           }
         } catch (err) {
-          _iterator87.e(err);
+          _iterator85.e(err);
         } finally {
-          _iterator87.f();
+          _iterator85.f();
         }
         return {
           name: normalizedNames[index],
@@ -30332,7 +30263,7 @@ var TwilightPortableCore = function (exports) {
     }
     function repairPlaylistMissingTracksAsync(playlistId, candidates) {
       return __async$e(this, null, /*#__PURE__*/_regenerator().m(function _callee337() {
-        var _a, _b, _c, original, name, ids, snapshots, present, playlist, currentIds, missing, _iterator88, _step88, id2, snapshot, result, nowPresent, current2, kept, _i29, _missing, track, _t235, _t236;
+        var _a, _b, _c, original, name, ids, snapshots, present, playlist, currentIds, missing, _iterator86, _step86, id2, snapshot, result, nowPresent, current2, kept, _i26, _missing, track, _t235, _t236;
         return _regenerator().w(function (_context337) {
           while (1) switch (_context337.p = _context337.n) {
             case 0:
@@ -30363,15 +30294,15 @@ var TwilightPortableCore = function (exports) {
             case 4:
               currentIds = new Set(playlist.trackIds);
               missing = [];
-              _iterator88 = _createForOfIteratorHelper(ids);
+              _iterator86 = _createForOfIteratorHelper(ids);
               _context337.p = 5;
-              _iterator88.s();
+              _iterator86.s();
             case 6:
-              if ((_step88 = _iterator88.n()).done) {
+              if ((_step86 = _iterator86.n()).done) {
                 _context337.n = 11;
                 break;
               }
-              id2 = _step88.value;
+              id2 = _step86.value;
               if (!(!currentIds.has(id2) || (present != null ? present : trackById).has(id2))) {
                 _context337.n = 7;
                 break;
@@ -30401,10 +30332,10 @@ var TwilightPortableCore = function (exports) {
             case 12:
               _context337.p = 12;
               _t235 = _context337.v;
-              _iterator88.e(_t235);
+              _iterator86.e(_t235);
             case 13:
               _context337.p = 13;
-              _iterator88.f();
+              _iterator86.f();
               return _context337.f(13);
             case 14:
               if (!(typeof candidates !== "string")) {
@@ -30457,20 +30388,20 @@ var TwilightPortableCore = function (exports) {
               throw new Error("目标歌单已被重命名或删除，请重新修复");
             case 23:
               kept = new Set(current2.trackIds);
-              _i29 = 0, _missing = missing;
+              _i26 = 0, _missing = missing;
             case 24:
-              if (!(_i29 < _missing.length)) {
+              if (!(_i26 < _missing.length)) {
                 _context337.n = 26;
                 break;
               }
-              track = _missing[_i29];
+              track = _missing[_i26];
               if (!(kept.has(track.id) && !playlistDataEqual(snapshots == null ? void 0 : snapshots[track.id], (_c = current2.trackSnapshots) == null ? void 0 : _c[track.id]))) {
                 _context337.n = 25;
                 break;
               }
               throw new Error("歌单曲目在修复期间发生变化，请重新修复");
             case 25:
-              _i29++;
+              _i26++;
               _context337.n = 24;
               break;
             case 26:
@@ -30490,11 +30421,11 @@ var TwilightPortableCore = function (exports) {
       var nextTrackIds = [];
       var snapshots = __spreadValues({}, (_a = playlist.trackSnapshots) != null ? _a : {});
       var seen = /* @__PURE__ */new Set();
-      var _iterator89 = _createForOfIteratorHelper(playlist.trackIds),
-        _step89;
+      var _iterator87 = _createForOfIteratorHelper(playlist.trackIds),
+        _step87;
       try {
-        for (_iterator89.s(); !(_step89 = _iterator89.n()).done;) {
-          var id2 = _step89.value;
+        for (_iterator87.s(); !(_step87 = _iterator87.n()).done;) {
+          var id2 = _step87.value;
           var replacement = replacements.get(id2);
           var nextId = (_b = replacement == null ? void 0 : replacement.id) != null ? _b : id2;
           if (seen.has(nextId)) continue;
@@ -30506,9 +30437,9 @@ var TwilightPortableCore = function (exports) {
           }
         }
       } catch (err) {
-        _iterator89.e(err);
+        _iterator87.e(err);
       } finally {
-        _iterator89.f();
+        _iterator87.f();
       }
       playlist.trackIds = nextTrackIds;
       playlist.trackSnapshots = nonEmptySnapshots(snapshots);
@@ -30547,11 +30478,11 @@ var TwilightPortableCore = function (exports) {
       var nextTrackIds = playlist.trackIds.slice();
       var nextSnapshots = __spreadValues({}, (_a = playlist.trackSnapshots) != null ? _a : {});
       var changed = false;
-      var _iterator90 = _createForOfIteratorHelper(playlistTracks),
-        _step90;
+      var _iterator88 = _createForOfIteratorHelper(playlistTracks),
+        _step88;
       try {
-        for (_iterator90.s(); !(_step90 = _iterator90.n()).done;) {
-          var track = _step90.value;
+        for (_iterator88.s(); !(_step88 = _iterator88.n()).done;) {
+          var track = _step88.value;
           if (!knownIds.has(track.id)) {
             knownIds.add(track.id);
             nextTrackIds.push(track.id);
@@ -30564,9 +30495,9 @@ var TwilightPortableCore = function (exports) {
           }
         }
       } catch (err) {
-        _iterator90.e(err);
+        _iterator88.e(err);
       } finally {
-        _iterator90.f();
+        _iterator88.f();
       }
       if (!changed) return false;
       playlist.trackIds = nextTrackIds;
@@ -30608,17 +30539,17 @@ var TwilightPortableCore = function (exports) {
       playlist.trackIds = nextTrackIds;
       if (playlist.trackSnapshots) {
         var nextSnapshots = __spreadValues({}, playlist.trackSnapshots);
-        var _iterator91 = _createForOfIteratorHelper(removedIds),
-          _step91;
+        var _iterator89 = _createForOfIteratorHelper(removedIds),
+          _step89;
         try {
-          for (_iterator91.s(); !(_step91 = _iterator91.n()).done;) {
-            var trackId = _step91.value;
+          for (_iterator89.s(); !(_step89 = _iterator89.n()).done;) {
+            var trackId = _step89.value;
             delete nextSnapshots[trackId];
           }
         } catch (err) {
-          _iterator91.e(err);
+          _iterator89.e(err);
         } finally {
-          _iterator91.f();
+          _iterator89.f();
         }
         playlist.trackSnapshots = nonEmptySnapshots(nextSnapshots);
       }
@@ -30663,19 +30594,19 @@ var TwilightPortableCore = function (exports) {
         var identity = getPlaylistIdentity(target);
         var knownIds = new Set(identity.ids);
         var knownByLogicalKey = /* @__PURE__ */new Map();
-        var _iterator92 = _createForOfIteratorHelper(identity.snapshotsByLogicalKey),
-          _step92;
+        var _iterator90 = _createForOfIteratorHelper(identity.snapshotsByLogicalKey),
+          _step90;
         try {
-          for (_iterator92.s(); !(_step92 = _iterator92.n()).done;) {
-            var _step92$value = _slicedToArray(_step92.value, 2),
-              key = _step92$value[0],
-              snapshots = _step92$value[1];
+          for (_iterator90.s(); !(_step90 = _iterator90.n()).done;) {
+            var _step90$value = _slicedToArray(_step90.value, 2),
+              key = _step90$value[0],
+              snapshots = _step90$value[1];
             knownByLogicalKey.set(key, [...snapshots]);
           }
         } catch (err) {
-          _iterator92.e(err);
+          _iterator90.e(err);
         } finally {
-          _iterator92.f();
+          _iterator90.f();
         }
         var toAdd = favoriteTracks.filter(track => {
           if (knownIds.has(track.id)) return false;
@@ -30694,19 +30625,19 @@ var TwilightPortableCore = function (exports) {
       if (!playlist) return 0;
       var ids = new Set(favoriteTracks.map(track => track.id));
       var requestedByLogicalKey = /* @__PURE__ */new Map();
-      var _iterator93 = _createForOfIteratorHelper(favoriteTracks),
-        _step93;
+      var _iterator91 = _createForOfIteratorHelper(favoriteTracks),
+        _step91;
       try {
-        for (_iterator93.s(); !(_step93 = _iterator93.n()).done;) {
-          var track = _step93.value;
+        for (_iterator91.s(); !(_step91 = _iterator91.n()).done;) {
+          var track = _step91.value;
           var _key6 = getLogicalTrackKey2(track);
           var bucket = requestedByLogicalKey.get(_key6);
           if (bucket) bucket.push(track);else requestedByLogicalKey.set(_key6, [track]);
         }
       } catch (err) {
-        _iterator93.e(err);
+        _iterator91.e(err);
       } finally {
-        _iterator93.f();
+        _iterator91.f();
       }
       var nextTrackIds = playlist.trackIds.filter(trackId => {
         if (ids.has(trackId)) return false;
@@ -30722,8 +30653,8 @@ var TwilightPortableCore = function (exports) {
       playlist.trackIds = nextTrackIds;
       if (playlist.trackSnapshots) {
         var _snapshots = __spreadValues({}, playlist.trackSnapshots);
-        for (var _i30 = 0, _Object$keys6 = Object.keys(_snapshots); _i30 < _Object$keys6.length; _i30++) {
-          var trackId = _Object$keys6[_i30];
+        for (var _i27 = 0, _Object$keys6 = Object.keys(_snapshots); _i27 < _Object$keys6.length; _i27++) {
+          var trackId = _Object$keys6[_i27];
           if (!keptTrackIds.has(trackId)) delete _snapshots[trackId];
         }
         playlist.trackSnapshots = nonEmptySnapshots(_snapshots);
@@ -30818,20 +30749,20 @@ var TwilightPortableCore = function (exports) {
           if (!playlist.trackIds.includes(oldTrackId)) return 0; // continue
           var nextTrackIds = [];
           var seenTrackIds = /* @__PURE__ */new Set();
-          var _iterator95 = _createForOfIteratorHelper(playlist.trackIds),
-            _step95;
+          var _iterator93 = _createForOfIteratorHelper(playlist.trackIds),
+            _step93;
           try {
-            for (_iterator95.s(); !(_step95 = _iterator95.n()).done;) {
-              var trackId = _step95.value;
+            for (_iterator93.s(); !(_step93 = _iterator93.n()).done;) {
+              var trackId = _step93.value;
               var nextTrackId = trackId === oldTrackId ? replacementTrack.id : trackId;
               if (seenTrackIds.has(nextTrackId)) continue;
               seenTrackIds.add(nextTrackId);
               nextTrackIds.push(nextTrackId);
             }
           } catch (err) {
-            _iterator95.e(err);
+            _iterator93.e(err);
           } finally {
-            _iterator95.f();
+            _iterator93.f();
           }
           playlist.trackIds = nextTrackIds;
           var snapshots = __spreadValues({}, (_a = playlist.trackSnapshots) != null ? _a : {});
@@ -30841,18 +30772,18 @@ var TwilightPortableCore = function (exports) {
           count++;
         },
         _ret2;
-      var _iterator94 = _createForOfIteratorHelper(playlists.value),
-        _step94;
+      var _iterator92 = _createForOfIteratorHelper(playlists.value),
+        _step92;
       try {
-        for (_iterator94.s(); !(_step94 = _iterator94.n()).done;) {
-          var playlist = _step94.value;
+        for (_iterator92.s(); !(_step92 = _iterator92.n()).done;) {
+          var playlist = _step92.value;
           _ret2 = _loop8();
           if (_ret2 === 0) continue;
         }
       } catch (err) {
-        _iterator94.e(err);
+        _iterator92.e(err);
       } finally {
-        _iterator94.f();
+        _iterator92.f();
       }
       if (count) queuePlaylistPersistence(base);
       return count;
@@ -30919,7 +30850,7 @@ var TwilightPortableCore = function (exports) {
   };
   function resolveLibraryPlaylistImportPaths(paths, api) {
     return __async$d(this, null, /*#__PURE__*/_regenerator().m(function _callee338() {
-      var _a, result, revision2, offset, requested, matches2, ids, page2, tracks2, _iterator96, _step96, id2, track, _t237, _t238, _t239, _t240, _t241;
+      var _a, result, revision2, offset, requested, matches2, ids, page2, tracks2, _iterator94, _step94, id2, track, _t237, _t238, _t239, _t240, _t241;
       return _regenerator().w(function (_context338) {
         while (1) switch (_context338.p = _context338.n) {
           case 0:
@@ -30973,15 +30904,15 @@ var TwilightPortableCore = function (exports) {
               var track = toPlaylistTrackSnapshot(libraryTrack(record2));
               return [track.id, track];
             })) != null ? _a : []);
-            _iterator96 = _createForOfIteratorHelper(matches2.ids);
+            _iterator94 = _createForOfIteratorHelper(matches2.ids);
             _context338.p = 9;
-            _iterator96.s();
+            _iterator94.s();
           case 10:
-            if ((_step96 = _iterator96.n()).done) {
+            if ((_step94 = _iterator94.n()).done) {
               _context338.n = 13;
               break;
             }
-            id2 = _step96.value;
+            id2 = _step94.value;
             track = id2 === null ? null : tracks2.get(id2);
             if (!(track === void 0)) {
               _context338.n = 11;
@@ -30999,10 +30930,10 @@ var TwilightPortableCore = function (exports) {
           case 14:
             _context338.p = 14;
             _t238 = _context338.v;
-            _iterator96.e(_t238);
+            _iterator94.e(_t238);
           case 15:
             _context338.p = 15;
-            _iterator96.f();
+            _iterator94.f();
             return _context338.f(15);
           case 16:
             offset += LIBRARY_PAGE_SIZE;
@@ -31082,12 +31013,12 @@ var TwilightPortableCore = function (exports) {
   function prepareSearchQuery(query2, typoPenaltyFactor = 1) {
     var raw = query2.trim();
     var fullNormalized = normalizeSearchText(raw);
-    var tokens = raw ? raw.split(/\s+/u).map(part => normalizeSearchText(part)).filter(Boolean) : [];
+    var tokens2 = raw ? raw.split(/\s+/u).map(part => normalizeSearchText(part)).filter(Boolean) : [];
     return {
       raw,
       fullNormalized,
-      tokens,
-      isMultiToken: tokens.length >= 2,
+      tokens: tokens2,
+      isMultiToken: tokens2.length >= 2,
       typoPenaltyFactor
     };
   }
@@ -31190,33 +31121,33 @@ var TwilightPortableCore = function (exports) {
     }
     if (!query2.isMultiToken) return 0;
     var sum = 0;
-    var _iterator97 = _createForOfIteratorHelper(query2.tokens),
-      _step97;
+    var _iterator95 = _createForOfIteratorHelper(query2.tokens),
+      _step95;
     try {
-      for (_iterator97.s(); !(_step97 = _iterator97.n()).done;) {
-        var token2 = _step97.value;
+      for (_iterator95.s(); !(_step95 = _iterator95.n()).done;) {
+        var token2 = _step95.value;
         if (fieldValue.includes(token2)) {
           sum += computeFieldTokenBm25(fieldValue, token2, avgLen, boost);
         }
       }
     } catch (err) {
-      _iterator97.e(err);
+      _iterator95.e(err);
     } finally {
-      _iterator97.f();
+      _iterator95.f();
     }
     return sum;
   }
-  function findLongestContiguousTokenRun(fields2, tokens) {
-    if (tokens.length < 2) return 0;
+  function findLongestContiguousTokenRun(fields2, tokens2) {
+    if (tokens2.length < 2) return 0;
     var wordLists = [fields2.titleWords, fields2.artistWords, fields2.albumWords];
     var maxRun = 0;
-    for (var _i31 = 0, _wordLists = wordLists; _i31 < _wordLists.length; _i31++) {
-      var words = _wordLists[_i31];
+    for (var _i28 = 0, _wordLists = wordLists; _i28 < _wordLists.length; _i28++) {
+      var words = _wordLists[_i28];
       if (words.length === 0) continue;
-      for (var start = 0; start < tokens.length; start++) {
+      for (var start = 0; start < tokens2.length; start++) {
         for (var wIdx = 0; wIdx < words.length; wIdx++) {
           var run = 0;
-          while (start + run < tokens.length && wIdx + run < words.length && (words[wIdx + run] === tokens[start + run] || words[wIdx + run].startsWith(tokens[start + run]))) {
+          while (start + run < tokens2.length && wIdx + run < words.length && (words[wIdx + run] === tokens2[start + run] || words[wIdx + run].startsWith(tokens2[start + run]))) {
             run += 1;
           }
           if (run > maxRun) maxRun = run;
@@ -31224,13 +31155,13 @@ var TwilightPortableCore = function (exports) {
       }
     }
     var normTargets = [fields2.normTitle, fields2.normArtist, fields2.normAlbum];
-    for (var _i32 = 0, _normTargets = normTargets; _i32 < _normTargets.length; _i32++) {
-      var target = _normTargets[_i32];
+    for (var _i29 = 0, _normTargets = normTargets; _i29 < _normTargets.length; _i29++) {
+      var target = _normTargets[_i29];
       if (!target) continue;
-      for (var _start = 0; _start < tokens.length; _start++) {
-        var joined = tokens[_start];
-        for (var end = _start + 1; end < tokens.length; end++) {
-          joined += tokens[end];
+      for (var _start = 0; _start < tokens2.length; _start++) {
+        var joined = tokens2[_start];
+        for (var end = _start + 1; end < tokens2.length; end++) {
+          joined += tokens2[end];
           var len = end - _start + 1;
           if (len > maxRun && target.includes(joined)) {
             maxRun = len;
@@ -31269,14 +31200,14 @@ var TwilightPortableCore = function (exports) {
     if (fields2.normArtist !== q && fields2.artistWords.includes(q)) exact += 110;
     if (fields2.normAlbum !== q && fields2.albumWords.includes(q)) exact += 40;
     if (query2.isMultiToken) {
-      var tokens = query2.tokens;
+      var tokens2 = query2.tokens;
       var exactTitleSpan = false;
       var exactArtistSpan = false;
       var exactAlbumSpan = false;
-      for (var i = 0; i < tokens.length; i++) {
+      for (var i = 0; i < tokens2.length; i++) {
         var span = "";
-        for (var j = i; j < tokens.length; j++) {
-          span += tokens[j];
+        for (var j = i; j < tokens2.length; j++) {
+          span += tokens2[j];
           if (span === q) continue;
           if (fields2.normTitle && span === fields2.normTitle) exactTitleSpan = true;
           if (fields2.normArtist && span === fields2.normArtist) exactArtistSpan = true;
@@ -31315,47 +31246,47 @@ var TwilightPortableCore = function (exports) {
       var matchedCount = 0;
       var titleMatchedIndices = /* @__PURE__ */new Set();
       var artistMatchedIndices = /* @__PURE__ */new Set();
-      for (var _i33 = 0; _i33 < query2.tokens.length; _i33++) {
-        var t = query2.tokens[_i33];
+      for (var _i30 = 0; _i30 < query2.tokens.length; _i30++) {
+        var t = query2.tokens[_i30];
         if (fieldMatchesToken(fields2, t, searchFileName)) {
           matchedCount += 1;
         }
         if (fields2.normTitle.includes(t) || fields2.titleInitials.includes(t)) {
-          titleMatchedIndices.add(_i33);
+          titleMatchedIndices.add(_i30);
         }
         if (fields2.normArtist.includes(t) || fields2.artistInitials.includes(t)) {
-          artistMatchedIndices.add(_i33);
+          artistMatchedIndices.add(_i30);
         }
       }
       if (matchedCount === query2.tokens.length) {
         phrase += 160;
         var crossTitleArtist = false;
-        var _iterator98 = _createForOfIteratorHelper(titleMatchedIndices),
-          _step98;
+        var _iterator96 = _createForOfIteratorHelper(titleMatchedIndices),
+          _step96;
         try {
-          for (_iterator98.s(); !(_step98 = _iterator98.n()).done;) {
-            var tIdx = _step98.value;
-            var _iterator99 = _createForOfIteratorHelper(artistMatchedIndices),
-              _step99;
+          for (_iterator96.s(); !(_step96 = _iterator96.n()).done;) {
+            var tIdx = _step96.value;
+            var _iterator97 = _createForOfIteratorHelper(artistMatchedIndices),
+              _step97;
             try {
-              for (_iterator99.s(); !(_step99 = _iterator99.n()).done;) {
-                var aIdx = _step99.value;
+              for (_iterator97.s(); !(_step97 = _iterator97.n()).done;) {
+                var aIdx = _step97.value;
                 if (tIdx !== aIdx) {
                   crossTitleArtist = true;
                   break;
                 }
               }
             } catch (err) {
-              _iterator99.e(err);
+              _iterator97.e(err);
             } finally {
-              _iterator99.f();
+              _iterator97.f();
             }
             if (crossTitleArtist) break;
           }
         } catch (err) {
-          _iterator98.e(err);
+          _iterator96.e(err);
         } finally {
-          _iterator98.f();
+          _iterator96.f();
         }
         if (crossTitleArtist) {
           phrase += 80;
@@ -31387,8 +31318,8 @@ var TwilightPortableCore = function (exports) {
     var rawBm25 = 0;
     if (fieldScores.length > 0) {
       rawBm25 = fieldScores[0];
-      for (var _i34 = 1; _i34 < fieldScores.length; _i34++) {
-        rawBm25 += 0.25 * fieldScores[_i34];
+      for (var _i31 = 1; _i31 < fieldScores.length; _i31++) {
+        rawBm25 += 0.25 * fieldScores[_i31];
       }
     }
     var ftsBm25 = round4(rawBm25);
@@ -31423,17 +31354,17 @@ var TwilightPortableCore = function (exports) {
   function getMaxSymSpellTolerance(token2) {
     if (!token2 || token2.length <= 2) return 0;
     if (CJK_EXTENDED_PATTERN.test(token2)) return 0;
-    var _iterator100 = _createForOfIteratorHelper(token2),
-      _step100;
+    var _iterator98 = _createForOfIteratorHelper(token2),
+      _step98;
     try {
-      for (_iterator100.s(); !(_step100 = _iterator100.n()).done;) {
-        var ch = _step100.value;
+      for (_iterator98.s(); !(_step98 = _iterator98.n()).done;) {
+        var ch = _step98.value;
         if (isCjkChar(ch)) return 0;
       }
     } catch (err) {
-      _iterator100.e(err);
+      _iterator98.e(err);
     } finally {
-      _iterator100.f();
+      _iterator98.f();
     }
     if (PURE_DIGITS_PATTERN.test(token2)) return 0;
     if (token2.length <= 5) return 1;
@@ -31491,11 +31422,11 @@ var TwilightPortableCore = function (exports) {
     var currentLevel = /* @__PURE__ */new Set([wordPrefix]);
     for (var dist = 1; dist <= maxEditDistance; dist++) {
       var nextLevel = /* @__PURE__ */new Set();
-      var _iterator101 = _createForOfIteratorHelper(currentLevel),
-        _step101;
+      var _iterator99 = _createForOfIteratorHelper(currentLevel),
+        _step99;
       try {
-        for (_iterator101.s(); !(_step101 = _iterator101.n()).done;) {
-          var item = _step101.value;
+        for (_iterator99.s(); !(_step99 = _iterator99.n()).done;) {
+          var item = _step99.value;
           if (item.length <= 1) continue;
           for (var i = 0; i < item.length; i++) {
             var deleted = item.slice(0, i) + item.slice(i + 1);
@@ -31506,9 +31437,9 @@ var TwilightPortableCore = function (exports) {
           }
         }
       } catch (err) {
-        _iterator101.e(err);
+        _iterator99.e(err);
       } finally {
-        _iterator101.f();
+        _iterator99.f();
       }
       currentLevel = nextLevel;
       if (currentLevel.size === 0) break;
@@ -31551,11 +31482,11 @@ var TwilightPortableCore = function (exports) {
       this.unigrams.set(normalized, count);
       var keyPrefix = normalized.length > this.prefixLength ? normalized.slice(0, this.prefixLength) : normalized;
       var variants = generateDeleteVariants(keyPrefix, this.maxDictionaryEditDistance);
-      var _iterator102 = _createForOfIteratorHelper(variants),
-        _step102;
+      var _iterator100 = _createForOfIteratorHelper(variants),
+        _step100;
       try {
-        for (_iterator102.s(); !(_step102 = _iterator102.n()).done;) {
-          var variant = _step102.value;
+        for (_iterator100.s(); !(_step100 = _iterator100.n()).done;) {
+          var variant = _step100.value;
           var bucket = this.deletes.get(variant);
           if (!bucket) {
             bucket = [normalized];
@@ -31565,9 +31496,9 @@ var TwilightPortableCore = function (exports) {
           }
         }
       } catch (err) {
-        _iterator102.e(err);
+        _iterator100.e(err);
       } finally {
-        _iterator102.f();
+        _iterator100.f();
       }
     }
     addBigram(first, second, count = 1) {
@@ -31588,11 +31519,11 @@ var TwilightPortableCore = function (exports) {
       if (!text2 || weight <= 0) return;
       var words = tokenizeWords(text2);
       var eligibleWords = [];
-      var _iterator103 = _createForOfIteratorHelper(words),
-        _step103;
+      var _iterator101 = _createForOfIteratorHelper(words),
+        _step101;
       try {
-        for (_iterator103.s(); !(_step103 = _iterator103.n()).done;) {
-          var rawWord = _step103.value;
+        for (_iterator101.s(); !(_step101 = _iterator101.n()).done;) {
+          var rawWord = _step101.value;
           var w = normalizeSearchText(rawWord);
           if (!w) continue;
           if (w.length >= 3 && !STOP_WORDS.has(w) && getMaxSymSpellTolerance(w) > 0) {
@@ -31603,9 +31534,9 @@ var TwilightPortableCore = function (exports) {
           }
         }
       } catch (err) {
-        _iterator103.e(err);
+        _iterator101.e(err);
       } finally {
-        _iterator103.f();
+        _iterator101.f();
       }
       for (var i = 0; i + 1 < eligibleWords.length; i++) {
         this.addBigram(eligibleWords[i], eligibleWords[i + 1], weight);
@@ -31645,27 +31576,27 @@ var TwilightPortableCore = function (exports) {
       var queryVariants = generateDeleteVariants(queryPrefix, tol);
       if (w.length > this.prefixLength) {
         var extendedPrefix = w.slice(0, this.prefixLength + tol);
-        var _iterator104 = _createForOfIteratorHelper(generateDeleteVariants(extendedPrefix, tol)),
-          _step104;
+        var _iterator102 = _createForOfIteratorHelper(generateDeleteVariants(extendedPrefix, tol)),
+          _step102;
         try {
-          for (_iterator104.s(); !(_step104 = _iterator104.n()).done;) {
-            var v = _step104.value;
+          for (_iterator102.s(); !(_step102 = _iterator102.n()).done;) {
+            var v = _step102.value;
             if (v.length <= this.prefixLength) {
               queryVariants.add(v);
             }
           }
         } catch (err) {
-          _iterator104.e(err);
+          _iterator102.e(err);
         } finally {
-          _iterator104.f();
+          _iterator102.f();
         }
       }
       var candidates = /* @__PURE__ */new Set();
-      var _iterator105 = _createForOfIteratorHelper(queryVariants),
-        _step105;
+      var _iterator103 = _createForOfIteratorHelper(queryVariants),
+        _step103;
       try {
-        for (_iterator105.s(); !(_step105 = _iterator105.n()).done;) {
-          var variant = _step105.value;
+        for (_iterator103.s(); !(_step103 = _iterator103.n()).done;) {
+          var variant = _step103.value;
           var bucket = this.deletes.get(variant);
           if (!bucket) continue;
           for (var i = 0; i < bucket.length; i++) {
@@ -31673,16 +31604,16 @@ var TwilightPortableCore = function (exports) {
           }
         }
       } catch (err) {
-        _iterator105.e(err);
+        _iterator103.e(err);
       } finally {
-        _iterator105.f();
+        _iterator103.f();
       }
       var suggestions = [];
-      var _iterator106 = _createForOfIteratorHelper(candidates),
-        _step106;
+      var _iterator104 = _createForOfIteratorHelper(candidates),
+        _step104;
       try {
-        for (_iterator106.s(); !(_step106 = _iterator106.n()).done;) {
-          var cand = _step106.value;
+        for (_iterator104.s(); !(_step104 = _iterator104.n()).done;) {
+          var cand = _step104.value;
           if (Math.abs(cand.length - w.length) > tol) continue;
           var d = damerauLevenshteinDistance(w, cand, tol);
           if (d > tol) continue;
@@ -31698,9 +31629,9 @@ var TwilightPortableCore = function (exports) {
           });
         }
       } catch (err) {
-        _iterator106.e(err);
+        _iterator104.e(err);
       } finally {
-        _iterator106.f();
+        _iterator104.f();
       }
       suggestions.sort((a, b) => {
         if (a.distance !== b.distance) return a.distance - b.distance;
@@ -31715,11 +31646,11 @@ var TwilightPortableCore = function (exports) {
       var rawParts = query2.trim().split(/\s+/u).map(part => normalizeSearchText(part)).filter(Boolean);
       if (rawParts.length === 0) return null;
       var tokenCandidateLists = [];
-      var _iterator107 = _createForOfIteratorHelper(rawParts),
-        _step107;
+      var _iterator105 = _createForOfIteratorHelper(rawParts),
+        _step105;
       try {
-        for (_iterator107.s(); !(_step107 = _iterator107.n()).done;) {
-          var token2 = _step107.value;
+        for (_iterator105.s(); !(_step105 = _iterator105.n()).done;) {
+          var token2 = _step105.value;
           if (STOP_WORDS.has(token2) || getMaxSymSpellTolerance(token2) === 0) {
             tokenCandidateLists.push([{
               term: token2,
@@ -31736,9 +31667,9 @@ var TwilightPortableCore = function (exports) {
           tokenCandidateLists.push(suggestions.slice(0, 5));
         }
       } catch (err) {
-        _iterator107.e(err);
+        _iterator105.e(err);
       } finally {
-        _iterator107.f();
+        _iterator105.f();
       }
       if (tokenCandidateLists.length === 1) {
         var best = tokenCandidateLists[0][0];
@@ -31759,17 +31690,17 @@ var TwilightPortableCore = function (exports) {
       for (var i = 1; i < tokenCandidateLists.length; i++) {
         var nextCandidates = tokenCandidateLists[i];
         var nextBeam = [];
-        var _iterator108 = _createForOfIteratorHelper(beam),
-          _step108;
+        var _iterator106 = _createForOfIteratorHelper(beam),
+          _step106;
         try {
-          for (_iterator108.s(); !(_step108 = _iterator108.n()).done;) {
-            var state = _step108.value;
+          for (_iterator106.s(); !(_step106 = _iterator106.n()).done;) {
+            var state = _step106.value;
             var prevTerm = state.tokens[state.tokens.length - 1];
-            var _iterator109 = _createForOfIteratorHelper(nextCandidates),
-              _step109;
+            var _iterator107 = _createForOfIteratorHelper(nextCandidates),
+              _step107;
             try {
-              for (_iterator109.s(); !(_step109 = _iterator109.n()).done;) {
-                var cand = _step109.value;
+              for (_iterator107.s(); !(_step107 = _iterator107.n()).done;) {
+                var cand = _step107.value;
                 var bigramFreq = (_b = this.bigrams.get(`${prevTerm} ${cand.term}`)) != null ? _b : 0;
                 var bigramBonus = bigramFreq > 0 ? 1 + Math.log10(1 + bigramFreq) * 1.5 : 1;
                 nextBeam.push({
@@ -31779,15 +31710,15 @@ var TwilightPortableCore = function (exports) {
                 });
               }
             } catch (err) {
-              _iterator109.e(err);
+              _iterator107.e(err);
             } finally {
-              _iterator109.f();
+              _iterator107.f();
             }
           }
         } catch (err) {
-          _iterator108.e(err);
+          _iterator106.e(err);
         } finally {
-          _iterator108.f();
+          _iterator106.f();
         }
         nextBeam.sort((a, b) => {
           if (b.score !== a.score) return b.score - a.score;
@@ -31822,11 +31753,11 @@ var TwilightPortableCore = function (exports) {
     var page2 = [];
     var bounds = normalizePageBounds(limit, offset);
     var total = 0;
-    var _iterator110 = _createForOfIteratorHelper(items),
-      _step110;
+    var _iterator108 = _createForOfIteratorHelper(items),
+      _step108;
     try {
-      for (_iterator110.s(); !(_step110 = _iterator110.n()).done;) {
-        var item = _step110.value;
+      for (_iterator108.s(); !(_step108 = _iterator108.n()).done;) {
+        var item = _step108.value;
         if (!matches2(item, query2)) continue;
         if (total >= bounds.offset && page2.length < bounds.limit) {
           page2.push(mapResult(item));
@@ -31834,9 +31765,9 @@ var TwilightPortableCore = function (exports) {
         total++;
       }
     } catch (err) {
-      _iterator110.e(err);
+      _iterator108.e(err);
     } finally {
-      _iterator110.f();
+      _iterator108.f();
     }
     return {
       items: page2,
@@ -31886,19 +31817,19 @@ var TwilightPortableCore = function (exports) {
     var result = runSearch(queries);
     if (result.total === 0 && queries.some(q => getMaxSymSpellTolerance(q) > 0)) {
       var symSpell = new SymSpellIndex();
-      var _iterator111 = _createForOfIteratorHelper(albums),
-        _step111;
+      var _iterator109 = _createForOfIteratorHelper(albums),
+        _step109;
       try {
-        for (_iterator111.s(); !(_step111 = _iterator111.n()).done;) {
-          var album = _step111.value;
+        for (_iterator109.s(); !(_step109 = _iterator109.n()).done;) {
+          var album = _step109.value;
           if (!album.id) continue;
           symSpell.addText(album.name, 3);
           if (album.artist) symSpell.addText(album.artist, 2);
         }
       } catch (err) {
-        _iterator111.e(err);
+        _iterator109.e(err);
       } finally {
-        _iterator111.f();
+        _iterator109.f();
       }
       var suggestion = symSpell.suggestQuery(keywords);
       if (suggestion) {
@@ -31910,13 +31841,13 @@ var TwilightPortableCore = function (exports) {
       total: result.total
     };
   }
-  function searchLocalStreamingArtists(artists, keywords, limit, offset) {
+  function searchLocalStreamingArtists(artists2, keywords, limit, offset) {
     var query2 = normalizeLocalStreamingQuery(keywords.trim());
     if (!query2) return {
       artists: [],
       total: 0
     };
-    var runSearch = activeQuery => collectPagedMatches(artists, activeQuery, limit, offset, (artist, q) => normalizeLocalStreamingQuery(artist.name).includes(q), artist => ({
+    var runSearch = activeQuery => collectPagedMatches(artists2, activeQuery, limit, offset, (artist, q) => normalizeLocalStreamingQuery(artist.name).includes(q), artist => ({
       id: artist.name,
       name: artist.name,
       picUrl: artist.cover,
@@ -31925,17 +31856,17 @@ var TwilightPortableCore = function (exports) {
     var result = runSearch(query2);
     if (result.total === 0 && getMaxSymSpellTolerance(query2) > 0) {
       var symSpell = new SymSpellIndex();
-      var _iterator112 = _createForOfIteratorHelper(artists),
-        _step112;
+      var _iterator110 = _createForOfIteratorHelper(artists2),
+        _step110;
       try {
-        for (_iterator112.s(); !(_step112 = _iterator112.n()).done;) {
-          var artist = _step112.value;
+        for (_iterator110.s(); !(_step110 = _iterator110.n()).done;) {
+          var artist = _step110.value;
           symSpell.addText(artist.name, 3);
         }
       } catch (err) {
-        _iterator112.e(err);
+        _iterator110.e(err);
       } finally {
-        _iterator112.f();
+        _iterator110.f();
       }
       var suggestion = symSpell.suggestQuery(keywords);
       if (suggestion) {
@@ -32000,17 +31931,17 @@ var TwilightPortableCore = function (exports) {
           preferenceUnavailable: !pinnedVariant && !!preferredSourceKey(selectedVariant.track) && !visibleVariants.some(variant => versionSourceKey(variant.track) === preferredSourceKey(selectedVariant.track))
         });
       };
-      var _iterator113 = _createForOfIteratorHelper(groupTracksByRecording(tracks2)),
-        _step113;
+      var _iterator111 = _createForOfIteratorHelper(groupTracksByRecording(tracks2)),
+        _step111;
       try {
-        for (_iterator113.s(); !(_step113 = _iterator113.n()).done;) {
-          var group = _step113.value;
+        for (_iterator111.s(); !(_step111 = _iterator111.n()).done;) {
+          var group = _step111.value;
           if (_loop9()) continue;
         }
       } catch (err) {
-        _iterator113.e(err);
+        _iterator111.e(err);
       } finally {
-        _iterator113.f();
+        _iterator111.f();
       }
       return rows2;
     }
@@ -32018,30 +31949,30 @@ var TwilightPortableCore = function (exports) {
       var _a;
       var hidden = new Set(hiddenSources);
       var counts = /* @__PURE__ */new Map();
-      var _iterator114 = _createForOfIteratorHelper(tracks2),
-        _step114;
+      var _iterator112 = _createForOfIteratorHelper(tracks2),
+        _step112;
       try {
-        for (_iterator114.s(); !(_step114 = _iterator114.n()).done;) {
-          var track = _step114.value;
+        for (_iterator112.s(); !(_step112 = _iterator112.n()).done;) {
+          var track = _step112.value;
           var source = getTrackSource(track);
           counts.set(source, ((_a = counts.get(source)) != null ? _a : 0) + 1);
         }
       } catch (err) {
-        _iterator114.e(err);
+        _iterator112.e(err);
       } finally {
-        _iterator114.f();
+        _iterator112.f();
       }
-      var _iterator115 = _createForOfIteratorHelper(hidden),
-        _step115;
+      var _iterator113 = _createForOfIteratorHelper(hidden),
+        _step113;
       try {
-        for (_iterator115.s(); !(_step115 = _iterator115.n()).done;) {
-          var _source2 = _step115.value;
+        for (_iterator113.s(); !(_step113 = _iterator113.n()).done;) {
+          var _source2 = _step113.value;
           if (!counts.has(_source2)) counts.set(_source2, 0);
         }
       } catch (err) {
-        _iterator115.e(err);
+        _iterator113.e(err);
       } finally {
-        _iterator115.f();
+        _iterator113.f();
       }
       return Array.from(counts.entries()).map(([source, count]) => ({
         source,
@@ -32078,17 +32009,17 @@ var TwilightPortableCore = function (exports) {
         groups.push(nextGroup);
         if (candidates) candidates.push(nextGroup);else groupsByKey.set(key, [nextGroup]);
       };
-      var _iterator116 = _createForOfIteratorHelper(tracks2),
-        _step116;
+      var _iterator114 = _createForOfIteratorHelper(tracks2),
+        _step114;
       try {
-        for (_iterator116.s(); !(_step116 = _iterator116.n()).done;) {
-          var track = _step116.value;
+        for (_iterator114.s(); !(_step114 = _iterator114.n()).done;) {
+          var track = _step114.value;
           if (_loop0(track)) continue;
         }
       } catch (err) {
-        _iterator116.e(err);
+        _iterator114.e(err);
       } finally {
-        _iterator116.f();
+        _iterator114.f();
       }
       return groups;
     }
@@ -32108,8 +32039,8 @@ var TwilightPortableCore = function (exports) {
       filePath: track.filePath,
       lyrics: null
     };
-    for (var _i35 = 0, _fields = fields; _i35 < _fields.length; _i35++) {
-      var field = _fields[_i35];
+    for (var _i32 = 0, _fields = fields; _i32 < _fields.length; _i32++) {
+      var field = _fields[_i32];
       if (track[field] !== void 0) result[field] = track[field];
     }
     result.source = getTrackSource({
@@ -32202,7 +32133,7 @@ var TwilightPortableCore = function (exports) {
             case 0:
               _context342.p = 0;
               _loop1 = /*#__PURE__*/_regenerator().m(function _callee341() {
-                var current2, isCatalog, generation, versions, id2, sequence, stale2, offset, groups, count, entries, flush, _iterator117, _step117, group, memberCount, index, importedEntry, trackId, snapshot, _t243, _t244, _t245, _t246;
+                var current2, isCatalog, generation, versions, id2, sequence, stale2, offset, groups, count, entries, flush, _iterator115, _step115, group, memberCount, index, importedEntry, trackId, snapshot, _t243, _t244, _t245, _t246;
                 return _regenerator().w(function (_context341) {
                   while (1) switch (_context341.p = _context341.n) {
                     case 0:
@@ -32308,15 +32239,15 @@ var TwilightPortableCore = function (exports) {
                           }
                         }, _callee340);
                       }));
-                      _iterator117 = _createForOfIteratorHelper(current2);
+                      _iterator115 = _createForOfIteratorHelper(current2);
                       _context341.p = 9;
-                      _iterator117.s();
+                      _iterator115.s();
                     case 10:
-                      if ((_step117 = _iterator117.n()).done) {
+                      if ((_step115 = _iterator115.n()).done) {
                         _context341.n = 16;
                         break;
                       }
-                      group = _step117.value;
+                      group = _step115.value;
                       memberCount = (_b = (_a = group.imported) == null ? void 0 : _a.entries.length) != null ? _b : group.trackIds.length;
                       index = 0;
                     case 11:
@@ -32365,10 +32296,10 @@ var TwilightPortableCore = function (exports) {
                     case 17:
                       _context341.p = 17;
                       _t245 = _context341.v;
-                      _iterator117.e(_t245);
+                      _iterator115.e(_t245);
                     case 18:
                       _context341.p = 18;
-                      _iterator117.f();
+                      _iterator115.f();
                       return _context341.f(18);
                     case 19:
                       if (!(entries.length && !stale2())) {
@@ -32797,11 +32728,11 @@ var TwilightPortableCore = function (exports) {
           var row = (_f = indexed.find(row2 => row2.id === query2.variantRow)) == null ? void 0 : _f.row;
           selected = (_g = row == null ? void 0 : row.visibleVariants.map(v => v.track)) != null ? _g : [];
           var available = /* @__PURE__ */new Map();
-          var _iterator118 = _createForOfIteratorHelper(members),
-            _step118;
+          var _iterator116 = _createForOfIteratorHelper(members),
+            _step116;
           try {
-            for (_iterator118.s(); !(_step118 = _iterator118.n()).done;) {
-              var member = _step118.value;
+            for (_iterator116.s(); !(_step116 = _iterator116.n()).done;) {
+              var member = _step116.value;
               var bucket = available.get(member.track);
               if (bucket) bucket.entries.push(member.entryId);else available.set(member.track, {
                 entries: [member.entryId],
@@ -32809,9 +32740,9 @@ var TwilightPortableCore = function (exports) {
               });
             }
           } catch (err) {
-            _iterator118.e(err);
+            _iterator116.e(err);
           } finally {
-            _iterator118.f();
+            _iterator116.f();
           }
           entryIds = selected.map(track => {
             var bucket = available.get(track);
@@ -33028,7 +32959,7 @@ var TwilightPortableCore = function (exports) {
         playlistPersistenceStatus: this.persistence,
         playlistPersistenceNotice: this.notice,
         readTrackPresence: ids => __async$a(this, null, /*#__PURE__*/_regenerator().m(function _callee347() {
-          var present, offset, page2, _iterator119, _step119, track;
+          var present, offset, page2, _iterator117, _step117, track;
           return _regenerator().w(function (_context347) {
             while (1) switch (_context347.n) {
               case 0:
@@ -33049,16 +32980,16 @@ var TwilightPortableCore = function (exports) {
                 return options.database.getTracksByIds(ids.slice(offset, offset + 200));
               case 3:
                 page2 = _context347.v;
-                _iterator119 = _createForOfIteratorHelper(page2.tracks);
+                _iterator117 = _createForOfIteratorHelper(page2.tracks);
                 try {
-                  for (_iterator119.s(); !(_step119 = _iterator119.n()).done;) {
-                    track = _step119.value;
+                  for (_iterator117.s(); !(_step117 = _iterator117.n()).done;) {
+                    track = _step117.value;
                     present.add(track.id);
                   }
                 } catch (err) {
-                  _iterator119.e(err);
+                  _iterator117.e(err);
                 } finally {
-                  _iterator119.f();
+                  _iterator117.f();
                 }
               case 4:
                 offset += 200;
@@ -33102,30 +33033,30 @@ var TwilightPortableCore = function (exports) {
     sourceTracks() {
       var _this4 = this;
       return /*#__PURE__*/_regenerator().m(function _callee349() {
-        var _a, _b, _c, _iterator120, _step120, playlist, _iterator121, _step121, entry, _t250, _t251;
+        var _a, _b, _c, _iterator118, _step118, playlist, _iterator119, _step119, entry, _t250, _t251;
         return _regenerator().w(function (_context349) {
           while (1) switch (_context349.p = _context349.n) {
             case 0:
-              _iterator120 = _createForOfIteratorHelper(_this4.committed);
+              _iterator118 = _createForOfIteratorHelper(_this4.committed);
               _context349.p = 1;
-              _iterator120.s();
+              _iterator118.s();
             case 2:
-              if ((_step120 = _iterator120.n()).done) {
+              if ((_step118 = _iterator118.n()).done) {
                 _context349.n = 12;
                 break;
               }
-              playlist = _step120.value;
+              playlist = _step118.value;
               return _context349.d(_regeneratorValues(__yieldStar(__yieldStar2(Object.values((_a = playlist.trackSnapshots) != null ? _a : {})))), 3);
             case 3:
-              _iterator121 = _createForOfIteratorHelper((_c = (_b = playlist.imported) == null ? void 0 : _b.entries) != null ? _c : []);
+              _iterator119 = _createForOfIteratorHelper((_c = (_b = playlist.imported) == null ? void 0 : _b.entries) != null ? _c : []);
               _context349.p = 4;
-              _iterator121.s();
+              _iterator119.s();
             case 5:
-              if ((_step121 = _iterator121.n()).done) {
+              if ((_step119 = _iterator119.n()).done) {
                 _context349.n = 8;
                 break;
               }
-              entry = _step121.value;
+              entry = _step119.value;
               if (!entry.manualBinding) {
                 _context349.n = 6;
                 break;
@@ -33148,10 +33079,10 @@ var TwilightPortableCore = function (exports) {
             case 9:
               _context349.p = 9;
               _t250 = _context349.v;
-              _iterator121.e(_t250);
+              _iterator119.e(_t250);
             case 10:
               _context349.p = 10;
-              _iterator121.f();
+              _iterator119.f();
               return _context349.f(10);
             case 11:
               _context349.n = 2;
@@ -33162,10 +33093,10 @@ var TwilightPortableCore = function (exports) {
             case 13:
               _context349.p = 13;
               _t251 = _context349.v;
-              _iterator120.e(_t251);
+              _iterator118.e(_t251);
             case 14:
               _context349.p = 14;
-              _iterator120.f();
+              _iterator118.f();
               return _context349.f(14);
             case 15:
               return _context349.a(2);
@@ -33177,32 +33108,32 @@ var TwilightPortableCore = function (exports) {
     librarySourceTracks() {
       var _this5 = this;
       return /*#__PURE__*/_regenerator().m(function _callee350() {
-        var _a, _b, _iterator122, _step122, playlist, _iterator123, _step123, entry, track, _iterator124, _step124, id2, _track4, _t252, _t253, _t254;
+        var _a, _b, _iterator120, _step120, playlist, _iterator121, _step121, entry, track, _iterator122, _step122, id2, _track4, _t252, _t253, _t254;
         return _regenerator().w(function (_context350) {
           while (1) switch (_context350.p = _context350.n) {
             case 0:
-              _iterator122 = _createForOfIteratorHelper(_this5.committed);
+              _iterator120 = _createForOfIteratorHelper(_this5.committed);
               _context350.p = 1;
-              _iterator122.s();
+              _iterator120.s();
             case 2:
-              if ((_step122 = _iterator122.n()).done) {
+              if ((_step120 = _iterator120.n()).done) {
                 _context350.n = 18;
                 break;
               }
-              playlist = _step122.value;
+              playlist = _step120.value;
               if (!playlist.imported) {
                 _context350.n = 10;
                 break;
               }
-              _iterator123 = _createForOfIteratorHelper(playlist.imported.entries);
+              _iterator121 = _createForOfIteratorHelper(playlist.imported.entries);
               _context350.p = 3;
-              _iterator123.s();
+              _iterator121.s();
             case 4:
-              if ((_step123 = _iterator123.n()).done) {
+              if ((_step121 = _iterator121.n()).done) {
                 _context350.n = 6;
                 break;
               }
-              entry = _step123.value;
+              entry = _step121.value;
               track = (_a = entry.manualBinding) != null ? _a : entry.resolution.track;
               if (!track) {
                 _context350.n = 5;
@@ -33219,24 +33150,24 @@ var TwilightPortableCore = function (exports) {
             case 7:
               _context350.p = 7;
               _t252 = _context350.v;
-              _iterator123.e(_t252);
+              _iterator121.e(_t252);
             case 8:
               _context350.p = 8;
-              _iterator123.f();
+              _iterator121.f();
               return _context350.f(8);
             case 9:
               _context350.n = 17;
               break;
             case 10:
-              _iterator124 = _createForOfIteratorHelper(playlist.trackIds);
+              _iterator122 = _createForOfIteratorHelper(playlist.trackIds);
               _context350.p = 11;
-              _iterator124.s();
+              _iterator122.s();
             case 12:
-              if ((_step124 = _iterator124.n()).done) {
+              if ((_step122 = _iterator122.n()).done) {
                 _context350.n = 14;
                 break;
               }
-              id2 = _step124.value;
+              id2 = _step122.value;
               _track4 = (_b = playlist.trackSnapshots) == null ? void 0 : _b[id2];
               if (!_track4) {
                 _context350.n = 13;
@@ -33253,10 +33184,10 @@ var TwilightPortableCore = function (exports) {
             case 15:
               _context350.p = 15;
               _t253 = _context350.v;
-              _iterator124.e(_t253);
+              _iterator122.e(_t253);
             case 16:
               _context350.p = 16;
-              _iterator124.f();
+              _iterator122.f();
               return _context350.f(16);
             case 17:
               _context350.n = 2;
@@ -33267,10 +33198,10 @@ var TwilightPortableCore = function (exports) {
             case 19:
               _context350.p = 19;
               _t254 = _context350.v;
-              _iterator122.e(_t254);
+              _iterator120.e(_t254);
             case 20:
               _context350.p = 20;
-              _iterator122.f();
+              _iterator120.f();
               return _context350.f(20);
             case 21:
               return _context350.a(2);
@@ -33596,7 +33527,7 @@ var TwilightPortableCore = function (exports) {
     }
     savePreview(preview, command, signal) {
       return this.enqueue(() => __async$a(this, null, /*#__PURE__*/_regenerator().m(function _callee363() {
-        var c, id2, target, imported, saved, buckets, _iterator125, _step125, entry, key, bucket, _iterator126, _step126, _entry, _bucket, matched;
+        var c, id2, target, imported, saved, buckets, _iterator123, _step123, entry, key, bucket, _iterator124, _step124, _entry, _bucket, matched;
         return _regenerator().w(function (_context363) {
           while (1) switch (_context363.n) {
             case 0:
@@ -33627,10 +33558,10 @@ var TwilightPortableCore = function (exports) {
               }, command.target.overwrite);
               saved = this.playlists.value.find(p => p.id === id2).imported;
               buckets = /* @__PURE__ */new Map();
-              _iterator125 = _createForOfIteratorHelper(imported.entries);
+              _iterator123 = _createForOfIteratorHelper(imported.entries);
               try {
-                for (_iterator125.s(); !(_step125 = _iterator125.n()).done;) {
-                  entry = _step125.value;
+                for (_iterator123.s(); !(_step123 = _iterator123.n()).done;) {
+                  entry = _step123.value;
                   key = importSongKey(entry.original), bucket = buckets.get(key);
                   if (bucket) bucket.entries.push(entry);else buckets.set(key, {
                     entries: [entry],
@@ -33638,23 +33569,23 @@ var TwilightPortableCore = function (exports) {
                   });
                 }
               } catch (err) {
-                _iterator125.e(err);
+                _iterator123.e(err);
               } finally {
-                _iterator125.f();
+                _iterator123.f();
               }
-              _iterator126 = _createForOfIteratorHelper(saved.entries);
+              _iterator124 = _createForOfIteratorHelper(saved.entries);
               try {
-                for (_iterator126.s(); !(_step126 = _iterator126.n()).done;) {
-                  _entry = _step126.value;
+                for (_iterator124.s(); !(_step124 = _iterator124.n()).done;) {
+                  _entry = _step124.value;
                   _bucket = buckets.get(importSongKey(_entry.original));
                   matched = _bucket && _bucket.next < _bucket.entries.length ? _bucket.entries[_bucket.next++] : void 0;
                   if (matched == null ? void 0 : matched.manualBinding) c.bindExternalEntry(id2, _entry.entryId, matched.manualBinding);
                   if (matched && (matched.manualBinding || _entry.resolution.state === "pending")) c.applyExternalResolution(id2, saved.generation, _entry.entryId, _entry.revision + (matched.manualBinding ? 1 : 0), matched.resolution);
                 }
               } catch (err) {
-                _iterator126.e(err);
+                _iterator124.e(err);
               } finally {
-                _iterator126.f();
+                _iterator124.f();
               }
               _context363.n = 3;
               break;
@@ -33853,7 +33784,7 @@ var TwilightPortableCore = function (exports) {
     }
     exportDocument(id2, revision2, format, signal) {
       return __async$a(this, null, /*#__PURE__*/_regenerator().m(function _callee368() {
-        var writer, versionsRevision, offset, total, contentRevision, _yield$this$views$rec, page2, _iterator127, _step127, record2;
+        var writer, versionsRevision, offset, total, contentRevision, _yield$this$views$rec, page2, _iterator125, _step125, record2;
         return _regenerator().w(function (_context368) {
           while (1) switch (_context368.n) {
             case 0:
@@ -33875,16 +33806,16 @@ var TwilightPortableCore = function (exports) {
               _yield$this$views$rec = _context368.v;
               page2 = _yield$this$views$rec.page;
               contentRevision = page2.revision;
-              _iterator127 = _createForOfIteratorHelper(page2.tracks);
+              _iterator125 = _createForOfIteratorHelper(page2.tracks);
               try {
-                for (_iterator127.s(); !(_step127 = _iterator127.n()).done;) {
-                  record2 = _step127.value;
+                for (_iterator125.s(); !(_step125 = _iterator125.n()).done;) {
+                  record2 = _step125.value;
                   writer.append(libraryTrack(record2));
                 }
               } catch (err) {
-                _iterator127.e(err);
+                _iterator125.e(err);
               } finally {
-                _iterator127.f();
+                _iterator125.f();
               }
               offset += page2.tracks.length;
               total = page2.total;
@@ -33918,7 +33849,7 @@ var TwilightPortableCore = function (exports) {
     }
     importDocument(id2, revision2, fileName, contents, signal) {
       return this.enqueue(() => __async$a(this, null, /*#__PURE__*/_regenerator().m(function _callee369() {
-        var playlist, _iterator128, _step128, track, result;
+        var playlist, _iterator126, _step126, track, result;
         return _regenerator().w(function (_context369) {
           while (1) switch (_context369.p = _context369.n) {
             case 0:
@@ -33939,16 +33870,16 @@ var TwilightPortableCore = function (exports) {
               return this.options.loadJsonLibrary();
             case 2:
               this.tracks.value = _context369.v.tracks;
-              _iterator128 = _createForOfIteratorHelper(this.tracks.value);
+              _iterator126 = _createForOfIteratorHelper(this.tracks.value);
               try {
-                for (_iterator128.s(); !(_step128 = _iterator128.n()).done;) {
-                  track = _step128.value;
+                for (_iterator126.s(); !(_step126 = _iterator126.n()).done;) {
+                  track = _step126.value;
                   this.trackById.set(track.id, track);
                 }
               } catch (err) {
-                _iterator128.e(err);
+                _iterator126.e(err);
               } finally {
-                _iterator128.f();
+                _iterator126.f();
               }
             case 3:
               _context369.p = 3;
@@ -33984,7 +33915,7 @@ var TwilightPortableCore = function (exports) {
     }
     entries(id2, revision2, offset = 0, limit = 200) {
       return __async$a(this, null, /*#__PURE__*/_regenerator().m(function _callee370() {
-        var _a, _b, _c, playlist, configured, ids, local, _iterator129, _step129, entry, _t260, _t261, _t262, _t263, _t264, _t265;
+        var _a, _b, _c, playlist, configured, ids, local, _iterator127, _step127, entry, _t260, _t261, _t262, _t263, _t264, _t265;
         return _regenerator().w(function (_context370) {
           while (1) switch (_context370.n) {
             case 0:
@@ -34047,16 +33978,16 @@ var TwilightPortableCore = function (exports) {
               _t260 = new _t263(_t265);
             case 7:
               local = _t260;
-              _iterator129 = _createForOfIteratorHelper(configured);
+              _iterator127 = _createForOfIteratorHelper(configured);
               try {
-                for (_iterator129.s(); !(_step129 = _iterator129.n()).done;) {
-                  entry = _step129.value;
+                for (_iterator127.s(); !(_step127 = _iterator127.n()).done;) {
+                  entry = _step127.value;
                   entry.track = (_a = local.get(entry.id)) != null ? _a : entry.track;
                 }
               } catch (err) {
-                _iterator129.e(err);
+                _iterator127.e(err);
               } finally {
-                _iterator129.f();
+                _iterator127.f();
               }
             case 8:
               this.fence(revision2);
@@ -34195,7 +34126,7 @@ var TwilightPortableCore = function (exports) {
     }
     importFromPlugin(request) {
       return this.enqueue(() => __async$a(this, null, /*#__PURE__*/_regenerator().m(function _callee375() {
-        var _iterator130, _step130, track, result;
+        var _iterator128, _step128, track, result;
         return _regenerator().w(function (_context375) {
           while (1) switch (_context375.p = _context375.n) {
             case 0:
@@ -34208,16 +34139,16 @@ var TwilightPortableCore = function (exports) {
             case 1:
               this.tracks.value = _context375.v.tracks;
               this.trackById.clear();
-              _iterator130 = _createForOfIteratorHelper(this.tracks.value);
+              _iterator128 = _createForOfIteratorHelper(this.tracks.value);
               try {
-                for (_iterator130.s(); !(_step130 = _iterator130.n()).done;) {
-                  track = _step130.value;
+                for (_iterator128.s(); !(_step128 = _iterator128.n()).done;) {
+                  track = _step128.value;
                   this.trackById.set(track.id, track);
                 }
               } catch (err) {
-                _iterator130.e(err);
+                _iterator128.e(err);
               } finally {
-                _iterator130.f();
+                _iterator128.f();
               }
             case 2:
               _context375.p = 2;
@@ -34318,17 +34249,17 @@ var TwilightPortableCore = function (exports) {
       _entries = _c.entries,
       metadata = __objRest(_c, ["entries"]);
     var counts = {};
-    var _iterator131 = _createForOfIteratorHelper(imported.entries),
-      _step131;
+    var _iterator129 = _createForOfIteratorHelper(imported.entries),
+      _step129;
     try {
-      for (_iterator131.s(); !(_step131 = _iterator131.n()).done;) {
-        var entry = _step131.value;
+      for (_iterator129.s(); !(_step129 = _iterator129.n()).done;) {
+        var entry = _step129.value;
         counts[entry.resolution.state] = ((_d = counts[entry.resolution.state]) != null ? _d : 0) + 1;
       }
     } catch (err) {
-      _iterator131.e(err);
+      _iterator129.e(err);
     } finally {
-      _iterator131.f();
+      _iterator129.f();
     }
     return __spreadProps(__spreadValues({}, row), {
       cover: playlist.cover,
@@ -34613,20 +34544,20 @@ var TwilightPortableCore = function (exports) {
     }
     disconnect(clientId) {
       return __async$9(this, null, /*#__PURE__*/_regenerator().m(function _callee383() {
-        var work, _iterator132, _step132, stage, _t269;
+        var work, _iterator130, _step130, stage, _t269;
         return _regenerator().w(function (_context383) {
           while (1) switch (_context383.p = _context383.n) {
             case 0:
               work = [];
-              _iterator132 = _createForOfIteratorHelper(this.stages.values());
+              _iterator130 = _createForOfIteratorHelper(this.stages.values());
               _context383.p = 1;
-              _iterator132.s();
+              _iterator130.s();
             case 2:
-              if ((_step132 = _iterator132.n()).done) {
+              if ((_step130 = _iterator130.n()).done) {
                 _context383.n = 5;
                 break;
               }
-              stage = _step132.value;
+              stage = _step130.value;
               if (!(stage.clientId !== clientId || stage.committing)) {
                 _context383.n = 3;
                 break;
@@ -34644,10 +34575,10 @@ var TwilightPortableCore = function (exports) {
             case 6:
               _context383.p = 6;
               _t269 = _context383.v;
-              _iterator132.e(_t269);
+              _iterator130.e(_t269);
             case 7:
               _context383.p = 7;
-              _iterator132.f();
+              _iterator130.f();
               return _context383.f(7);
             case 8:
               _context383.n = 9;
@@ -34660,13 +34591,13 @@ var TwilightPortableCore = function (exports) {
     }
     shutdown() {
       return __async$9(this, null, /*#__PURE__*/_regenerator().m(function _callee384() {
-        var stages, _i36, _stages, stage;
+        var stages, _i33, _stages, stage;
         return _regenerator().w(function (_context384) {
           while (1) switch (_context384.n) {
             case 0:
               stages = [...this.stages.values()];
-              for (_i36 = 0, _stages = stages; _i36 < _stages.length; _i36++) {
-                stage = _stages[_i36];
+              for (_i33 = 0, _stages = stages; _i33 < _stages.length; _i33++) {
+                stage = _stages[_i33];
                 if (!stage.committing) stage.controller.abort(new Error("Core is shutting down"));
               }
               _context384.n = 1;
@@ -34717,11 +34648,11 @@ var TwilightPortableCore = function (exports) {
       var _a, _b, _c;
       if (!cached.symSpell) {
         var symSpell = new SymSpellIndex();
-        var _iterator133 = _createForOfIteratorHelper(tracks2),
-          _step133;
+        var _iterator131 = _createForOfIteratorHelper(tracks2),
+          _step131;
         try {
-          for (_iterator133.s(); !(_step133 = _iterator133.n()).done;) {
-            var track = _step133.value;
+          for (_iterator131.s(); !(_step131 = _iterator131.n()).done;) {
+            var track = _step131.value;
             symSpell.addTrack({
               title: ((_a = track.title) != null ? _a : "").trim(),
               artist: ((_b = track.artist) != null ? _b : "").trim(),
@@ -34729,9 +34660,9 @@ var TwilightPortableCore = function (exports) {
             });
           }
         } catch (err) {
-          _iterator133.e(err);
+          _iterator131.e(err);
         } finally {
-          _iterator133.f();
+          _iterator131.f();
         }
         cached.symSpell = symSpell;
       }
@@ -34773,34 +34704,34 @@ var TwilightPortableCore = function (exports) {
         var matched = [];
         if (!pq.isMultiToken) {
           var q = pq.fullNormalized;
-          var _iterator134 = _createForOfIteratorHelper(cached.entries),
-            _step134;
+          var _iterator132 = _createForOfIteratorHelper(cached.entries),
+            _step132;
           try {
-            for (_iterator134.s(); !(_step134 = _iterator134.n()).done;) {
-              var entry = _step134.value;
+            for (_iterator132.s(); !(_step132 = _iterator132.n()).done;) {
+              var entry = _step132.value;
               if (entry.text.includes(q)) matched.push(entry);
             }
           } catch (err) {
-            _iterator134.e(err);
+            _iterator132.e(err);
           } finally {
-            _iterator134.f();
+            _iterator132.f();
           }
         } else {
-          var tokens = pq.tokens;
+          var tokens2 = pq.tokens;
           var _loop10 = function (_entry2) {
-            if (tokens.every(token2 => _entry2.text.includes(token2))) matched.push(_entry2);
+            if (tokens2.every(token2 => _entry2.text.includes(token2))) matched.push(_entry2);
           };
-          var _iterator135 = _createForOfIteratorHelper(cached.entries),
-            _step135;
+          var _iterator133 = _createForOfIteratorHelper(cached.entries),
+            _step133;
           try {
-            for (_iterator135.s(); !(_step135 = _iterator135.n()).done;) {
-              var _entry2 = _step135.value;
+            for (_iterator133.s(); !(_step133 = _iterator133.n()).done;) {
+              var _entry2 = _step133.value;
               _loop10(_entry2);
             }
           } catch (err) {
-            _iterator135.e(err);
+            _iterator133.e(err);
           } finally {
-            _iterator135.f();
+            _iterator133.f();
           }
         }
         return matched;
@@ -34847,8 +34778,8 @@ var TwilightPortableCore = function (exports) {
       }
       var end = Math.min(total, offset + limit);
       var items = [];
-      for (var _i37 = offset; _i37 < end; _i37++) {
-        items.push(scored[_i37].entry.item);
+      for (var _i34 = offset; _i34 < end; _i34++) {
+        items.push(scored[_i34].entry.item);
       }
       return {
         items,
@@ -34889,13 +34820,13 @@ var TwilightPortableCore = function (exports) {
       }
       if (matchedIndices.length === 0 && preparedQuery.tokens.some(token2 => getMaxSymSpellTolerance(token2) > 0)) {
         var symSpell = new SymSpellIndex();
-        var _iterator136 = _createForOfIteratorHelper(entries),
-          _step136;
+        var _iterator134 = _createForOfIteratorHelper(entries),
+          _step134;
         try {
-          for (_iterator136.s(); !(_step136 = _iterator136.n()).done;) {
-            var _step136$value = _step136.value,
-              _profileName = _step136$value.profileName,
-              _entry3 = _step136$value.entry;
+          for (_iterator134.s(); !(_step134 = _iterator134.n()).done;) {
+            var _step134$value = _step134.value,
+              _profileName = _step134$value.profileName,
+              _entry3 = _step134$value.entry;
             var metadata = _entry3.metadata;
             symSpell.addTrack({
               title: (_a = metadata == null ? void 0 : metadata.title) != null ? _a : _entry3.name.replace(/\.[^.]+$/, ""),
@@ -34904,28 +34835,28 @@ var TwilightPortableCore = function (exports) {
             });
           }
         } catch (err) {
-          _iterator136.e(err);
+          _iterator134.e(err);
         } finally {
-          _iterator136.f();
+          _iterator134.f();
         }
         var suggestion = symSpell.suggestQuery(query2);
         if (suggestion) {
           preparedQuery = prepareSearchQuery(suggestion.correctedQuery, suggestion.penaltyFactor);
           matchedIndices = [];
-          for (var _i38 = 0; _i38 < entries.length; _i38++) {
-            var _entries$_i = entries[_i38],
+          for (var _i35 = 0; _i35 < entries.length; _i35++) {
+            var _entries$_i = entries[_i35],
               _profileName2 = _entries$_i.profileName,
               _entry4 = _entries$_i.entry;
             if (matchesNetworkEntry(_profileName2, _entry4, preparedQuery)) {
-              matchedIndices.push(_i38);
+              matchedIndices.push(_i35);
             }
           }
         }
       }
       var total = matchedIndices.length;
       var end = Math.min(total, offset + limit);
-      for (var _i39 = offset; _i39 < end; _i39++) {
-        var _entries$matchedIndic = entries[matchedIndices[_i39]],
+      for (var _i36 = offset; _i36 < end; _i36++) {
+        var _entries$matchedIndic = entries[matchedIndices[_i36]],
           _profileName3 = _entries$matchedIndic.profileName,
           _entry5 = _entries$matchedIndic.entry;
         var _metadata = _entry5.metadata;
@@ -34993,7 +34924,7 @@ var TwilightPortableCore = function (exports) {
       toSearchItem = sources.toSearchItem;
     function unifiedSearchSongs(options) {
       return __async$8(this, null, /*#__PURE__*/_regenerator().m(function _callee386() {
-        var _a, _b, _c, _d, _e, _f, query2, limit, offset, local, network, health, total, hasMore, providerItems, rawItems, preparedQuery, logicalItems, isPreferred, scoreTrack, groupMetaByTrack, groupMeta, _iterator137, _step137, group, preferred, maxScore, _iterator138, _step138, variant, s, meta, _iterator139, _step139, _variant, items, _t271;
+        var _a, _b, _c, _d, _e, _f, query2, limit, offset, local, network, health, total, hasMore, providerItems, rawItems, preparedQuery, logicalItems, isPreferred, scoreTrack, groupMetaByTrack, groupMeta, _iterator135, _step135, group, preferred, maxScore, _iterator136, _step136, variant, s, meta, _iterator137, _step137, _variant, items, _t271;
         return _regenerator().w(function (_context386) {
           while (1) switch (_context386.n) {
             case 0:
@@ -35113,46 +35044,46 @@ var TwilightPortableCore = function (exports) {
               };
               groupMetaByTrack = /* @__PURE__ */new Map();
               groupMeta = /* @__PURE__ */new Map();
-              _iterator137 = _createForOfIteratorHelper(logicalItems);
+              _iterator135 = _createForOfIteratorHelper(logicalItems);
               try {
-                for (_iterator137.s(); !(_step137 = _iterator137.n()).done;) {
-                  group = _step137.value;
+                for (_iterator135.s(); !(_step135 = _iterator135.n()).done;) {
+                  group = _step135.value;
                   preferred = false;
                   maxScore = -Infinity;
-                  _iterator138 = _createForOfIteratorHelper(group.variants);
+                  _iterator136 = _createForOfIteratorHelper(group.variants);
                   try {
-                    for (_iterator138.s(); !(_step138 = _iterator138.n()).done;) {
-                      variant = _step138.value;
+                    for (_iterator136.s(); !(_step136 = _iterator136.n()).done;) {
+                      variant = _step136.value;
                       if (isPreferred(variant.track)) preferred = true;
                       s = scoreTrack(variant.track);
                       if (s > maxScore) maxScore = s;
                     }
                   } catch (err) {
-                    _iterator138.e(err);
+                    _iterator136.e(err);
                   } finally {
-                    _iterator138.f();
+                    _iterator136.f();
                   }
                   meta = {
                     preferred,
                     score: Number.isFinite(maxScore) ? maxScore : 0
                   };
                   groupMeta.set(group, meta);
-                  _iterator139 = _createForOfIteratorHelper(group.variants);
+                  _iterator137 = _createForOfIteratorHelper(group.variants);
                   try {
-                    for (_iterator139.s(); !(_step139 = _iterator139.n()).done;) {
-                      _variant = _step139.value;
+                    for (_iterator137.s(); !(_step137 = _iterator137.n()).done;) {
+                      _variant = _step137.value;
                       groupMetaByTrack.set(_variant.track, meta);
                     }
                   } catch (err) {
-                    _iterator139.e(err);
+                    _iterator137.e(err);
                   } finally {
-                    _iterator139.f();
+                    _iterator137.f();
                   }
                 }
               } catch (err) {
-                _iterator137.e(err);
+                _iterator135.e(err);
               } finally {
-                _iterator137.f();
+                _iterator135.f();
               }
               logicalItems.sort((left, right) => {
                 var leftMeta = groupMeta.get(left);
@@ -35228,7 +35159,7 @@ var TwilightPortableCore = function (exports) {
   };
   function searchUnifiedCollections(options) {
     return __async$7(this, null, /*#__PURE__*/_regenerator().m(function _callee389() {
-      var _a, assertActive, sources, total, results, successes, errors, _loop11, index, skip, remaining, windows, _loop12, _ret4, _i40, _sources2, source, pages, items, _index2, page2, message;
+      var _a, assertActive, sources, total, results, successes, errors, _loop11, index, skip, remaining, windows, _loop12, _ret4, _i37, _sources, source, pages, items, _index2, page2, message;
       return _regenerator().w(function (_context389) {
         while (1) switch (_context389.n) {
           case 0:
@@ -35326,13 +35257,13 @@ var TwilightPortableCore = function (exports) {
                 }
               }, _callee388);
             });
-            _i40 = 0, _sources2 = sources;
+            _i37 = 0, _sources = sources;
           case 6:
-            if (!(_i40 < _sources2.length)) {
+            if (!(_i37 < _sources.length)) {
               _context389.n = 10;
               break;
             }
-            source = _sources2[_i40];
+            source = _sources[_i37];
             return _context389.d(_regeneratorValues(_loop12()), 7);
           case 7:
             _ret4 = _context389.v;
@@ -35348,7 +35279,7 @@ var TwilightPortableCore = function (exports) {
             }
             return _context389.a(3, 9);
           case 9:
-            _i40++;
+            _i37++;
             _context389.n = 6;
             break;
           case 10:
@@ -35416,11 +35347,11 @@ var TwilightPortableCore = function (exports) {
     if (typeof value !== "string") return fallback;
     var separators = [];
     var seen = /* @__PURE__ */new Set();
-    var _iterator140 = _createForOfIteratorHelper(value),
-      _step140;
+    var _iterator138 = _createForOfIteratorHelper(value),
+      _step138;
     try {
-      for (_iterator140.s(); !(_step140 = _iterator140.n()).done;) {
-        var separator = _step140.value;
+      for (_iterator138.s(); !(_step138 = _iterator138.n()).done;) {
+        var separator = _step138.value;
         if (separator === "\r" || separator === "\n" || separator === "	") continue;
         if (seen.has(separator)) continue;
         seen.add(separator);
@@ -35428,9 +35359,9 @@ var TwilightPortableCore = function (exports) {
         if (separators.length >= MAX_GENRE_SEPARATOR_COUNT) break;
       }
     } catch (err) {
-      _iterator140.e(err);
+      _iterator138.e(err);
     } finally {
-      _iterator140.f();
+      _iterator138.f();
     }
     return separators.length > 0 ? separators.join("") : fallback;
   }
@@ -35450,11 +35381,11 @@ var TwilightPortableCore = function (exports) {
       seen.add(normalized);
       values.push(genre);
     }
-    var _iterator141 = _createForOfIteratorHelper(source),
-      _step141;
+    var _iterator139 = _createForOfIteratorHelper(source),
+      _step139;
     try {
-      for (_iterator141.s(); !(_step141 = _iterator141.n()).done;) {
-        var character = _step141.value;
+      for (_iterator139.s(); !(_step139 = _iterator139.n()).done;) {
+        var character = _step139.value;
         if (separatorSet.has(character)) {
           appendCurrent();
         } else {
@@ -35462,9 +35393,9 @@ var TwilightPortableCore = function (exports) {
         }
       }
     } catch (err) {
-      _iterator141.e(err);
+      _iterator139.e(err);
     } finally {
-      _iterator141.f();
+      _iterator139.f();
     }
     appendCurrent();
     return values;
@@ -35487,46 +35418,46 @@ var TwilightPortableCore = function (exports) {
       if (!group.cover && track.cover) group.cover = track.cover;
       if (!group.coverSource && track.coverSource) group.coverSource = track.coverSource;
     }
-    var _iterator142 = _createForOfIteratorHelper(tracks2),
-      _step142;
+    var _iterator140 = _createForOfIteratorHelper(tracks2),
+      _step140;
     try {
-      for (_iterator142.s(); !(_step142 = _iterator142.n()).done;) {
-        var track = _step142.value;
-        var _iterator145 = _createForOfIteratorHelper(libraryArtistNames(track)),
-          _step145;
+      for (_iterator140.s(); !(_step140 = _iterator140.n()).done;) {
+        var track = _step140.value;
+        var _iterator143 = _createForOfIteratorHelper(libraryArtistNames(track)),
+          _step143;
         try {
-          for (_iterator145.s(); !(_step145 = _iterator145.n()).done;) {
-            var artistName = _step145.value;
+          for (_iterator143.s(); !(_step143 = _iterator143.n()).done;) {
+            var artistName = _step143.value;
             addToGroup(artistMap, artistName, track);
           }
         } catch (err) {
-          _iterator145.e(err);
+          _iterator143.e(err);
         } finally {
-          _iterator145.f();
+          _iterator143.f();
         }
         addToGroup(albumMap, getAlbumIdentity(track), track, track.albumArtist || track.artist);
         var genreNames = splitGenreValues(track.genre, genreSeparators);
         if (genreNames.length === 0) {
           addToGroup(genreMap, "未知流派", track);
         } else {
-          var _iterator146 = _createForOfIteratorHelper(genreNames),
-            _step146;
+          var _iterator144 = _createForOfIteratorHelper(genreNames),
+            _step144;
           try {
-            for (_iterator146.s(); !(_step146 = _iterator146.n()).done;) {
-              var genreName = _step146.value;
+            for (_iterator144.s(); !(_step144 = _iterator144.n()).done;) {
+              var genreName = _step144.value;
               addToGroup(genreMap, genreName, track);
             }
           } catch (err) {
-            _iterator146.e(err);
+            _iterator144.e(err);
           } finally {
-            _iterator146.f();
+            _iterator144.f();
           }
         }
       }
     } catch (err) {
-      _iterator142.e(err);
+      _iterator140.e(err);
     } finally {
-      _iterator142.f();
+      _iterator140.f();
     }
     function toNamedCollections(groups) {
       return Array.from(groups.entries()).map(([name, group]) => __spreadValues({
@@ -35538,7 +35469,7 @@ var TwilightPortableCore = function (exports) {
         coverSource: group.coverSource
       } : {})).sort((a, b) => a.name.localeCompare(b.name, "zh"));
     }
-    var artists = toNamedCollections(artistMap);
+    var artists2 = toNamedCollections(artistMap);
     var mergedAlbumMap = mergeAlbumGroupsByReleaseEvidence(albumMap);
     var albums = Array.from(mergedAlbumMap.entries()).map(([id2, group]) => {
       var _a, _b, _c;
@@ -35558,7 +35489,7 @@ var TwilightPortableCore = function (exports) {
       var _a, _b;
       return a.name.localeCompare(b.name, "zh") || ((_a = a.id) != null ? _a : "").localeCompare((_b = b.id) != null ? _b : "");
     });
-    var genres = toNamedCollections(genreMap);
+    var genres2 = toNamedCollections(genreMap);
     var configuredFolderPaths = deduplicateLibraryPaths([...folderPaths]);
     var folderGroups = /* @__PURE__ */new Map();
     var ensureFolderGroup = folderPath => {
@@ -35577,42 +35508,42 @@ var TwilightPortableCore = function (exports) {
       if (!group.cover && track.cover) group.cover = track.cover;
       if (!group.coverSource && track.coverSource) group.coverSource = track.coverSource;
     };
-    var _iterator143 = _createForOfIteratorHelper(configuredFolderPaths),
-      _step143;
+    var _iterator141 = _createForOfIteratorHelper(configuredFolderPaths),
+      _step141;
     try {
-      for (_iterator143.s(); !(_step143 = _iterator143.n()).done;) {
-        var root = _step143.value;
+      for (_iterator141.s(); !(_step141 = _iterator141.n()).done;) {
+        var root = _step141.value;
         ensureFolderGroup(root);
       }
     } catch (err) {
-      _iterator143.e(err);
+      _iterator141.e(err);
     } finally {
-      _iterator143.f();
+      _iterator141.f();
     }
-    var _iterator144 = _createForOfIteratorHelper(tracks2),
-      _step144;
+    var _iterator142 = _createForOfIteratorHelper(tracks2),
+      _step142;
     try {
-      for (_iterator144.s(); !(_step144 = _iterator144.n()).done;) {
-        var _track5 = _step144.value;
+      for (_iterator142.s(); !(_step142 = _iterator142.n()).done;) {
+        var _track5 = _step142.value;
         var directory = getCollectionDirectory(_track5.filePath, _track5.dir, configuredFolderPaths);
-        var _iterator147 = _createForOfIteratorHelper(getCollectionAncestors(directory, configuredFolderPaths)),
-          _step147;
+        var _iterator145 = _createForOfIteratorHelper(getCollectionAncestors(directory, configuredFolderPaths)),
+          _step145;
         try {
-          for (_iterator147.s(); !(_step147 = _iterator147.n()).done;) {
-            var ancestor = _step147.value;
+          for (_iterator145.s(); !(_step145 = _iterator145.n()).done;) {
+            var ancestor = _step145.value;
             ensureFolderGroup(ancestor);
             addTrackToFolderGroup(folderGroups.get(normalizeLibraryPath(ancestor)), _track5);
           }
         } catch (err) {
-          _iterator147.e(err);
+          _iterator145.e(err);
         } finally {
-          _iterator147.f();
+          _iterator145.f();
         }
       }
     } catch (err) {
-      _iterator144.e(err);
+      _iterator142.e(err);
     } finally {
-      _iterator144.f();
+      _iterator142.f();
     }
     var folders = [...folderGroups.values()].map(({
       folderPath,
@@ -35636,9 +35567,9 @@ var TwilightPortableCore = function (exports) {
       return a.name.localeCompare(b.name, "zh") || ((_a = a.path) != null ? _a : "").localeCompare((_b = b.path) != null ? _b : "");
     });
     return {
-      artists,
+      artists: artists2,
       albums,
-      genres,
+      genres: genres2,
       folders
     };
   }
@@ -36050,7 +35981,7 @@ var TwilightPortableCore = function (exports) {
               fence();
               localSource = {
                 search: (text22, limit, offset) => __async$5(this, null, /*#__PURE__*/_regenerator().m(function _callee396() {
-                  var unified, page2, library, q, items, total, _iterator148, _step148, track, preferences, found, _t274;
+                  var unified, page2, library, q, items, total, _iterator146, _step146, track, preferences, found, _t274;
                   return _regenerator().w(function (_context396) {
                     while (1) switch (_context396.p = _context396.n) {
                       case 0:
@@ -36083,15 +36014,15 @@ var TwilightPortableCore = function (exports) {
                         q = normalizeSearchText(text22);
                         items = [];
                         total = 0;
-                        _iterator148 = _createForOfIteratorHelper(library.tracks);
+                        _iterator146 = _createForOfIteratorHelper(library.tracks);
                         _context396.p = 4;
-                        _iterator148.s();
+                        _iterator146.s();
                       case 5:
-                        if ((_step148 = _iterator148.n()).done) {
+                        if ((_step146 = _iterator146.n()).done) {
                           _context396.n = 8;
                           break;
                         }
-                        track = _step148.value;
+                        track = _step146.value;
                         if (getTrackSearchBlob(track).includes(q)) {
                           _context396.n = 6;
                           break;
@@ -36112,10 +36043,10 @@ var TwilightPortableCore = function (exports) {
                       case 9:
                         _context396.p = 9;
                         _t274 = _context396.v;
-                        _iterator148.e(_t274);
+                        _iterator146.e(_t274);
                       case 10:
                         _context396.p = 10;
-                        _iterator148.f();
+                        _iterator146.f();
                         return _context396.f(10);
                       case 11:
                         page2 = {
@@ -36337,8 +36268,8 @@ var TwilightPortableCore = function (exports) {
         };
       },
       _ret5;
-    for (var _i41 = 0, _arr15 = ["frameOnset", "frameLowDb"]; _i41 < _arr15.length; _i41++) {
-      var field = _arr15[_i41];
+    for (var _i38 = 0, _arr13 = ["frameOnset", "frameLowDb"]; _i38 < _arr13.length; _i38++) {
+      var field = _arr13[_i38];
       _ret5 = _loop13(field);
       if (_ret5) return _ret5.v;
     }
@@ -36476,7 +36407,7 @@ var TwilightPortableCore = function (exports) {
     }
     applyEdit(request, signal, owned) {
       var work = this.pending.then(() => this.options.serialize(() => __async$4(this, null, /*#__PURE__*/_regenerator().m(function _callee402() {
-        var repository, check, previous, _i42, _Object$keys7, key, patch, normalized, paths, authorized, next, autoMixChanged, accepted, _t278, _t279;
+        var repository, check, previous, _i39, _Object$keys7, key, patch, normalized, paths, authorized, next, autoMixChanged, accepted, _t278, _t279;
         return _regenerator().w(function (_context402) {
           while (1) switch (_context402.p = _context402.n) {
             case 0:
@@ -36492,20 +36423,20 @@ var TwilightPortableCore = function (exports) {
               };
               check();
               previous = repository.read();
-              _i42 = 0, _Object$keys7 = Object.keys(request.patch);
+              _i39 = 0, _Object$keys7 = Object.keys(request.patch);
             case 1:
-              if (!(_i42 < _Object$keys7.length)) {
+              if (!(_i39 < _Object$keys7.length)) {
                 _context402.n = 3;
                 break;
               }
-              key = _Object$keys7[_i42];
+              key = _Object$keys7[_i39];
               if (!(!Object.hasOwn(previous, key) || CORE_SPECIALIZED_SETTINGS.includes(key))) {
                 _context402.n = 2;
                 break;
               }
               throw new Error(`Use the domain command for setting: ${key}`);
             case 2:
-              _i42++;
+              _i39++;
               _context402.n = 1;
               break;
             case 3:
@@ -36696,8 +36627,8 @@ var TwilightPortableCore = function (exports) {
   }
   function bytesToHex(bytes) {
     var out2 = "";
-    for (var _i43 = 0; _i43 < bytes.length; _i43 += 1) {
-      out2 += bytes[_i43].toString(16).padStart(2, "0");
+    for (var _i40 = 0; _i40 < bytes.length; _i40 += 1) {
+      out2 += bytes[_i40].toString(16).padStart(2, "0");
     }
     return out2;
   }
@@ -36706,8 +36637,8 @@ var TwilightPortableCore = function (exports) {
     var len = Math.floor(clean.length / 2);
     var out2 = new Uint8Array(len);
     var written = 0;
-    for (var _i44 = 0; _i44 < len * 2; _i44 += 2) {
-      var byte = Number.parseInt(clean.slice(_i44, _i44 + 2), 16);
+    for (var _i41 = 0; _i41 < len * 2; _i41 += 2) {
+      var byte = Number.parseInt(clean.slice(_i41, _i41 + 2), 16);
       if (Number.isNaN(byte)) break;
       out2[written] = byte;
       written += 1;
@@ -36717,40 +36648,40 @@ var TwilightPortableCore = function (exports) {
   function bytesToLatin1(bytes) {
     var out2 = "";
     var chunkSize = 16384;
-    for (var _i45 = 0; _i45 < bytes.length; _i45 += chunkSize) {
-      var slice = bytes.subarray(_i45, Math.min(_i45 + chunkSize, bytes.length));
+    for (var _i42 = 0; _i42 < bytes.length; _i42 += chunkSize) {
+      var slice = bytes.subarray(_i42, Math.min(_i42 + chunkSize, bytes.length));
       out2 += String.fromCharCode(...slice);
     }
     return out2;
   }
   function bytesToAscii(bytes) {
     var out2 = "";
-    for (var _i46 = 0; _i46 < bytes.length; _i46 += 1) {
-      out2 += String.fromCharCode(bytes[_i46] & 127);
+    for (var _i43 = 0; _i43 < bytes.length; _i43 += 1) {
+      out2 += String.fromCharCode(bytes[_i43] & 127);
     }
     return out2;
   }
   function latin1ToBytes(str2) {
     var out2 = new Uint8Array(str2.length);
-    for (var _i47 = 0; _i47 < str2.length; _i47 += 1) {
-      out2[_i47] = str2.charCodeAt(_i47) & 255;
+    for (var _i44 = 0; _i44 < str2.length; _i44 += 1) {
+      out2[_i44] = str2.charCodeAt(_i44) & 255;
     }
     return out2;
   }
   function utf16leToBytes(str2) {
     var out2 = new Uint8Array(str2.length * 2);
-    for (var _i48 = 0; _i48 < str2.length; _i48 += 1) {
-      var code = str2.charCodeAt(_i48);
-      out2[_i48 * 2] = code & 255;
-      out2[_i48 * 2 + 1] = code >>> 8 & 255;
+    for (var _i45 = 0; _i45 < str2.length; _i45 += 1) {
+      var code = str2.charCodeAt(_i45);
+      out2[_i45 * 2] = code & 255;
+      out2[_i45 * 2 + 1] = code >>> 8 & 255;
     }
     return out2;
   }
   function bytesToUtf16le(bytes) {
     var out2 = "";
     var end = bytes.length - bytes.length % 2;
-    for (var _i49 = 0; _i49 < end; _i49 += 2) {
-      out2 += String.fromCharCode(bytes[_i49] | bytes[_i49 + 1] << 8);
+    for (var _i46 = 0; _i46 < end; _i46 += 2) {
+      out2 += String.fromCharCode(bytes[_i46] | bytes[_i46 + 1] << 8);
     }
     return out2;
   }
@@ -36898,8 +36829,8 @@ var TwilightPortableCore = function (exports) {
         } else {
           var bytes = typeof fill === "string" ? encodeString(fill, encoding) : fill;
           if (bytes.length > 0) {
-            for (var _i50 = 0; _i50 < size; _i50 += 1) {
-              buf[_i50] = bytes[_i50 % bytes.length];
+            for (var _i47 = 0; _i47 < size; _i47 += 1) {
+              buf[_i47] = bytes[_i47 % bytes.length];
             }
           }
         }
@@ -36913,20 +36844,20 @@ var TwilightPortableCore = function (exports) {
       var length = typeof totalLength === "number" ? totalLength : list.reduce((sum, item) => sum + item.byteLength, 0);
       var out2 = new PortableBuffer(length);
       var offset = 0;
-      var _iterator149 = _createForOfIteratorHelper(list),
-        _step149;
+      var _iterator147 = _createForOfIteratorHelper(list),
+        _step147;
       try {
-        for (_iterator149.s(); !(_step149 = _iterator149.n()).done;) {
-          var item = _step149.value;
+        for (_iterator147.s(); !(_step147 = _iterator147.n()).done;) {
+          var item = _step147.value;
           if (offset >= length) break;
           var writable = Math.min(item.byteLength, length - offset);
           out2.set(item.subarray(0, writable), offset);
           offset += writable;
         }
       } catch (err) {
-        _iterator149.e(err);
+        _iterator147.e(err);
       } finally {
-        _iterator149.f();
+        _iterator147.f();
       }
       return out2;
     }
@@ -36941,9 +36872,9 @@ var TwilightPortableCore = function (exports) {
     }
     static compare(a, b) {
       var len = Math.min(a.length, b.length);
-      for (var _i51 = 0; _i51 < len; _i51 += 1) {
-        if (a[_i51] !== b[_i51]) {
-          return a[_i51] < b[_i51] ? -1 : 1;
+      for (var _i48 = 0; _i48 < len; _i48 += 1) {
+        if (a[_i48] !== b[_i48]) {
+          return a[_i48] < b[_i48] ? -1 : 1;
         }
       }
       if (a.length === b.length) return 0;
@@ -36991,8 +36922,8 @@ var TwilightPortableCore = function (exports) {
     }
     equals(other) {
       if (this.byteLength !== other.byteLength) return false;
-      for (var _i52 = 0; _i52 < this.byteLength; _i52 += 1) {
-        if (this[_i52] !== other[_i52]) return false;
+      for (var _i49 = 0; _i49 < this.byteLength; _i49 += 1) {
+        if (this[_i49] !== other[_i49]) return false;
       }
       return true;
     }
@@ -37160,13 +37091,13 @@ var TwilightPortableCore = function (exports) {
     dv.setUint32(paddedLen - 4, bitLenLo, false);
     var w = new Uint32Array(64);
     for (var offset = 0; offset < paddedLen; offset += 64) {
-      for (var _i53 = 0; _i53 < 16; _i53 += 1) {
-        w[_i53] = dv.getUint32(offset + _i53 * 4, false);
+      for (var _i50 = 0; _i50 < 16; _i50 += 1) {
+        w[_i50] = dv.getUint32(offset + _i50 * 4, false);
       }
-      for (var _i54 = 16; _i54 < 64; _i54 += 1) {
-        var s0 = rotr(w[_i54 - 15], 7) ^ rotr(w[_i54 - 15], 18) ^ w[_i54 - 15] >>> 3;
-        var s1 = rotr(w[_i54 - 2], 17) ^ rotr(w[_i54 - 2], 19) ^ w[_i54 - 2] >>> 10;
-        w[_i54] = w[_i54 - 16] + s0 + w[_i54 - 7] + s1 >>> 0;
+      for (var _i51 = 16; _i51 < 64; _i51 += 1) {
+        var s0 = rotr(w[_i51 - 15], 7) ^ rotr(w[_i51 - 15], 18) ^ w[_i51 - 15] >>> 3;
+        var s1 = rotr(w[_i51 - 2], 17) ^ rotr(w[_i51 - 2], 19) ^ w[_i51 - 2] >>> 10;
+        w[_i51] = w[_i51 - 16] + s0 + w[_i51 - 7] + s1 >>> 0;
       }
       var a = h0;
       var b = h1;
@@ -37176,10 +37107,10 @@ var TwilightPortableCore = function (exports) {
       var f = h5;
       var g = h6;
       var h = h7;
-      for (var _i55 = 0; _i55 < 64; _i55 += 1) {
+      for (var _i52 = 0; _i52 < 64; _i52 += 1) {
         var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
         var ch = e & f ^ ~e & g;
-        var temp1 = h + S1 + ch + SHA256_K[_i55] + w[_i55] >>> 0;
+        var temp1 = h + S1 + ch + SHA256_K[_i52] + w[_i52] >>> 0;
         var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
         var maj = a & b ^ a & c ^ b & c;
         var temp2 = S0 + maj >>> 0;
@@ -37232,34 +37163,34 @@ var TwilightPortableCore = function (exports) {
     dv.setUint32(paddedLen - 4, bitLenLo, false);
     var w = new Uint32Array(80);
     for (var offset = 0; offset < paddedLen; offset += 64) {
-      for (var _i56 = 0; _i56 < 16; _i56 += 1) {
-        w[_i56] = dv.getUint32(offset + _i56 * 4, false);
+      for (var _i53 = 0; _i53 < 16; _i53 += 1) {
+        w[_i53] = dv.getUint32(offset + _i53 * 4, false);
       }
-      for (var _i57 = 16; _i57 < 80; _i57 += 1) {
-        w[_i57] = rotl(w[_i57 - 3] ^ w[_i57 - 8] ^ w[_i57 - 14] ^ w[_i57 - 16], 1) >>> 0;
+      for (var _i54 = 16; _i54 < 80; _i54 += 1) {
+        w[_i54] = rotl(w[_i54 - 3] ^ w[_i54 - 8] ^ w[_i54 - 14] ^ w[_i54 - 16], 1) >>> 0;
       }
       var a = h0;
       var b = h1;
       var c = h2;
       var d = h3;
       var e = h4;
-      for (var _i58 = 0; _i58 < 80; _i58 += 1) {
+      for (var _i55 = 0; _i55 < 80; _i55 += 1) {
         var f = 0;
         var k = 0;
-        if (_i58 < 20) {
+        if (_i55 < 20) {
           f = b & c | ~b & d;
           k = 1518500249;
-        } else if (_i58 < 40) {
+        } else if (_i55 < 40) {
           f = b ^ c ^ d;
           k = 1859775393;
-        } else if (_i58 < 60) {
+        } else if (_i55 < 60) {
           f = b & c | b & d | c & d;
           k = 2400959708;
         } else {
           f = b ^ c ^ d;
           k = 3395469782;
         }
-        var temp = rotl(a, 5) + f + e + k + w[_i58] >>> 0;
+        var temp = rotl(a, 5) + f + e + k + w[_i55] >>> 0;
         e = d;
         d = c;
         c = rotl(b, 30) >>> 0;
@@ -37282,8 +37213,8 @@ var TwilightPortableCore = function (exports) {
   }
   var MD5_S = new Uint8Array([7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21]);
   var MD5_K = new Uint32Array(64);
-  for (var _i59 = 0; _i59 < 64; _i59 += 1) {
-    MD5_K[_i59] = Math.floor(Math.abs(Math.sin(_i59 + 1)) * 4294967296) >>> 0;
+  for (var _i56 = 0; _i56 < 64; _i56 += 1) {
+    MD5_K[_i56] = Math.floor(Math.abs(Math.sin(_i56 + 1)) * 4294967296) >>> 0;
   }
   function md5Bytes(data) {
     var a0 = 1732584193;
@@ -37308,27 +37239,27 @@ var TwilightPortableCore = function (exports) {
       var B = b0;
       var C = c0;
       var D = d0;
-      for (var _i60 = 0; _i60 < 64; _i60 += 1) {
+      for (var _i57 = 0; _i57 < 64; _i57 += 1) {
         var F = 0;
         var g = 0;
-        if (_i60 < 16) {
+        if (_i57 < 16) {
           F = B & C | ~B & D;
-          g = _i60;
-        } else if (_i60 < 32) {
+          g = _i57;
+        } else if (_i57 < 32) {
           F = D & B | ~D & C;
-          g = (5 * _i60 + 1) % 16;
-        } else if (_i60 < 48) {
+          g = (5 * _i57 + 1) % 16;
+        } else if (_i57 < 48) {
           F = B ^ C ^ D;
-          g = (3 * _i60 + 5) % 16;
+          g = (3 * _i57 + 5) % 16;
         } else {
           F = C ^ (B | ~D);
-          g = 7 * _i60 % 16;
+          g = 7 * _i57 % 16;
         }
-        var sum = A + F + MD5_K[_i60] + m[g] >>> 0;
+        var sum = A + F + MD5_K[_i57] + m[g] >>> 0;
         A = D;
         D = C;
         C = B;
-        B = B + rotl(sum, MD5_S[_i60]) >>> 0;
+        B = B + rotl(sum, MD5_S[_i57]) >>> 0;
       }
       a0 = a0 + A >>> 0;
       b0 = b0 + B >>> 0;
@@ -37587,7 +37518,7 @@ var TwilightPortableCore = function (exports) {
     /** Union coverage is reported separately; no single window is relabelled complete. */
     coverage(identity) {
       return __async$3(this, null, /*#__PURE__*/_regenerator().m(function _callee408() {
-        var windows, ranges, _iterator150, _step150, range, previous, duration, _t281;
+        var windows, ranges, _iterator148, _step148, range, previous, duration, _t281;
         return _regenerator().w(function (_context408) {
           while (1) switch (_context408.n) {
             case 0:
@@ -37600,17 +37531,17 @@ var TwilightPortableCore = function (exports) {
             case 2:
               windows = _t281.values.call(_t281, _context408.v.entries).filter(e => e.identity.sourceIdentity === identity.sourceIdentity && e.identity.sourceStartSeconds === identity.sourceStartSeconds && e.identity.sourceEndSeconds === identity.sourceEndSeconds && e.identity.modelVersion === identity.modelVersion && e.identity.parametersSha256 === identity.parametersSha256).map(e => [e.features.coverage.startSeconds, e.features.coverage.endSeconds]).sort((a, b) => a[0] - b[0]);
               ranges = [];
-              _iterator150 = _createForOfIteratorHelper(windows);
+              _iterator148 = _createForOfIteratorHelper(windows);
               try {
-                for (_iterator150.s(); !(_step150 = _iterator150.n()).done;) {
-                  range = _step150.value;
+                for (_iterator148.s(); !(_step148 = _iterator148.n()).done;) {
+                  range = _step148.value;
                   previous = ranges.at(-1);
                   if (previous && range[0] <= previous[1] + COVERAGE_EPSILON) previous[1] = Math.max(previous[1], range[1]);else ranges.push([...range]);
                 }
               } catch (err) {
-                _iterator150.e(err);
+                _iterator148.e(err);
               } finally {
-                _iterator150.f();
+                _iterator148.f();
               }
               duration = identity.sourceEndSeconds - identity.sourceStartSeconds;
               return _context408.a(2, {
@@ -37643,7 +37574,7 @@ var TwilightPortableCore = function (exports) {
     }
     read() {
       return __async$3(this, null, /*#__PURE__*/_regenerator().m(function _callee411() {
-        var _a, text2, result, parsed, entries, _iterator151, _step151, _step151$value, key, entry, _t282, _t283, _t284, _t285;
+        var _a, text2, result, parsed, entries, _iterator149, _step149, _step149$value, key, entry, _t282, _t283, _t284, _t285;
         return _regenerator().w(function (_context411) {
           while (1) switch (_context411.p = _context411.n) {
             case 0:
@@ -37693,15 +37624,15 @@ var TwilightPortableCore = function (exports) {
               });
             case 6:
               entries = /* @__PURE__ */Object.create(null);
-              _iterator151 = _createForOfIteratorHelper(Object.entries(parsed.entries).slice(0, 128));
+              _iterator149 = _createForOfIteratorHelper(Object.entries(parsed.entries).slice(0, 128));
               _context411.p = 7;
-              _iterator151.s();
+              _iterator149.s();
             case 8:
-              if ((_step151 = _iterator151.n()).done) {
+              if ((_step149 = _iterator149.n()).done) {
                 _context411.n = 11;
                 break;
               }
-              _step151$value = _slicedToArray(_step151.value, 2), key = _step151$value[0], entry = _step151$value[1];
+              _step149$value = _slicedToArray(_step149.value, 2), key = _step149$value[0], entry = _step149$value[1];
               if (!(!entry || typeof entry !== "object" || !validIdentity(entry.identity) || !finite(entry.writtenAt))) {
                 _context411.n = 9;
                 break;
@@ -37718,10 +37649,10 @@ var TwilightPortableCore = function (exports) {
             case 12:
               _context411.p = 12;
               _t284 = _context411.v;
-              _iterator151.e(_t284);
+              _iterator149.e(_t284);
             case 13:
               _context411.p = 13;
-              _iterator151.f();
+              _iterator149.f();
               return _context411.f(13);
             case 14:
               return _context411.a(2, {
@@ -37837,17 +37768,17 @@ var TwilightPortableCore = function (exports) {
       (_b = this.backgroundAbort) == null ? void 0 : _b.abort();
       this.abort = this.backgroundAbort = null;
       if (!this.d.scopedCancellation) {
-        var _iterator152 = _createForOfIteratorHelper(this.sources),
-          _step152;
+        var _iterator150 = _createForOfIteratorHelper(this.sources),
+          _step150;
         try {
-          for (_iterator152.s(); !(_step152 = _iterator152.n()).done;) {
-            var source = _step152.value;
+          for (_iterator150.s(); !(_step150 = _iterator150.n()).done;) {
+            var source = _step150.value;
             this.d.cancelAnalysis(source);
           }
         } catch (err) {
-          _iterator152.e(err);
+          _iterator150.e(err);
         } finally {
-          _iterator152.f();
+          _iterator150.f();
         }
       }
       this.sources.clear();
@@ -38110,17 +38041,17 @@ var TwilightPortableCore = function (exports) {
               };
               _context423.n = 3;
               return this.measured("source", () => __async$2(this, null, /*#__PURE__*/_regenerator().m(function _callee417() {
-                var _a2, _b2, _c2, _d2, _e2, _i61, _arr16, item, source, _t288;
+                var _a2, _b2, _c2, _d2, _e2, _i58, _arr14, item, source, _t288;
                 return _regenerator().w(function (_context417) {
                   while (1) switch (_context417.n) {
                     case 0:
-                      _i61 = 0, _arr16 = [c.current, c.next];
+                      _i58 = 0, _arr14 = [c.current, c.next];
                     case 1:
-                      if (!(_i61 < _arr16.length)) {
+                      if (!(_i58 < _arr14.length)) {
                         _context417.n = 6;
                         break;
                       }
-                      item = _arr16[_i61];
+                      item = _arr14[_i58];
                       this.current(revision2, signal);
                       _context417.n = 2;
                       return this.d.authorize(item.source);
@@ -38143,7 +38074,7 @@ var TwilightPortableCore = function (exports) {
                     case 4:
                       _t288.push.call(_t288, _context417.v);
                     case 5:
-                      _i61++;
+                      _i58++;
                       _context417.n = 1;
                       break;
                     case 6:
@@ -38239,7 +38170,7 @@ var TwilightPortableCore = function (exports) {
               features = [[], []];
               _context423.n = 4;
               return this.measured("analysis", () => __async$2(this, null, /*#__PURE__*/_regenerator().m(function _callee419() {
-                var starts, deck, _deck, _iterator153, _step153, start, _t291, _t292, _t293;
+                var starts, deck, _deck, _iterator151, _step151, start, _t291, _t292, _t293;
                 return _regenerator().w(function (_context419) {
                   while (1) switch (_context419.p = _context419.n) {
                     case 0:
@@ -38270,15 +38201,15 @@ var TwilightPortableCore = function (exports) {
                         _context419.n = 14;
                         break;
                       }
-                      _iterator153 = _createForOfIteratorHelper(starts[_deck].slice(1));
+                      _iterator151 = _createForOfIteratorHelper(starts[_deck].slice(1));
                       _context419.p = 6;
-                      _iterator153.s();
+                      _iterator151.s();
                     case 7:
-                      if ((_step153 = _iterator153.n()).done) {
+                      if ((_step151 = _iterator151.n()).done) {
                         _context419.n = 10;
                         break;
                       }
-                      start = _step153.value;
+                      start = _step151.value;
                       _t292 = features[_deck];
                       _context419.n = 8;
                       return window(_deck, start, "boundary");
@@ -38293,10 +38224,10 @@ var TwilightPortableCore = function (exports) {
                     case 11:
                       _context419.p = 11;
                       _t293 = _context419.v;
-                      _iterator153.e(_t293);
+                      _iterator151.e(_t293);
                     case 12:
                       _context419.p = 12;
-                      _iterator153.f();
+                      _iterator151.f();
                       return _context419.f(12);
                     case 13:
                       _deck++;
@@ -38742,31 +38673,31 @@ var TwilightPortableCore = function (exports) {
   }
   function defaultPlayControlPlacement(mode) {
     var regions = DEFAULT_PLAYER_BAR_LAYOUT[mode];
-    var _iterator154 = _createForOfIteratorHelper(PLAYER_BAR_REGION_NAMES),
-      _step154;
+    var _iterator152 = _createForOfIteratorHelper(PLAYER_BAR_REGION_NAMES),
+      _step152;
     try {
-      for (_iterator154.s(); !(_step154 = _iterator154.n()).done;) {
-        var region = _step154.value;
-        var _iterator155 = _createForOfIteratorHelper(regions[region]),
-          _step155;
+      for (_iterator152.s(); !(_step152 = _iterator152.n()).done;) {
+        var region = _step152.value;
+        var _iterator153 = _createForOfIteratorHelper(regions[region]),
+          _step153;
         try {
-          for (_iterator155.s(); !(_step155 = _iterator155.n()).done;) {
-            var id2 = _step155.value;
+          for (_iterator153.s(); !(_step153 = _iterator153.n()).done;) {
+            var id2 = _step153.value;
             if (PLAY_CONTROL_IDS.includes(id2)) return {
               region,
               id: id2
             };
           }
         } catch (err) {
-          _iterator155.e(err);
+          _iterator153.e(err);
         } finally {
-          _iterator155.f();
+          _iterator153.f();
         }
       }
     } catch (err) {
-      _iterator154.e(err);
+      _iterator152.e(err);
     } finally {
-      _iterator154.f();
+      _iterator152.f();
     }
     return {
       region: "center",
@@ -38781,32 +38712,32 @@ var TwilightPortableCore = function (exports) {
       center: [],
       right: []
     };
-    var _iterator156 = _createForOfIteratorHelper(PLAYER_BAR_REGION_NAMES),
-      _step156;
+    var _iterator154 = _createForOfIteratorHelper(PLAYER_BAR_REGION_NAMES),
+      _step154;
     try {
-      for (_iterator156.s(); !(_step156 = _iterator156.n()).done;) {
-        var region = _step156.value;
+      for (_iterator154.s(); !(_step154 = _iterator154.n()).done;) {
+        var region = _step154.value;
         var stored = value == null ? void 0 : value[region];
         var items = Array.isArray(stored) ? stored : fallback[region];
-        var _iterator157 = _createForOfIteratorHelper(items),
-          _step157;
+        var _iterator155 = _createForOfIteratorHelper(items),
+          _step155;
         try {
-          for (_iterator157.s(); !(_step157 = _iterator157.n()).done;) {
-            var item = _step157.value;
+          for (_iterator155.s(); !(_step155 = _iterator155.n()).done;) {
+            var item = _step155.value;
             if (!isControlId(item) || placed.has(item)) continue;
             placed.add(item);
             result[region].push(item);
           }
         } catch (err) {
-          _iterator157.e(err);
+          _iterator155.e(err);
         } finally {
-          _iterator157.f();
+          _iterator155.f();
         }
       }
     } catch (err) {
-      _iterator156.e(err);
+      _iterator154.e(err);
     } finally {
-      _iterator156.f();
+      _iterator154.f();
     }
     if (!PLAY_CONTROL_IDS.some(id2 => placed.has(id2))) {
       var placement = defaultPlayControlPlacement(mode);
@@ -38817,8 +38748,8 @@ var TwilightPortableCore = function (exports) {
   function normalizePlayerBarLayout(raw) {
     var value = isRecord$1(raw) ? raw : {};
     var result = {};
-    for (var _i62 = 0, _Object$keys8 = Object.keys(DEFAULT_PLAYER_BAR_LAYOUT); _i62 < _Object$keys8.length; _i62++) {
-      var mode = _Object$keys8[_i62];
+    for (var _i59 = 0, _Object$keys8 = Object.keys(DEFAULT_PLAYER_BAR_LAYOUT); _i59 < _Object$keys8.length; _i59++) {
+      var mode = _Object$keys8[_i59];
       var stored = mode === "standard" && isPreviousDefaultPlayerBar(value[mode]) ? void 0 : value[mode];
       result[mode] = normalizeRegions(stored, DEFAULT_PLAYER_BAR_LAYOUT[mode], mode);
     }
@@ -38827,8 +38758,8 @@ var TwilightPortableCore = function (exports) {
   function clonePlayerBarLayout(value) {
     var _a;
     var result = {};
-    for (var _i63 = 0, _Object$keys9 = Object.keys(DEFAULT_PLAYER_BAR_LAYOUT); _i63 < _Object$keys9.length; _i63++) {
-      var mode = _Object$keys9[_i63];
+    for (var _i60 = 0, _Object$keys9 = Object.keys(DEFAULT_PLAYER_BAR_LAYOUT); _i60 < _Object$keys9.length; _i60++) {
+      var mode = _Object$keys9[_i60];
       var regions = (_a = value[mode]) != null ? _a : DEFAULT_PLAYER_BAR_LAYOUT[mode];
       result[mode] = {
         left: [...regions.left],
@@ -39019,14 +38950,14 @@ var TwilightPortableCore = function (exports) {
     var scopes = object$2(value.scopes);
     var result = defaultAppearanceLayers();
     result.innerRadius = bounded(value.innerRadius, 48, result.innerRadius);
-    var _iterator158 = _createForOfIteratorHelper(APPEARANCE_LAYER_SCOPES),
-      _step158;
+    var _iterator156 = _createForOfIteratorHelper(APPEARANCE_LAYER_SCOPES),
+      _step156;
     try {
-      for (_iterator158.s(); !(_step158 = _iterator158.n()).done;) {
-        var scope = _step158.value;
+      for (_iterator156.s(); !(_step156 = _iterator156.n()).done;) {
+        var scope = _step156.value;
         var tones = object$2(scopes[scope]);
-        for (var _i64 = 0, _arr17 = ["light", "dark"]; _i64 < _arr17.length; _i64++) {
-          var tone = _arr17[_i64];
+        for (var _i61 = 0, _arr15 = ["light", "dark"]; _i61 < _arr15.length; _i61++) {
+          var tone = _arr15[_i61];
           var layers = object$2(tones[tone]);
           var fallback = result.scopes[scope][tone];
           var effect = object$2(layers.effect);
@@ -39060,9 +38991,9 @@ var TwilightPortableCore = function (exports) {
         }
       }
     } catch (err) {
-      _iterator158.e(err);
+      _iterator156.e(err);
     } finally {
-      _iterator158.f();
+      _iterator156.f();
     }
     return result;
   }
@@ -41313,8 +41244,8 @@ var TwilightPortableCore = function (exports) {
       })
     }
   };
-  for (var _i65 = 0, _Object$values = Object.values(MATERIAL_DECLARATIONS); _i65 < _Object$values.length; _i65++) {
-    var declaration = _Object$values[_i65];
+  for (var _i62 = 0, _Object$values = Object.values(MATERIAL_DECLARATIONS); _i62 < _Object$values.length; _i62++) {
+    var declaration = _Object$values[_i62];
     Object.freeze(declaration.recipe);
     Object.freeze(declaration);
   }
@@ -41397,8 +41328,8 @@ var TwilightPortableCore = function (exports) {
   function normalizeBackgroundEffect(raw) {
     var value = object$1(raw);
     var result = defaultBackgroundEffect();
-    for (var _i66 = 0, _Object$keys0 = Object.keys(BACKGROUND_EFFECT_RANGES); _i66 < _Object$keys0.length; _i66++) {
-      var field = _Object$keys0[_i66];
+    for (var _i63 = 0, _Object$keys0 = Object.keys(BACKGROUND_EFFECT_RANGES); _i63 < _Object$keys0.length; _i63++) {
+      var field = _Object$keys0[_i63];
       var range = BACKGROUND_EFFECT_RANGES[field];
       result[field] = number(value[field], range.min, range.max, result[field]);
     }
@@ -41951,22 +41882,22 @@ var TwilightPortableCore = function (exports) {
     var value = asRecord(raw);
     var rawProfiles = asRecord(value.profiles);
     var profiles = {};
-    var _iterator159 = _createForOfIteratorHelper(BUILT_IN_MINI_PLAYER_STYLE_IDS),
-      _step159;
+    var _iterator157 = _createForOfIteratorHelper(BUILT_IN_MINI_PLAYER_STYLE_IDS),
+      _step157;
     try {
-      for (_iterator159.s(); !(_step159 = _iterator159.n()).done;) {
-        var _styleId = _step159.value;
+      for (_iterator157.s(); !(_step157 = _iterator157.n()).done;) {
+        var _styleId = _step157.value;
         var fallback = createDefaultMiniPlayerThemeProfile(_styleId);
         profiles[_styleId] = normalizeMiniPlayerThemeProfile(rawProfiles[_styleId], fallback);
       }
     } catch (err) {
-      _iterator159.e(err);
+      _iterator157.e(err);
     } finally {
-      _iterator159.f();
+      _iterator157.f();
     }
     var customProfileCount = 0;
-    for (var _i67 = 0, _Object$entries3 = Object.entries(rawProfiles); _i67 < _Object$entries3.length; _i67++) {
-      var _Object$entries3$_i = _slicedToArray(_Object$entries3[_i67], 2),
+    for (var _i64 = 0, _Object$entries3 = Object.entries(rawProfiles); _i64 < _Object$entries3.length; _i64++) {
+      var _Object$entries3$_i = _slicedToArray(_Object$entries3[_i64], 2),
         rawStyleId = _Object$entries3$_i[0],
         rawProfile = _Object$entries3$_i[1];
       var styleId = normalizeOptionalStyleId(rawStyleId);
@@ -42373,17 +42304,17 @@ var TwilightPortableCore = function (exports) {
   function cloneLyricsAppearance(value) {
     var _a;
     var styles = {};
-    var _iterator160 = _createForOfIteratorHelper(LYRICS_STYLE_TARGETS),
-      _step160;
+    var _iterator158 = _createForOfIteratorHelper(LYRICS_STYLE_TARGETS),
+      _step158;
     try {
-      for (_iterator160.s(); !(_step160 = _iterator160.n()).done;) {
-        var target = _step160.value;
+      for (_iterator158.s(); !(_step158 = _iterator158.n()).done;) {
+        var target = _step158.value;
         styles[target] = __spreadValues({}, (_a = value.styles[target]) != null ? _a : DEFAULT_LYRICS_TEXT_STYLES[target]);
       }
     } catch (err) {
-      _iterator160.e(err);
+      _iterator158.e(err);
     } finally {
-      _iterator160.f();
+      _iterator158.f();
     }
     return __spreadProps(__spreadValues({}, value), {
       styles
@@ -42415,11 +42346,11 @@ var TwilightPortableCore = function (exports) {
     var stylesValue = typeof value.styles === "object" && value.styles !== null ? value.styles : {};
     var migrateLegacyDefaultGlow = storedVersion < 2;
     var styles = {};
-    var _iterator161 = _createForOfIteratorHelper(LYRICS_STYLE_TARGETS),
-      _step161;
+    var _iterator159 = _createForOfIteratorHelper(LYRICS_STYLE_TARGETS),
+      _step159;
     try {
-      for (_iterator161.s(); !(_step161 = _iterator161.n()).done;) {
-        var target = _step161.value;
+      for (_iterator159.s(); !(_step159 = _iterator159.n()).done;) {
+        var target = _step159.value;
         styles[target] = normalizeTextStyle(stylesValue[target], migratedStyles[target], migrateLegacyDefaultGlow);
         if (storedVersion === 3 && (target === "translation" || target === "romanization") && isSchema3DefaultAuxiliaryStyle(target, stylesValue[target])) {
           styles[target].fontSize = DEFAULT_LYRICS_TEXT_STYLES[target].fontSize;
@@ -42427,9 +42358,9 @@ var TwilightPortableCore = function (exports) {
         }
       }
     } catch (err) {
-      _iterator161.e(err);
+      _iterator159.e(err);
     } finally {
-      _iterator161.f();
+      _iterator159.f();
     }
     return {
       schemaVersion: LYRICS_APPEARANCE_SCHEMA_VERSION,
@@ -42662,11 +42593,11 @@ var TwilightPortableCore = function (exports) {
     var rawCustom = Array.isArray(value.custom) ? value.custom : [];
     var custom = [];
     var seen = /* @__PURE__ */new Set();
-    var _iterator162 = _createForOfIteratorHelper(rawCustom),
-      _step162;
+    var _iterator160 = _createForOfIteratorHelper(rawCustom),
+      _step160;
     try {
-      for (_iterator162.s(); !(_step162 = _iterator162.n()).done;) {
-        var entry = _step162.value;
+      for (_iterator160.s(); !(_step160 = _iterator160.n()).done;) {
+        var entry = _step160.value;
         if (custom.length >= MAX_CUSTOM_LYRICS_PRESETS) break;
         var normalized = normalizeCustomPreset(entry, custom.length);
         if (!normalized || seen.has(normalized.id)) continue;
@@ -42674,9 +42605,9 @@ var TwilightPortableCore = function (exports) {
         custom.push(normalized);
       }
     } catch (err) {
-      _iterator162.e(err);
+      _iterator160.e(err);
     } finally {
-      _iterator162.f();
+      _iterator160.f();
     }
     var activeId = typeof value.activeId === "string" ? value.activeId : "";
     var known = BUILTIN_LYRICS_PRESETS.some(entry => entry.id === activeId) || seen.has(activeId);
@@ -43294,7 +43225,7 @@ var TwilightPortableCore = function (exports) {
     fallbackUuidCounter = fallbackUuidCounter + 1 >>> 0;
     var randHex = len => {
       var out2 = "";
-      for (var _i68 = 0; _i68 < len; _i68++) {
+      for (var _i65 = 0; _i65 < len; _i65++) {
         out2 += Math.floor(Math.random() * 16).toString(16);
       }
       return out2;
@@ -43320,41 +43251,41 @@ var TwilightPortableCore = function (exports) {
         if (Array.isArray(value)) return value.map(item => portableStructuredClone(item));
         if (value instanceof Map) {
           var out2 = /* @__PURE__ */new Map();
-          var _iterator163 = _createForOfIteratorHelper(value.entries()),
-            _step163;
+          var _iterator161 = _createForOfIteratorHelper(value.entries()),
+            _step161;
           try {
-            for (_iterator163.s(); !(_step163 = _iterator163.n()).done;) {
-              var _step163$value = _slicedToArray(_step163.value, 2),
-                k = _step163$value[0],
-                v = _step163$value[1];
+            for (_iterator161.s(); !(_step161 = _iterator161.n()).done;) {
+              var _step161$value = _slicedToArray(_step161.value, 2),
+                k = _step161$value[0],
+                v = _step161$value[1];
               out2.set(portableStructuredClone(k), portableStructuredClone(v));
             }
           } catch (err) {
-            _iterator163.e(err);
+            _iterator161.e(err);
           } finally {
-            _iterator163.f();
+            _iterator161.f();
           }
           return out2;
         }
         if (value instanceof Set) {
           var _out = /* @__PURE__ */new Set();
-          var _iterator164 = _createForOfIteratorHelper(value.values()),
-            _step164;
+          var _iterator162 = _createForOfIteratorHelper(value.values()),
+            _step162;
           try {
-            for (_iterator164.s(); !(_step164 = _iterator164.n()).done;) {
-              var _v2 = _step164.value;
+            for (_iterator162.s(); !(_step162 = _iterator162.n()).done;) {
+              var _v2 = _step162.value;
               _out.add(portableStructuredClone(_v2));
             }
           } catch (err) {
-            _iterator164.e(err);
+            _iterator162.e(err);
           } finally {
-            _iterator164.f();
+            _iterator162.f();
           }
           return _out;
         }
         var copy = {};
-        for (var _i69 = 0, _Object$keys1 = Object.keys(value); _i69 < _Object$keys1.length; _i69++) {
-          var key = _Object$keys1[_i69];
+        for (var _i66 = 0, _Object$keys1 = Object.keys(value); _i66 < _Object$keys1.length; _i66++) {
+          var key = _Object$keys1[_i66];
           copy[key] = portableStructuredClone(value[key]);
         }
         return copy;
@@ -43387,8 +43318,8 @@ var TwilightPortableCore = function (exports) {
           if (this.aborted) return;
           this.aborted = true;
           this.reason = reason != null ? reason : new Error("The operation was aborted");
-          for (var _i70 = 0, _arr18 = [...this.listeners]; _i70 < _arr18.length; _i70++) {
-            var listener = _arr18[_i70];
+          for (var _i67 = 0, _arr16 = [...this.listeners]; _i67 < _arr16.length; _i67++) {
+            var listener = _arr16[_i67];
             try {
               listener();
             } catch (e) {}
@@ -43415,19 +43346,19 @@ var TwilightPortableCore = function (exports) {
               });
             },
             _ret6;
-          var _iterator165 = _createForOfIteratorHelper(signals),
-            _step165;
+          var _iterator163 = _createForOfIteratorHelper(signals),
+            _step163;
           try {
-            for (_iterator165.s(); !(_step165 = _iterator165.n()).done;) {
-              var sig = _step165.value;
+            for (_iterator163.s(); !(_step163 = _iterator163.n()).done;) {
+              var sig = _step163.value;
               _ret6 = _loop14(sig);
               if (_ret6 === 0) continue;
               if (_ret6) return _ret6.v;
             }
           } catch (err) {
-            _iterator165.e(err);
+            _iterator163.e(err);
           } finally {
-            _iterator165.f();
+            _iterator163.f();
           }
           return composite;
         }
@@ -43451,13 +43382,13 @@ var TwilightPortableCore = function (exports) {
         encode(input = "") {
           var str2 = String(input);
           var bytes = [];
-          for (var _i71 = 0; _i71 < str2.length; _i71++) {
-            var codePoint = str2.charCodeAt(_i71);
-            if (codePoint >= 55296 && codePoint <= 56319 && _i71 + 1 < str2.length) {
-              var next = str2.charCodeAt(_i71 + 1);
+          for (var _i68 = 0; _i68 < str2.length; _i68++) {
+            var codePoint = str2.charCodeAt(_i68);
+            if (codePoint >= 55296 && codePoint <= 56319 && _i68 + 1 < str2.length) {
+              var next = str2.charCodeAt(_i68 + 1);
               if (next >= 56320 && next <= 57343) {
                 codePoint = (codePoint - 55296 << 10) + (next - 56320) + 65536;
-                _i71++;
+                _i68++;
               }
             }
             if (codePoint <= 127) {
@@ -43484,8 +43415,8 @@ var TwilightPortableCore = function (exports) {
           if (!input) return "";
           var bytes = input instanceof Uint8Array ? input : ArrayBuffer.isView(input) ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : new Uint8Array(input);
           var out2 = "";
-          for (var _i72 = 0; _i72 < bytes.length; _i72++) {
-            out2 += String.fromCharCode(bytes[_i72]);
+          for (var _i69 = 0; _i69 < bytes.length; _i69++) {
+            out2 += String.fromCharCode(bytes[_i69]);
           }
           try {
             return decodeURIComponent(escape(out2));
@@ -43631,11 +43562,11 @@ var TwilightPortableCore = function (exports) {
       return slug ? `${fallbackPrefix}-${slug}` : `${fallbackPrefix}-${index}`;
     };
     var idx = 0;
-    var _iterator166 = _createForOfIteratorHelper(tracks2),
-      _step166;
+    var _iterator164 = _createForOfIteratorHelper(tracks2),
+      _step164;
     try {
-      for (_iterator166.s(); !(_step166 = _iterator166.n()).done;) {
-        var track = _step166.value;
+      for (_iterator164.s(); !(_step164 = _iterator164.n()).done;) {
+        var track = _step164.value;
         idx += 1;
         var albumTitle = String(track.album || "Unknown Album").trim() || "Unknown Album";
         var artistName = String(track.artist || "Unknown Artist").trim() || "Unknown Artist";
@@ -43674,9 +43605,9 @@ var TwilightPortableCore = function (exports) {
         }
       }
     } catch (err) {
-      _iterator166.e(err);
+      _iterator164.e(err);
     } finally {
-      _iterator166.f();
+      _iterator164.f();
     }
     return {
       albums: [...albumMap.values()],
@@ -43707,35 +43638,35 @@ var TwilightPortableCore = function (exports) {
       __publicField(this, "libraryIds", /* @__PURE__ */new Set());
       __publicField(this, "queues", /* @__PURE__ */new Map());
       __publicField(this, "buildingQueues", /* @__PURE__ */new Map());
-      __publicField(this, "playlistViews", /* @__PURE__ */new Map());
       __publicField(this, "persistLibraryTracks", true);
-      var _iterator167 = _createForOfIteratorHelper(initialTracks),
-        _step167;
+      __publicField(this, "playlistViews", /* @__PURE__ */new Map());
+      var _iterator165 = _createForOfIteratorHelper(initialTracks),
+        _step165;
       try {
-        for (_iterator167.s(); !(_step167 = _iterator167.n()).done;) {
-          var track = _step167.value;
+        for (_iterator165.s(); !(_step165 = _iterator165.n()).done;) {
+          var track = _step165.value;
           this.tracks.set(track.id, toTrackRecord(track));
           this.libraryIds.add(track.id);
         }
       } catch (err) {
-        _iterator167.e(err);
+        _iterator165.e(err);
       } finally {
-        _iterator167.f();
+        _iterator165.f();
       }
     }
     upsertTracks(items) {
-      var _iterator168 = _createForOfIteratorHelper(items),
-        _step168;
+      var _iterator166 = _createForOfIteratorHelper(items),
+        _step166;
       try {
-        for (_iterator168.s(); !(_step168 = _iterator168.n()).done;) {
-          var item = _step168.value;
+        for (_iterator166.s(); !(_step166 = _iterator166.n()).done;) {
+          var item = _step166.value;
           this.tracks.set(item.id, toTrackRecord(item));
           this.libraryIds.add(item.id);
         }
       } catch (err) {
-        _iterator168.e(err);
+        _iterator166.e(err);
       } finally {
-        _iterator168.f();
+        _iterator166.f();
       }
       this.libraryRevisionCounter++;
     }
@@ -43744,35 +43675,35 @@ var TwilightPortableCore = function (exports) {
     replaceLibraryTracks(items, persist = true) {
       this.persistLibraryTracks = persist !== false && items.length <= LIBRARY_PAGE_SIZE;
       this.libraryIds.clear();
-      var _iterator169 = _createForOfIteratorHelper(items),
-        _step169;
+      var _iterator167 = _createForOfIteratorHelper(items),
+        _step167;
       try {
-        for (_iterator169.s(); !(_step169 = _iterator169.n()).done;) {
-          var item = _step169.value;
+        for (_iterator167.s(); !(_step167 = _iterator167.n()).done;) {
+          var item = _step167.value;
           this.tracks.set(item.id, toTrackRecord(item));
           this.libraryIds.add(item.id);
         }
       } catch (err) {
-        _iterator169.e(err);
+        _iterator167.e(err);
       } finally {
-        _iterator169.f();
+        _iterator167.f();
       }
       this.pruneDetachedTracks();
       this.libraryRevisionCounter++;
     }
     /** Remembers queue-only records without changing library membership. */
     rememberTracks(items) {
-      var _iterator170 = _createForOfIteratorHelper(items),
-        _step170;
+      var _iterator168 = _createForOfIteratorHelper(items),
+        _step168;
       try {
-        for (_iterator170.s(); !(_step170 = _iterator170.n()).done;) {
-          var item = _step170.value;
+        for (_iterator168.s(); !(_step168 = _iterator168.n()).done;) {
+          var item = _step168.value;
           this.rememberTrack(item);
         }
       } catch (err) {
-        _iterator170.e(err);
+        _iterator168.e(err);
       } finally {
-        _iterator170.f();
+        _iterator168.f();
       }
     }
     rememberTrack(track) {
@@ -43780,31 +43711,31 @@ var TwilightPortableCore = function (exports) {
     }
     pruneDetachedTracks() {
       var referenced = /* @__PURE__ */new Set();
-      var _iterator171 = _createForOfIteratorHelper(this.queues.values()),
-        _step171;
+      var _iterator169 = _createForOfIteratorHelper(this.queues.values()),
+        _step169;
       try {
-        for (_iterator171.s(); !(_step171 = _iterator171.n()).done;) {
-          var queue = _step171.value;
-          var _iterator172 = _createForOfIteratorHelper(queue.rows),
-            _step172;
+        for (_iterator169.s(); !(_step169 = _iterator169.n()).done;) {
+          var queue = _step169.value;
+          var _iterator170 = _createForOfIteratorHelper(queue.rows),
+            _step170;
           try {
-            for (_iterator172.s(); !(_step172 = _iterator172.n()).done;) {
-              var row = _step172.value;
+            for (_iterator170.s(); !(_step170 = _iterator170.n()).done;) {
+              var row = _step170.value;
               referenced.add(row.trackId);
             }
           } catch (err) {
-            _iterator172.e(err);
+            _iterator170.e(err);
           } finally {
-            _iterator172.f();
+            _iterator170.f();
           }
         }
       } catch (err) {
-        _iterator171.e(err);
+        _iterator169.e(err);
       } finally {
-        _iterator171.f();
+        _iterator169.f();
       }
-      for (var _i73 = 0, _arr19 = [...this.tracks.keys()]; _i73 < _arr19.length; _i73++) {
-        var id2 = _arr19[_i73];
+      for (var _i70 = 0, _arr17 = [...this.tracks.keys()]; _i70 < _arr17.length; _i70++) {
+        var id2 = _arr17[_i70];
         if (!this.libraryIds.has(id2) && !referenced.has(id2)) this.tracks.delete(id2);
       }
     }
@@ -43812,18 +43743,18 @@ var TwilightPortableCore = function (exports) {
     getTrack(id2) {
       var known = this.tracks.get(id2);
       if (known) return structuredClone(known);
-      var _iterator173 = _createForOfIteratorHelper(this.queues.values()),
-        _step173;
+      var _iterator171 = _createForOfIteratorHelper(this.queues.values()),
+        _step171;
       try {
-        for (_iterator173.s(); !(_step173 = _iterator173.n()).done;) {
-          var queue = _step173.value;
+        for (_iterator171.s(); !(_step171 = _iterator171.n()).done;) {
+          var queue = _step171.value;
           var row = queue.rows.find(candidate => candidate.trackId === id2 && candidate.snapshot);
           if (row == null ? void 0 : row.snapshot) return structuredClone(row.snapshot);
         }
       } catch (err) {
-        _iterator173.e(err);
+        _iterator171.e(err);
       } finally {
-        _iterator173.f();
+        _iterator171.f();
       }
       return null;
     }
@@ -43833,20 +43764,23 @@ var TwilightPortableCore = function (exports) {
     getAllTracks() {
       return this.libraryTracks().map(t => structuredClone(t));
     }
+    knownTracks() {
+      return this.tracks.values();
+    }
     libraryTracks() {
       var list = [];
-      var _iterator174 = _createForOfIteratorHelper(this.libraryIds),
-        _step174;
+      var _iterator172 = _createForOfIteratorHelper(this.libraryIds),
+        _step172;
       try {
-        for (_iterator174.s(); !(_step174 = _iterator174.n()).done;) {
-          var id2 = _step174.value;
+        for (_iterator172.s(); !(_step172 = _iterator172.n()).done;) {
+          var id2 = _step172.value;
           var track = this.tracks.get(id2);
           if (track) list.push(track);
         }
       } catch (err) {
-        _iterator174.e(err);
+        _iterator172.e(err);
       } finally {
-        _iterator174.f();
+        _iterator172.f();
       }
       return list;
     }
@@ -43872,30 +43806,30 @@ var TwilightPortableCore = function (exports) {
       var _a, _b, _c;
       if (!state) return;
       if (Array.isArray(state.tracks)) {
-        var _iterator175 = _createForOfIteratorHelper(state.tracks),
-          _step175;
+        var _iterator173 = _createForOfIteratorHelper(state.tracks),
+          _step173;
         try {
-          for (_iterator175.s(); !(_step175 = _iterator175.n()).done;) {
-            var track = _step175.value;
+          for (_iterator173.s(); !(_step173 = _iterator173.n()).done;) {
+            var track = _step173.value;
             if (track && typeof track.id === "string") {
               this.tracks.set(track.id, structuredClone(track));
               this.libraryIds.add(track.id);
             }
           }
         } catch (err) {
-          _iterator175.e(err);
+          _iterator173.e(err);
         } finally {
-          _iterator175.f();
+          _iterator173.f();
         }
         this.libraryRevisionCounter++;
       }
       if (Array.isArray(state.queues)) {
         this.queues.clear();
-        var _iterator176 = _createForOfIteratorHelper(state.queues),
-          _step176;
+        var _iterator174 = _createForOfIteratorHelper(state.queues),
+          _step174;
         try {
-          for (_iterator176.s(); !(_step176 = _iterator176.n()).done;) {
-            var q = _step176.value;
+          for (_iterator174.s(); !(_step174 = _iterator174.n()).done;) {
+            var q = _step174.value;
             if (!q || typeof q.id !== "string" || !Array.isArray(q.rows)) continue;
             this.queues.set(q.id, {
               id: q.id,
@@ -43909,9 +43843,9 @@ var TwilightPortableCore = function (exports) {
             });
           }
         } catch (err) {
-          _iterator176.e(err);
+          _iterator174.e(err);
         } finally {
-          _iterator176.f();
+          _iterator174.f();
         }
       }
     }
@@ -43956,7 +43890,7 @@ var TwilightPortableCore = function (exports) {
     }
     buildQueue(command) {
       return __async$1(this, null, /*#__PURE__*/_regenerator().m(function _callee424() {
-        var _a, _b, _c, _d, _e, staging, _iterator177, _step177, item, snapshot, clampedIndex, selectedEntryId, record2;
+        var _a, _b, _c, _d, _e, staging, _iterator175, _step175, item, snapshot, clampedIndex, selectedEntryId, record2;
         return _regenerator().w(function (_context424) {
           while (1) switch (_context424.n) {
             case 0:
@@ -43998,10 +43932,10 @@ var TwilightPortableCore = function (exports) {
                 _context424.n = 4;
                 break;
               }
-              _iterator177 = _createForOfIteratorHelper(command.items);
+              _iterator175 = _createForOfIteratorHelper(command.items);
               try {
-                for (_iterator177.s(); !(_step177 = _iterator177.n()).done;) {
-                  item = _step177.value;
+                for (_iterator175.s(); !(_step175 = _iterator175.n()).done;) {
+                  item = _step175.value;
                   snapshot = (_c = (_b = (_a = item.localSnapshot) != null ? _a : item.snapshot) != null ? _b : this.tracks.get(item.id)) != null ? _c : null;
                   if (snapshot) this.rememberTrack(snapshot);
                   staging.rows.push({
@@ -44012,9 +43946,9 @@ var TwilightPortableCore = function (exports) {
                   });
                 }
               } catch (err) {
-                _iterator177.e(err);
+                _iterator175.e(err);
               } finally {
-                _iterator177.f();
+                _iterator175.f();
               }
               staging.sequence = command.sequence;
               return _context424.a(2, {
@@ -44165,7 +44099,7 @@ var TwilightPortableCore = function (exports) {
     }
     editQueue(id2, expectedRevision, edit2) {
       return __async$1(this, null, /*#__PURE__*/_regenerator().m(function _callee428() {
-        var _a, _b, _c, record2, reachedEnd, pushUndo, idx, nextIdx, targetOrder, newRows, _iterator178, _step178, item, snapshot, _iterator179, _step179, trackId, _snapshot2, insertAt, _idx, _idx2, selIdx, removeSet, existingIds, missingEntryId, currentSelected, previousIndex, fromIdx, _record2$rows$splice, _record2$rows$splice2, moved, toIdx, beforeIdx, _selIdx, last, _t296;
+        var _a, _b, _c, record2, reachedEnd, pushUndo, idx, nextIdx, targetOrder, newRows, _iterator176, _step176, item, snapshot, _iterator177, _step177, trackId, _snapshot2, insertAt, _idx, _idx2, selIdx, existingIds, missingEntryId, removeSet, currentSelected, previousIndex, fromIdx, beforeIdx, _record2$rows$splice, _record2$rows$splice2, moved, toIdx, _beforeIdx, _selIdx, last, _t296;
         return _regenerator().w(function (_context428) {
           while (1) switch (_context428.n) {
             case 0:
@@ -44197,7 +44131,7 @@ var TwilightPortableCore = function (exports) {
                 if (record2.undoStack.length > 10) record2.undoStack.shift();
               };
               _t296 = edit2.kind;
-              _context428.n = _t296 === "select" ? 3 : _t296 === "step" ? 5 : _t296 === "mode" ? 7 : _t296 === "order" ? 8 : _t296 === "insert" ? 9 : _t296 === "remove" ? 10 : _t296 === "move" ? 11 : _t296 === "clear" ? 13 : _t296 === "undo" ? 14 : 16;
+              _context428.n = _t296 === "select" ? 3 : _t296 === "step" ? 5 : _t296 === "mode" ? 7 : _t296 === "order" ? 8 : _t296 === "insert" ? 9 : _t296 === "remove" ? 10 : _t296 === "move" ? 13 : _t296 === "clear" ? 17 : _t296 === "undo" ? 18 : 20;
               break;
             case 3:
               idx = record2.rows.findIndex(r => r.queueEntryId === edit2.entryId);
@@ -44210,14 +44144,14 @@ var TwilightPortableCore = function (exports) {
               record2.index = idx;
               record2.selectedEntryId = record2.rows[idx].queueEntryId;
               record2.revision++;
-              return _context428.a(3, 16);
+              return _context428.a(3, 20);
             case 5:
               if (!(record2.rows.length === 0)) {
                 _context428.n = 6;
                 break;
               }
               reachedEnd = true;
-              return _context428.a(3, 16);
+              return _context428.a(3, 20);
             case 6:
               nextIdx = record2.index + edit2.direction;
               if (nextIdx >= 0 && nextIdx < record2.rows.length) {
@@ -44231,7 +44165,7 @@ var TwilightPortableCore = function (exports) {
               } else {
                 reachedEnd = true;
               }
-              return _context428.a(3, 16);
+              return _context428.a(3, 20);
             case 7:
               record2.playMode = edit2.mode;
               targetOrder = edit2.mode === "shuffle" ? "shuffle" : "original";
@@ -44239,21 +44173,21 @@ var TwilightPortableCore = function (exports) {
                 this.reorderRows(record2, targetOrder);
               }
               record2.revision++;
-              return _context428.a(3, 16);
+              return _context428.a(3, 20);
             case 8:
               if (record2.order !== edit2.order) {
                 this.reorderRows(record2, edit2.order);
               }
               record2.revision++;
-              return _context428.a(3, 16);
+              return _context428.a(3, 20);
             case 9:
               pushUndo("insert");
               newRows = [];
               if (edit2.items) {
-                _iterator178 = _createForOfIteratorHelper(edit2.items);
+                _iterator176 = _createForOfIteratorHelper(edit2.items);
                 try {
-                  for (_iterator178.s(); !(_step178 = _iterator178.n()).done;) {
-                    item = _step178.value;
+                  for (_iterator176.s(); !(_step176 = _iterator176.n()).done;) {
+                    item = _step176.value;
                     snapshot = (_b = (_a = item.snapshot) != null ? _a : this.tracks.get(item.id)) != null ? _b : null;
                     if (snapshot) this.rememberTrack(snapshot);
                     newRows.push({
@@ -44264,15 +44198,15 @@ var TwilightPortableCore = function (exports) {
                     });
                   }
                 } catch (err) {
-                  _iterator178.e(err);
+                  _iterator176.e(err);
                 } finally {
-                  _iterator178.f();
+                  _iterator176.f();
                 }
               } else if (edit2.trackIds) {
-                _iterator179 = _createForOfIteratorHelper(edit2.trackIds);
+                _iterator177 = _createForOfIteratorHelper(edit2.trackIds);
                 try {
-                  for (_iterator179.s(); !(_step179 = _iterator179.n()).done;) {
-                    trackId = _step179.value;
+                  for (_iterator177.s(); !(_step177 = _iterator177.n()).done;) {
+                    trackId = _step177.value;
                     _snapshot2 = (_c = this.tracks.get(trackId)) != null ? _c : null;
                     newRows.push({
                       queueEntryId: this.nextEntryId(),
@@ -44282,9 +44216,9 @@ var TwilightPortableCore = function (exports) {
                     });
                   }
                 } catch (err) {
-                  _iterator179.e(err);
+                  _iterator177.e(err);
                 } finally {
-                  _iterator179.f();
+                  _iterator177.f();
                 }
               }
               insertAt = record2.rows.length;
@@ -44304,22 +44238,28 @@ var TwilightPortableCore = function (exports) {
                 record2.selectedEntryId = record2.rows[0].queueEntryId;
               }
               record2.revision++;
-              return _context428.a(3, 16);
+              return _context428.a(3, 20);
             case 10:
-              if (!Array.isArray(edit2.entryIds) || edit2.entryIds.length === 0) {
-                throw Object.assign(new Error("Queue remove requires at least one entryId"), {
-                  code: "INVALID_REQUEST"
-                });
+              if (!(!Array.isArray(edit2.entryIds) || edit2.entryIds.length === 0)) {
+                _context428.n = 11;
+                break;
               }
-              removeSet = new Set(edit2.entryIds);
+              throw Object.assign(new Error("Queue remove requires at least one entryId"), {
+                code: "INVALID_REQUEST"
+              });
+            case 11:
               existingIds = new Set(record2.rows.map(r => r.queueEntryId));
               missingEntryId = edit2.entryIds.find(entryId => !existingIds.has(entryId));
-              if (missingEntryId !== void 0) {
-                throw Object.assign(new Error(`Queue entry ${missingEntryId} not found`), {
-                  code: "NOT_FOUND"
-                });
+              if (!(missingEntryId !== void 0)) {
+                _context428.n = 12;
+                break;
               }
+              throw Object.assign(new Error(`Queue entry ${missingEntryId} not found`), {
+                code: "NOT_FOUND"
+              });
+            case 12:
               pushUndo("remove");
+              removeSet = new Set(edit2.entryIds);
               currentSelected = record2.selectedEntryId;
               previousIndex = record2.index;
               record2.rows = record2.rows.filter(r => !removeSet.has(r.queueEntryId));
@@ -44333,34 +44273,42 @@ var TwilightPortableCore = function (exports) {
                 record2.selectedEntryId = record2.rows[record2.index].queueEntryId;
               }
               record2.revision++;
-              return _context428.a(3, 16);
-            case 11:
+              return _context428.a(3, 20);
+            case 13:
               fromIdx = record2.rows.findIndex(r => r.queueEntryId === edit2.entryId);
               if (!(fromIdx < 0)) {
-                _context428.n = 12;
+                _context428.n = 14;
                 break;
               }
               throw Object.assign(new Error(`Queue entry ${edit2.entryId} not found`), {
                 code: "NOT_FOUND"
               });
-            case 12:
-              if (edit2.beforeEntryId === edit2.entryId) {
-                return _context428.a(3, 16);
+            case 14:
+              if (!(edit2.beforeEntryId === edit2.entryId)) {
+                _context428.n = 15;
+                break;
               }
-              if (edit2.beforeEntryId !== null && edit2.beforeEntryId !== void 0) {
-                beforeIdx = record2.rows.findIndex(r => r.queueEntryId === edit2.beforeEntryId);
-                if (beforeIdx < 0) {
-                  throw Object.assign(new Error(`Queue entry ${edit2.beforeEntryId} not found`), {
-                    code: "NOT_FOUND"
-                  });
-                }
+              return _context428.a(3, 20);
+            case 15:
+              if (!(edit2.beforeEntryId !== null && edit2.beforeEntryId !== void 0)) {
+                _context428.n = 16;
+                break;
               }
+              beforeIdx = record2.rows.findIndex(r => r.queueEntryId === edit2.beforeEntryId);
+              if (!(beforeIdx < 0)) {
+                _context428.n = 16;
+                break;
+              }
+              throw Object.assign(new Error(`Queue entry ${edit2.beforeEntryId} not found`), {
+                code: "NOT_FOUND"
+              });
+            case 16:
               pushUndo("move");
               _record2$rows$splice = record2.rows.splice(fromIdx, 1), _record2$rows$splice2 = _slicedToArray(_record2$rows$splice, 1), moved = _record2$rows$splice2[0];
               toIdx = record2.rows.length;
               if (edit2.beforeEntryId !== null && edit2.beforeEntryId !== void 0) {
-                beforeIdx = record2.rows.findIndex(r => r.queueEntryId === edit2.beforeEntryId);
-                if (beforeIdx >= 0) toIdx = beforeIdx;
+                _beforeIdx = record2.rows.findIndex(r => r.queueEntryId === edit2.beforeEntryId);
+                if (_beforeIdx >= 0) toIdx = _beforeIdx;
               }
               record2.rows.splice(toIdx, 0, moved);
               if (record2.selectedEntryId) {
@@ -44368,30 +44316,30 @@ var TwilightPortableCore = function (exports) {
                 if (_selIdx >= 0) record2.index = _selIdx;
               }
               record2.revision++;
-              return _context428.a(3, 16);
-            case 13:
+              return _context428.a(3, 20);
+            case 17:
               pushUndo("clear");
               record2.rows = [];
               record2.index = 0;
               record2.selectedEntryId = null;
               record2.revision++;
-              return _context428.a(3, 16);
-            case 14:
+              return _context428.a(3, 20);
+            case 18:
               last = record2.undoStack.pop();
               if (last) {
-                _context428.n = 15;
+                _context428.n = 19;
                 break;
               }
               throw new Error("Nothing to undo");
-            case 15:
+            case 19:
               record2.rows = last.rows;
               record2.index = last.index;
               record2.selectedEntryId = last.selectedEntryId;
               record2.order = last.order;
               record2.playMode = last.playMode;
               record2.revision++;
-              return _context428.a(3, 16);
-            case 16:
+              return _context428.a(3, 20);
+            case 20:
               return _context428.a(2, {
                 queue: this.snapshotOf(record2),
                 reachedEnd
@@ -44407,10 +44355,10 @@ var TwilightPortableCore = function (exports) {
       } else if (record2.rows.length > 1) {
         var selectedRow = selectedId ? record2.rows.find(r => r.queueEntryId === selectedId) : void 0;
         var rest = selectedRow ? record2.rows.filter(r => r.queueEntryId !== selectedId) : [...record2.rows];
-        for (var _i74 = rest.length - 1; _i74 > 0; _i74--) {
-          var j = Math.floor(Math.random() * (_i74 + 1));
-          var tmp = rest[_i74];
-          rest[_i74] = rest[j];
+        for (var _i71 = rest.length - 1; _i71 > 0; _i71--) {
+          var j = Math.floor(Math.random() * (_i71 + 1));
+          var tmp = rest[_i71];
+          rest[_i71] = rest[j];
           rest[j] = tmp;
         }
         record2.rows = selectedRow ? [selectedRow, ...rest] : rest;
@@ -44544,15 +44492,15 @@ var TwilightPortableCore = function (exports) {
     }
     queryCollections(_0) {
       return __async$1(this, arguments, /*#__PURE__*/_regenerator().m(function _callee434(kind, query2 = {}) {
-        var _a, _b, groups, _iterator180, _step180, track, albumName, key, existing, artistName, _key7, _existing, genreName, _key8, _existing2, items, q, offset, limit;
+        var _a, _b, groups, _iterator178, _step178, track, albumName, key, existing, artistName, _key7, _existing, genreName, _key8, _existing2, items, q, offset, limit;
         return _regenerator().w(function (_context434) {
           while (1) switch (_context434.n) {
             case 0:
               groups = /* @__PURE__ */new Map();
-              _iterator180 = _createForOfIteratorHelper(this.libraryTracks());
+              _iterator178 = _createForOfIteratorHelper(this.libraryTracks());
               try {
-                for (_iterator180.s(); !(_step180 = _iterator180.n()).done;) {
-                  track = _step180.value;
+                for (_iterator178.s(); !(_step178 = _iterator178.n()).done;) {
+                  track = _step178.value;
                   if (kind === "albums") {
                     albumName = String(track.album || "Unknown Album").trim() || "Unknown Album";
                     key = `album:${albumName.toLowerCase()}`;
@@ -44605,9 +44553,9 @@ var TwilightPortableCore = function (exports) {
                   }
                 }
               } catch (err) {
-                _iterator180.e(err);
+                _iterator178.e(err);
               } finally {
-                _iterator180.f();
+                _iterator178.f();
               }
               items = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
               if (query2.search) {
@@ -44708,23 +44656,23 @@ var TwilightPortableCore = function (exports) {
     }
     lookupTracksByPaths(paths) {
       return __async$1(this, null, /*#__PURE__*/_regenerator().m(function _callee436() {
-        var byPath, _iterator181, _step181, track;
+        var byPath, _iterator179, _step179, track;
         return _regenerator().w(function (_context436) {
           while (1) switch (_context436.n) {
             case 0:
               byPath = /* @__PURE__ */new Map();
-              _iterator181 = _createForOfIteratorHelper(this.libraryTracks());
+              _iterator179 = _createForOfIteratorHelper(this.libraryTracks());
               try {
-                for (_iterator181.s(); !(_step181 = _iterator181.n()).done;) {
-                  track = _step181.value;
+                for (_iterator179.s(); !(_step179 = _iterator179.n()).done;) {
+                  track = _step179.value;
                   if (track.filePath) {
                     byPath.set(track.filePath, track.id);
                   }
                 }
               } catch (err) {
-                _iterator181.e(err);
+                _iterator179.e(err);
               } finally {
-                _iterator181.f();
+                _iterator179.f();
               }
               return _context436.a(2, {
                 revision: this.libraryRevisionCounter,
@@ -44739,23 +44687,23 @@ var TwilightPortableCore = function (exports) {
     }
     lookupPlaylistTracks(request) {
       return __async$1(this, null, /*#__PURE__*/_regenerator().m(function _callee437() {
-        var byPath, _iterator182, _step182, track;
+        var byPath, _iterator180, _step180, track;
         return _regenerator().w(function (_context437) {
           while (1) switch (_context437.n) {
             case 0:
               byPath = /* @__PURE__ */new Map();
-              _iterator182 = _createForOfIteratorHelper(this.libraryTracks());
+              _iterator180 = _createForOfIteratorHelper(this.libraryTracks());
               try {
-                for (_iterator182.s(); !(_step182 = _iterator182.n()).done;) {
-                  track = _step182.value;
+                for (_iterator180.s(); !(_step180 = _iterator180.n()).done;) {
+                  track = _step180.value;
                   if (track.filePath) {
                     byPath.set(track.filePath, track.id);
                   }
                 }
               } catch (err) {
-                _iterator182.e(err);
+                _iterator180.e(err);
               } finally {
-                _iterator182.f();
+                _iterator180.f();
               }
               return _context437.a(2, {
                 revision: this.libraryRevisionCounter,
@@ -44906,8 +44854,8 @@ var TwilightPortableCore = function (exports) {
     emitEvent(event, ...args) {
       var set = this.listeners.get(event);
       if (!set) return;
-      for (var _i75 = 0, _arr20 = [...set]; _i75 < _arr20.length; _i75++) {
-        var listener = _arr20[_i75];
+      for (var _i72 = 0, _arr18 = [...set]; _i72 < _arr18.length; _i72++) {
+        var listener = _arr18[_i72];
         listener(...args);
       }
     }
@@ -45479,7 +45427,7 @@ var TwilightPortableCore = function (exports) {
             return _context455.a(2, envelopeLoadPromise);
           case 2:
             envelopeLoadPromise = (() => __async$1(null, null, /*#__PURE__*/_regenerator().m(function _callee454() {
-              var _a2, _b2, stored, parsedNum, initialRev, parsed, known, _iterator183, _step183, legacy, at, _t298;
+              var _a2, _b2, stored, parsedNum, initialRev, parsed, known, _iterator181, _step181, legacy, at, _t298;
               return _regenerator().w(function (_context454) {
                 while (1) switch (_context454.p = _context454.n) {
                   case 0:
@@ -45524,15 +45472,15 @@ var TwilightPortableCore = function (exports) {
                       break;
                     }
                     known = new Set(playlistsState.map(playlist => playlist.id));
-                    _iterator183 = _createForOfIteratorHelper(parsed.customPlaylists);
+                    _iterator181 = _createForOfIteratorHelper(parsed.customPlaylists);
                     _context454.p = 3;
-                    _iterator183.s();
+                    _iterator181.s();
                   case 4:
-                    if ((_step183 = _iterator183.n()).done) {
+                    if ((_step181 = _iterator181.n()).done) {
                       _context454.n = 7;
                       break;
                     }
-                    legacy = _step183.value;
+                    legacy = _step181.value;
                     if (!(!legacy || typeof legacy.id !== "string" || known.has(legacy.id))) {
                       _context454.n = 5;
                       break;
@@ -45556,10 +45504,10 @@ var TwilightPortableCore = function (exports) {
                   case 8:
                     _context454.p = 8;
                     _t298 = _context454.v;
-                    _iterator183.e(_t298);
+                    _iterator181.e(_t298);
                   case 9:
                     _context454.p = 9;
-                    _iterator183.f();
+                    _iterator181.f();
                     return _context454.f(9);
                   case 10:
                     playlistsRevision = initialRev;
@@ -46677,8 +46625,8 @@ var TwilightPortableCore = function (exports) {
       permissions: [...PORTABLE_HOST_PERMISSIONS]
     };
     application.connect(hostClientIdentity, message => {
-      for (var _i76 = 0, _arr21 = [...messageSubscribers]; _i76 < _arr21.length; _i76++) {
-        var sub = _arr21[_i76];
+      for (var _i73 = 0, _arr19 = [...messageSubscribers]; _i73 < _arr19.length; _i73++) {
+        var sub = _arr19[_i73];
         sub(message);
       }
     });
@@ -46945,81 +46893,81 @@ var TwilightPortableCore = function (exports) {
     var records = rows(envelope.tracks);
     if (object(envelope.session)) {
       if (object(envelope.session.track)) records.push(envelope.session.track);
-      var _iterator184 = _createForOfIteratorHelper(rows(envelope.session.queue)),
-        _step184;
+      var _iterator182 = _createForOfIteratorHelper(rows(envelope.session.queue)),
+        _step182;
       try {
-        for (_iterator184.s(); !(_step184 = _iterator184.n()).done;) {
-          var record2 = _step184.value;
+        for (_iterator182.s(); !(_step182 = _iterator182.n()).done;) {
+          var record2 = _step182.value;
           records.push(record2);
         }
       } catch (err) {
-        _iterator184.e(err);
+        _iterator182.e(err);
       } finally {
-        _iterator184.f();
+        _iterator182.f();
       }
     }
-    var _iterator185 = _createForOfIteratorHelper(rows(envelope.queues)),
-      _step185;
+    var _iterator183 = _createForOfIteratorHelper(rows(envelope.queues)),
+      _step183;
     try {
-      for (_iterator185.s(); !(_step185 = _iterator185.n()).done;) {
-        var queue = _step185.value;
-        var _iterator187 = _createForOfIteratorHelper(rows(queue.rows)),
-          _step187;
+      for (_iterator183.s(); !(_step183 = _iterator183.n()).done;) {
+        var queue = _step183.value;
+        var _iterator185 = _createForOfIteratorHelper(rows(queue.rows)),
+          _step185;
         try {
-          for (_iterator187.s(); !(_step187 = _iterator187.n()).done;) {
-            var row = _step187.value;
+          for (_iterator185.s(); !(_step185 = _iterator185.n()).done;) {
+            var row = _step185.value;
             if (object(row.snapshot)) records.push(row.snapshot);
           }
         } catch (err) {
-          _iterator187.e(err);
+          _iterator185.e(err);
         } finally {
-          _iterator187.f();
+          _iterator185.f();
         }
       }
     } catch (err) {
-      _iterator185.e(err);
+      _iterator183.e(err);
     } finally {
-      _iterator185.f();
+      _iterator183.f();
     }
-    var _iterator186 = _createForOfIteratorHelper(rows(envelope.playlists)),
-      _step186;
+    var _iterator184 = _createForOfIteratorHelper(rows(envelope.playlists)),
+      _step184;
     try {
-      for (_iterator186.s(); !(_step186 = _iterator186.n()).done;) {
-        var playlist = _step186.value;
+      for (_iterator184.s(); !(_step184 = _iterator184.n()).done;) {
+        var playlist = _step184.value;
         if (object(playlist.trackSnapshots)) {
-          var _iterator188 = _createForOfIteratorHelper(rows(Object.values(playlist.trackSnapshots))),
-            _step188;
+          var _iterator186 = _createForOfIteratorHelper(rows(Object.values(playlist.trackSnapshots))),
+            _step186;
           try {
-            for (_iterator188.s(); !(_step188 = _iterator188.n()).done;) {
-              var _record = _step188.value;
+            for (_iterator186.s(); !(_step186 = _iterator186.n()).done;) {
+              var _record = _step186.value;
               records.push(_record);
             }
           } catch (err) {
-            _iterator188.e(err);
+            _iterator186.e(err);
           } finally {
-            _iterator188.f();
+            _iterator186.f();
           }
         }
         if (object(playlist.imported)) {
-          var _iterator189 = _createForOfIteratorHelper(rows(playlist.imported.entries)),
-            _step189;
+          var _iterator187 = _createForOfIteratorHelper(rows(playlist.imported.entries)),
+            _step187;
           try {
-            for (_iterator189.s(); !(_step189 = _iterator189.n()).done;) {
-              var entry = _step189.value;
+            for (_iterator187.s(); !(_step187 = _iterator187.n()).done;) {
+              var entry = _step187.value;
               if (object(entry.manualBinding)) records.push(entry.manualBinding);
               if (object(entry.resolution) && object(entry.resolution.track)) records.push(entry.resolution.track);
             }
           } catch (err) {
-            _iterator189.e(err);
+            _iterator187.e(err);
           } finally {
-            _iterator189.f();
+            _iterator187.f();
           }
         }
       }
     } catch (err) {
-      _iterator186.e(err);
+      _iterator184.e(err);
     } finally {
-      _iterator186.f();
+      _iterator184.f();
     }
     return records;
   }
@@ -47040,11 +46988,11 @@ var TwilightPortableCore = function (exports) {
       ids.add(next);
       aliases.set(old, ids);
     };
-    var _iterator190 = _createForOfIteratorHelper(portableTrackRecords(envelope)),
-      _step190;
+    var _iterator188 = _createForOfIteratorHelper(portableTrackRecords(envelope)),
+      _step188;
     try {
-      for (_iterator190.s(); !(_step190 = _iterator190.n()).done;) {
-        var record2 = _step190.value;
+      for (_iterator188.s(); !(_step188 = _iterator188.n()).done;) {
+        var record2 = _step188.value;
         if (typeof record2.id !== "string") continue;
         var old = record2.id;
         var _source4 = typeof record2.filePath === "string" ? record2.filePath : "";
@@ -47063,24 +47011,24 @@ var TwilightPortableCore = function (exports) {
         record2.id = _next;
       }
     } catch (err) {
-      _iterator190.e(err);
+      _iterator188.e(err);
     } finally {
-      _iterator190.f();
+      _iterator188.f();
     }
     if (object(envelope.bookmarks)) {
-      var _iterator191 = _createForOfIteratorHelper(rows(envelope.bookmarks.bookmarks)),
-        _step191;
+      var _iterator189 = _createForOfIteratorHelper(rows(envelope.bookmarks.bookmarks)),
+        _step189;
       try {
-        for (_iterator191.s(); !(_step191 = _iterator191.n()).done;) {
-          var bookmark = _step191.value;
+        for (_iterator189.s(); !(_step189 = _iterator189.n()).done;) {
+          var bookmark = _step189.value;
           if (typeof bookmark.trackId !== "string" || typeof bookmark.trackKey !== "string" || !bookmark.trackKey.startsWith("local:")) continue;
           var source = bookmark.trackKey.slice(6);
           if (safBookmarkTrackKey(bookmark.trackId, source)) add(allAliases, bookmark.trackId, qualifySafTrackId(bookmark.trackId, source));
         }
       } catch (err) {
-        _iterator191.e(err);
+        _iterator189.e(err);
       } finally {
-        _iterator191.f();
+        _iterator189.f();
       }
     }
     var resolve = id2 => {
@@ -47088,35 +47036,35 @@ var TwilightPortableCore = function (exports) {
       var ids = (_a2 = libraryAliases.get(id2)) != null ? _a2 : allAliases.get(id2);
       return (ids == null ? void 0 : ids.size) === 1 ? [...ids][0] : id2;
     };
-    var _iterator192 = _createForOfIteratorHelper(rows(envelope.queues)),
-      _step192;
+    var _iterator190 = _createForOfIteratorHelper(rows(envelope.queues)),
+      _step190;
     try {
-      for (_iterator192.s(); !(_step192 = _iterator192.n()).done;) {
-        var queue = _step192.value;
-        var _iterator194 = _createForOfIteratorHelper(rows(queue.rows)),
-          _step194;
+      for (_iterator190.s(); !(_step190 = _iterator190.n()).done;) {
+        var queue = _step190.value;
+        var _iterator192 = _createForOfIteratorHelper(rows(queue.rows)),
+          _step192;
         try {
-          for (_iterator194.s(); !(_step194 = _iterator194.n()).done;) {
-            var row = _step194.value;
+          for (_iterator192.s(); !(_step192 = _iterator192.n()).done;) {
+            var row = _step192.value;
             if (object(row.snapshot) && typeof row.snapshot.id === "string") row.trackId = row.snapshot.id;else if (typeof row.trackId === "string") row.trackId = resolve(row.trackId);
           }
         } catch (err) {
-          _iterator194.e(err);
+          _iterator192.e(err);
         } finally {
-          _iterator194.f();
+          _iterator192.f();
         }
       }
     } catch (err) {
-      _iterator192.e(err);
+      _iterator190.e(err);
     } finally {
-      _iterator192.f();
+      _iterator190.f();
     }
     var _loop15 = function () {
       var ownAliases = /* @__PURE__ */new Map();
       if (object(playlist.trackSnapshots)) {
         var snapshots = {};
-        for (var _i79 = 0, _Object$entries5 = Object.entries(playlist.trackSnapshots); _i79 < _Object$entries5.length; _i79++) {
-          var _Object$entries5$_i = _slicedToArray(_Object$entries5[_i79], 2),
+        for (var _i76 = 0, _Object$entries5 = Object.entries(playlist.trackSnapshots); _i76 < _Object$entries5.length; _i76++) {
+          var _Object$entries5$_i = _slicedToArray(_Object$entries5[_i76], 2),
             _id10 = _Object$entries5$_i[0],
             _record2 = _Object$entries5$_i[1];
           var _next2 = object(_record2) && typeof _record2.id === "string" ? _record2.id : resolve(_id10);
@@ -47132,15 +47080,15 @@ var TwilightPortableCore = function (exports) {
       if (Array.isArray(playlist.trackIds)) playlist.trackIds = playlist.trackIds.map(id2 => own(String(id2)));
       if (object(playlist.variantPreferences)) playlist.variantPreferences = Object.fromEntries(Object.entries(playlist.variantPreferences).map(([id2, variant]) => [own(id2), own(String(variant))]));
     };
-    for (var _i77 = 0, _arr22 = [...rows(envelope.playlists), ...rows(envelope.customPlaylists)]; _i77 < _arr22.length; _i77++) {
-      var playlist = _arr22[_i77];
+    for (var _i74 = 0, _arr20 = [...rows(envelope.playlists), ...rows(envelope.customPlaylists)]; _i74 < _arr20.length; _i74++) {
+      var playlist = _arr20[_i74];
       _loop15();
     }
     if (object(envelope.lyricsManagement) && object(envelope.lyricsManagement.tracks)) {
       var before = envelope.lyricsManagement.tracks;
       var after = __spreadValues({}, before);
-      for (var _i78 = 0, _Object$entries4 = Object.entries(before); _i78 < _Object$entries4.length; _i78++) {
-        var _Object$entries4$_i = _slicedToArray(_Object$entries4[_i78], 2),
+      for (var _i75 = 0, _Object$entries4 = Object.entries(before); _i75 < _Object$entries4.length; _i75++) {
+        var _Object$entries4$_i = _slicedToArray(_Object$entries4[_i75], 2),
           id2 = _Object$entries4$_i[0],
           override = _Object$entries4$_i[1];
         var next = resolve(id2);
@@ -47151,11 +47099,11 @@ var TwilightPortableCore = function (exports) {
       envelope.lyricsManagement.tracks = after;
     }
     if (object(envelope.bookmarks)) {
-      var _iterator193 = _createForOfIteratorHelper(rows(envelope.bookmarks.bookmarks)),
-        _step193;
+      var _iterator191 = _createForOfIteratorHelper(rows(envelope.bookmarks.bookmarks)),
+        _step191;
       try {
-        for (_iterator193.s(); !(_step193 = _iterator193.n()).done;) {
-          var _bookmark = _step193.value;
+        for (_iterator191.s(); !(_step191 = _iterator191.n()).done;) {
+          var _bookmark = _step191.value;
           var oldKey = String((_b = _bookmark.trackKey) != null ? _b : "");
           var oldId = typeof _bookmark.trackId === "string" ? _bookmark.trackId : "";
           var aliases = bookmarkAliases.get(oldKey);
@@ -47173,9 +47121,9 @@ var TwilightPortableCore = function (exports) {
           }
         }
       } catch (err) {
-        _iterator193.e(err);
+        _iterator191.e(err);
       } finally {
-        _iterator193.f();
+        _iterator191.f();
       }
     }
   }
@@ -47373,8 +47321,8 @@ var TwilightPortableCore = function (exports) {
   function rejectAll(map, message) {
     var pending = [...map.values()];
     map.clear();
-    for (var _i80 = 0, _pending = pending; _i80 < _pending.length; _i80++) {
-      var entry = _pending[_i80];
+    for (var _i77 = 0, _pending = pending; _i77 < _pending.length; _i77++) {
+      var entry = _pending[_i77];
       entry.reject(wireFailure("CANCELLED", message, false));
     }
   }
@@ -47401,11 +47349,11 @@ var TwilightPortableCore = function (exports) {
     };
     var synced = view.synced !== false;
     var rows2 = [];
-    var _iterator195 = _createForOfIteratorHelper(lines),
-      _step195;
+    var _iterator193 = _createForOfIteratorHelper(lines),
+      _step193;
     try {
-      for (_iterator195.s(); !(_step195 = _iterator195.n()).done;) {
-        var line = _step195.value;
+      for (_iterator193.s(); !(_step193 = _iterator193.n()).done;) {
+        var line = _step193.value;
         var text2 = str(line.text);
         if (!text2) continue;
         var translation = optStr(line.translation);
@@ -47418,9 +47366,9 @@ var TwilightPortableCore = function (exports) {
         if (translation) rows2.push(`${at}${translation}`);
       }
     } catch (err) {
-      _iterator195.e(err);
+      _iterator193.e(err);
     } finally {
-      _iterator195.f();
+      _iterator193.f();
     }
     return rows2.length ? rows2.join("\n") : null;
   }
@@ -47428,18 +47376,18 @@ var TwilightPortableCore = function (exports) {
     var _a;
     var now = (/* @__PURE__ */new Date()).toISOString();
     var records = /* @__PURE__ */new Map();
-    var _iterator196 = _createForOfIteratorHelper(Array.isArray(legacy.libraryTracks) ? legacy.libraryTracks : []),
-      _step196;
+    var _iterator194 = _createForOfIteratorHelper(Array.isArray(legacy.libraryTracks) ? legacy.libraryTracks : []),
+      _step194;
     try {
-      for (_iterator196.s(); !(_step196 = _iterator196.n()).done;) {
-        var raw = _step196.value;
+      for (_iterator194.s(); !(_step194 = _iterator194.n()).done;) {
+        var raw = _step194.value;
         var track = trackFromWire(raw);
         if (track) records.set(track.id, track);
       }
     } catch (err) {
-      _iterator196.e(err);
+      _iterator194.e(err);
     } finally {
-      _iterator196.f();
+      _iterator194.f();
     }
     var tracks2 = [...records.values()];
     var queueTracks = (Array.isArray(legacy.queueTracks) ? legacy.queueTracks : []).map(raw => trackFromWire(raw)).filter(track => track !== null);
@@ -47527,8 +47475,8 @@ var TwilightPortableCore = function (exports) {
     }
     if (isObject(legacy.customLyrics)) {
       var lyrics = structuredClone(DEFAULT_LYRICS_MANAGEMENT);
-      for (var _i81 = 0, _Object$entries6 = Object.entries(legacy.customLyrics); _i81 < _Object$entries6.length; _i81++) {
-        var _Object$entries6$_i = _slicedToArray(_Object$entries6[_i81], 2),
+      for (var _i78 = 0, _Object$entries6 = Object.entries(legacy.customLyrics); _i78 < _Object$entries6.length; _i78++) {
+        var _Object$entries6$_i = _slicedToArray(_Object$entries6[_i78], 2),
           trackId = _Object$entries6$_i[0],
           view = _Object$entries6$_i[1];
         if (!isObject(view)) continue;
@@ -48164,8 +48112,8 @@ ${lrc}` : lrc,
     };
   }
   function emitAudio(rt, event) {
-    for (var _i82 = 0, _arr23 = [...rt.audioListeners]; _i82 < _arr23.length; _i82++) {
-      var listener = _arr23[_i82];
+    for (var _i79 = 0, _arr21 = [...rt.audioListeners]; _i79 < _arr21.length; _i79++) {
+      var listener = _arr21[_i79];
       try {
         listener(event);
       } catch (error) {
@@ -48220,14 +48168,7 @@ ${lrc}` : lrc,
     setOpt(track, "bpm", optPositiveNum(merged.bpm));
     setOpt(track, "isrc", optStr(merged.isrc));
     setOpt(track, "catalog", optStr(merged.catalog));
-    setOpt(track, "relativePath", optStr(merged.relativePath));
-    if (merged.hasEmbeddedLyrics === true) track.hasEmbeddedLyrics = true;
-    setOpt(track, "localLyricsUri", optStr(merged.localLyricsUri));
-    setOpt(track, "embeddedLyricsText", optStr(merged.embeddedLyricsText));
-    for (var _iRg1 = 0, _rgKeys1 = ["replayGainTrackGainDb", "replayGainAlbumGainDb", "r128TrackGainDb", "r128AlbumGainDb", "measuredIntegratedLufs", "measuredTruePeakDb"]; _iRg1 < _rgKeys1.length; _iRg1++) {
-      var _rgKey1 = _rgKeys1[_iRg1];
-      if (typeof merged[_rgKey1] === "number" && Number.isFinite(merged[_rgKey1])) track[_rgKey1] = merged[_rgKey1];
-    }
+    copyPortableMetadata(track, merged);
     setOpt(track, "cueRange", (_f = normalizeCueRange(merged.cueRange)) != null ? _f : void 0);
     return track;
   }
@@ -48278,20 +48219,20 @@ ${lrc}` : lrc,
     };
     portableTrackRecords(envelope).forEach(migrateTrack);
     if (isObject(envelope.bookmarks) && Array.isArray(envelope.bookmarks.bookmarks)) {
-      var _iterator197 = _createForOfIteratorHelper(envelope.bookmarks.bookmarks),
-        _step197;
+      var _iterator195 = _createForOfIteratorHelper(envelope.bookmarks.bookmarks),
+        _step195;
       try {
-        for (_iterator197.s(); !(_step197 = _iterator197.n()).done;) {
-          var bookmark = _step197.value;
+        for (_iterator195.s(); !(_step195 = _iterator195.n()).done;) {
+          var bookmark = _step195.value;
           if (isObject(bookmark)) {
             var key = bookmarkKeys.get(str(bookmark.trackKey));
             if (key) bookmark.trackKey = key;
           }
         }
       } catch (err) {
-        _iterator197.e(err);
+        _iterator195.e(err);
       } finally {
-        _iterator197.f();
+        _iterator195.f();
       }
     }
   }
@@ -48325,28 +48266,31 @@ ${lrc}` : lrc,
     };
     var ncm = Number(raw.ncmSongId);
     if (raw.ncmSongId != null && raw.ncmSongId !== "" && Number.isFinite(ncm)) track.ncmSongId = ncm;
-    for (var _i83 = 0, _arr24 = ["albumId", "format", "releaseDate", "genre", "albumArtist", "isrc", "unavailableReason"]; _i83 < _arr24.length; _i83++) {
-      var key = _arr24[_i83];
+    for (var _i80 = 0, _arr22 = ["albumId", "format", "releaseDate", "genre", "albumArtist", "isrc", "unavailableReason"]; _i80 < _arr22.length; _i80++) {
+      var key = _arr22[_i80];
       setOpt(track, key, optStr(raw[key]));
     }
-    for (var _i84 = 0, _arr25 = ["sampleRate", "bitDepth", "discNumber", "trackNumber"]; _i84 < _arr25.length; _i84++) {
-      var _key0 = _arr25[_i84];
+    for (var _i81 = 0, _arr23 = ["sampleRate", "bitDepth", "discNumber", "trackNumber"]; _i81 < _arr23.length; _i81++) {
+      var _key0 = _arr23[_i81];
       setOpt(track, _key0, optPositiveInt(raw[_key0]));
     }
     setOpt(track, "bitrate", optPositiveNum(raw.bitrate));
     setOpt(track, "bpm", optPositiveNum(raw.bpm));
     setOpt(track, "addedAt", optNonNegativeInt(raw.addedAt));
     setOpt(track, "cueRange", cueRange2);
+    copyPortableMetadata(track, raw);
+    if (sacd) track.subTrack = source;
+    return track;
+  }
+  function copyPortableMetadata(track, raw) {
     setOpt(track, "relativePath", optStr(raw.relativePath));
     if (raw.hasEmbeddedLyrics === true) track.hasEmbeddedLyrics = true;
     setOpt(track, "localLyricsUri", optStr(raw.localLyricsUri));
     setOpt(track, "embeddedLyricsText", optStr(raw.embeddedLyricsText));
-    for (var _iRg2 = 0, _rgKeys2 = ["replayGainTrackGainDb", "replayGainAlbumGainDb", "r128TrackGainDb", "r128AlbumGainDb", "measuredIntegratedLufs", "measuredTruePeakDb"]; _iRg2 < _rgKeys2.length; _iRg2++) {
-      var _rgKey2 = _rgKeys2[_iRg2];
-      if (typeof raw[_rgKey2] === "number" && Number.isFinite(raw[_rgKey2])) track[_rgKey2] = raw[_rgKey2];
+    for (var _i82 = 0, _arr24 = ["replayGainTrackGainDb", "replayGainAlbumGainDb", "r128TrackGainDb", "r128AlbumGainDb", "measuredIntegratedLufs", "measuredTruePeakDb"]; _i82 < _arr24.length; _i82++) {
+      var key = _arr24[_i82];
+      if (typeof raw[key] === "number" && Number.isFinite(raw[key])) track[key] = raw[key];
     }
-    if (sacd) track.subTrack = source;
-    return track;
   }
   function collections(rt) {
     var _a;
@@ -48411,12 +48355,12 @@ ${lrc}` : lrc,
       if (line.translation) return line;
       var bestIndex = -1;
       var bestDelta = 1501;
-      for (var _i85 = 0; _i85 < parsed.lines.length; _i85++) {
-        if (used.has(_i85)) continue;
-        var delta = Math.abs(parsed.lines[_i85].timeMs - line.timeMs);
+      for (var _i83 = 0; _i83 < parsed.lines.length; _i83++) {
+        if (used.has(_i83)) continue;
+        var delta = Math.abs(parsed.lines[_i83].timeMs - line.timeMs);
         if (delta <= 1500 && delta < bestDelta) {
           bestDelta = delta;
-          bestIndex = _i85;
+          bestIndex = _i83;
         }
       }
       if (bestIndex < 0) return line;
@@ -48631,8 +48575,8 @@ ${lrc}` : lrc,
       };
     }
     var revisions = [["libraryRevision", core.libraryRevision], ["catalogRevision", core.catalogRevision], ["entityMetadataRevision", core.entityMetadataRevision], ["presentationRevision", core.presentationRevision], ["playlistsRevision", core.playlistsRevision], ["settingsRevision", core.settingsRevision], ["lyricsRevision", core.lyricsRevision]];
-    for (var _i86 = 0, _revisions = revisions; _i86 < _revisions.length; _i86++) {
-      var _revisions$_i = _slicedToArray(_revisions[_i86], 2),
+    for (var _i84 = 0, _revisions = revisions; _i84 < _revisions.length; _i84++) {
+      var _revisions$_i = _slicedToArray(_revisions[_i84], 2),
         key = _revisions$_i[0],
         value = _revisions$_i[1];
       if (typeof value === "number" && Number.isFinite(value)) snapshot[key] = Math.round(value);
@@ -48740,7 +48684,7 @@ ${lrc}` : lrc,
   }
   function searchSongs(rt, wire, payload) {
     return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee543() {
-      var query2, offset, explicitLimit, limit, items, total, revision2, cursor, page2, tracks2, _iterator198, _step198, track, result;
+      var query2, offset, explicitLimit, limit, items, total, revision2, cursor, page2, tracks2, _iterator196, _step196, track, result;
       return _regenerator().w(function (_context543) {
         while (1) switch (_context543.n) {
           case 0:
@@ -48762,16 +48706,16 @@ ${lrc}` : lrc,
           case 2:
             page2 = _context543.v;
             tracks2 = (Array.isArray(page2.tracks) ? page2.tracks : []).filter(isObject);
-            _iterator198 = _createForOfIteratorHelper(tracks2);
+            _iterator196 = _createForOfIteratorHelper(tracks2);
             try {
-              for (_iterator198.s(); !(_step198 = _iterator198.n()).done;) {
-                track = _step198.value;
+              for (_iterator196.s(); !(_step196 = _iterator196.n()).done;) {
+                track = _step196.value;
                 items.push(wireTrack(rt, track));
               }
             } catch (err) {
-              _iterator198.e(err);
+              _iterator196.e(err);
             } finally {
-              _iterator198.f();
+              _iterator196.f();
             }
             total = Math.max(0, int(page2.total, 0));
             if (typeof page2.revision === "number") revision2 = Math.round(page2.revision);
@@ -48883,8 +48827,8 @@ ${lrc}` : lrc,
     }
     var entry = Array.isArray(parsed) ? parsed.find(isObject) : parsed;
     if (!isObject(entry)) return "";
-    for (var _i87 = 0, _arr26 = ["syncedLyrics", "plainLyrics", "lrc"]; _i87 < _arr26.length; _i87++) {
-      var key = _arr26[_i87];
+    for (var _i85 = 0, _arr25 = ["syncedLyrics", "plainLyrics", "lrc"]; _i85 < _arr25.length; _i85++) {
+      var key = _arr25[_i85];
       var value = entry[key];
       if (typeof value === "string" && value.trim()) return value.trim();
     }
@@ -49219,29 +49163,29 @@ ${lrc}`);
     });
     if (payload.merge === true) {
       var merged = /* @__PURE__ */new Map();
-      var _iterator199 = _createForOfIteratorHelper(rt.host.queueStore.getAllTracks()),
-        _step199;
+      var _iterator197 = _createForOfIteratorHelper(rt.host.queueStore.getAllTracks()),
+        _step197;
       try {
-        for (_iterator199.s(); !(_step199 = _iterator199.n()).done;) {
-          var track = _step199.value;
+        for (_iterator197.s(); !(_step197 = _iterator197.n()).done;) {
+          var track = _step197.value;
           merged.set(track.id, track);
         }
       } catch (err) {
-        _iterator199.e(err);
+        _iterator197.e(err);
       } finally {
-        _iterator199.f();
+        _iterator197.f();
       }
-      var _iterator200 = _createForOfIteratorHelper(tracks2),
-        _step200;
+      var _iterator198 = _createForOfIteratorHelper(tracks2),
+        _step198;
       try {
-        for (_iterator200.s(); !(_step200 = _iterator200.n()).done;) {
-          var _track6 = _step200.value;
+        for (_iterator198.s(); !(_step198 = _iterator198.n()).done;) {
+          var _track6 = _step198.value;
           merged.set(_track6.id, _track6);
         }
       } catch (err) {
-        _iterator200.e(err);
+        _iterator198.e(err);
       } finally {
-        _iterator200.f();
+        _iterator198.f();
       }
       rt.host.replaceLibraryTracks([...merged.values()], payload.persist !== false);
     } else {
@@ -49263,36 +49207,58 @@ ${lrc}`);
   function normalizePlaylistMatchPath(value) {
     return str(value).replace(/\\/g, "/").trim().toLocaleLowerCase("en-US");
   }
-  function playlistAddTracksChunked(rt, wire, playlistId, tracks) {
-    var list = Array.isArray(tracks) ? tracks : [];
-    var chunkSize = Math.max(1, LIBRARY_PAGE_SIZE);
-    function step(offset) {
-      if (offset >= list.length) return Promise.resolve();
-      return playlistEdit(rt, wire, {
-        kind: "add",
-        id: playlistId,
-        tracks: list.slice(offset, offset + chunkSize)
-      }).then(() => step(offset + chunkSize));
-    }
-    return step(0);
+  function playlistAddTracksChunked(rt, wire, playlistId, tracks2) {
+    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee551() {
+      var offset;
+      return _regenerator().w(function (_context551) {
+        while (1) switch (_context551.n) {
+          case 0:
+            offset = 0;
+          case 1:
+            if (!(offset < tracks2.length)) {
+              _context551.n = 3;
+              break;
+            }
+            _context551.n = 2;
+            return playlistEdit(rt, wire, {
+              kind: "add",
+              id: playlistId,
+              tracks: tracks2.slice(offset, offset + LIBRARY_PAGE_SIZE)
+            });
+          case 2:
+            offset += LIBRARY_PAGE_SIZE;
+            _context551.n = 1;
+            break;
+          case 3:
+            return _context551.a(2);
+        }
+      }, _callee551);
+    }));
   }
   function exportPlaylistWire(rt, payload) {
-    var _a;
+    var _a, _b, _c;
     var playlist = requirePlaylist(rt, (_a = payload.playlistId) != null ? _a : payload.id);
     var format = str(payload.format).trim().toLocaleLowerCase("en-US");
     if (!["m3u", "m3u8", "pls"].includes(format)) {
       throw wireFailure("INVALID_REQUEST", "仅支持导出 M3U、M3U8 或 PLS 歌单", false);
     }
     var writer = createPlaylistDocumentWriter(format);
-    var ids = Array.isArray(playlist.trackIds) ? playlist.trackIds : [];
-    for (var _iEx = 0; _iEx < ids.length; _iEx++) {
-      var tid = ids[_iEx];
-      var track = rt.host.queueStore.getTrack(tid) || (playlist.trackSnapshots ? playlist.trackSnapshots[tid] : null);
-      if (!track) continue;
-      var exportPath = optStr(track.subTrack) || optStr(track.relativePath) || optStr(track.filePath) || optStr(track.source) || String(track.id);
-      writer.append(__spreadProps(__spreadValues({}, track), {
-        filePath: exportPath
-      }));
+    var _iterator199 = _createForOfIteratorHelper(playlist.trackIds),
+      _step199;
+    try {
+      for (_iterator199.s(); !(_step199 = _iterator199.n()).done;) {
+        var tid = _step199.value;
+        var track = (_c = rt.host.queueStore.getTrack(tid)) != null ? _c : (_b = playlist.trackSnapshots) == null ? void 0 : _b[tid];
+        if (!track) continue;
+        var exportPath = optStr(track.subTrack) || optStr(track.relativePath) || optStr(track.filePath) || optStr(track.source) || String(track.id);
+        writer.append(__spreadProps(__spreadValues({}, track), {
+          filePath: exportPath
+        }));
+      }
+    } catch (err) {
+      _iterator199.e(err);
+    } finally {
+      _iterator199.f();
     }
     return {
       revision: rt.host.playlists.getRevision(),
@@ -49300,210 +49266,323 @@ ${lrc}`);
     };
   }
   function importPlaylistDocumentWire(rt, wire, payload) {
-    var fileName = str(payload.fileName).trim();
-    var contents = typeof payload.contents === "string" ? payload.contents : "";
-    if (!fileName || !contents) {
-      throw wireFailure("INVALID_REQUEST", "歌单文件名或内容不能为空", false);
-    }
-    var parsed;
-    try {
-      parsed = parsePlaylistDocument(contents, fileName);
-    } catch (err) {
-      throw wireFailure("INVALID_REQUEST", errorMessage(err), false);
-    }
-    var requestedId = optStr(payload.playlistId);
-    var entries = Array.isArray(parsed.entries) ? parsed.entries : [];
-    if (!requestedId && entries.length === 0) {
-      throw wireFailure("INVALID_REQUEST", "歌单文件不包含任何有效曲目条目", false);
-    }
-    var candidates = [];
-    var seenIds = /* @__PURE__ */new Set();
-    if (Array.isArray(payload.resolvedTracks)) {
-      for (var _iRt = 0; _iRt < payload.resolvedTracks.length; _iRt++) {
-        var rTrack = trackFromWire(payload.resolvedTracks[_iRt]);
-        if (rTrack && !seenIds.has(rTrack.id)) {
-          seenIds.add(rTrack.id);
-          candidates.push(rTrack);
-          rt.host.queueStore.rememberTrack(rTrack);
-        }
-      }
-    }
-    var storeTracks = [...rt.host.queueStore.tracks.values()];
-    for (var _iSt = 0; _iSt < storeTracks.length; _iSt++) {
-      var st = storeTracks[_iSt];
-      if (st && st.id && !seenIds.has(st.id)) {
-        seenIds.add(st.id);
-        candidates.push(st);
-      }
-    }
-    var byPath = /* @__PURE__ */new Map();
-    var byFileName = /* @__PURE__ */new Map();
-    for (var _iCand = 0; _iCand < candidates.length; _iCand++) {
-      var cand = candidates[_iCand];
-      var pathKeys = [cand.relativePath, cand.filePath, cand.subTrack].map(normalizePlaylistMatchPath).filter(Boolean);
-      for (var _iPk = 0; _iPk < pathKeys.length; _iPk++) {
-        if (!byPath.has(pathKeys[_iPk])) byPath.set(pathKeys[_iPk], cand);
-      }
-      var relFn = optStr(cand.relativePath) ? normalizePlaylistMatchPath(cand.relativePath).split("/").pop() : "";
-      var fnSource = relFn || optStr(cand.fileName) || optStr(cand.filePath) || "";
-      var fn = normalizePlaylistMatchPath(fnSource).split("/").pop();
-      if (fn) {
-        var arr = byFileName.get(fn) || [];
-        arr.push(cand);
-        byFileName.set(fn, arr);
-      }
-    }
-    var matched = [];
-    var matchedIds = /* @__PURE__ */new Set();
-    var unresolvedEntries = 0;
-    for (var _iEn = 0; _iEn < entries.length; _iEn++) {
-      var entry = entries[_iEn];
-      var normLoc = normalizePlaylistMatchPath(entry.path != null ? entry.path : entry.location);
-      var hit = normLoc ? byPath.get(normLoc) || null : null;
-      if (!hit && normLoc) {
-        for (var _iSuf = 0; _iSuf < candidates.length; _iSuf++) {
-          var c2 = candidates[_iSuf];
-          var rel = normalizePlaylistMatchPath(c2.relativePath);
-          var fp = normalizePlaylistMatchPath(c2.filePath);
-          if (rel && (rel === normLoc || normLoc.endsWith("/" + rel) || rel.endsWith("/" + normLoc))) {
-            hit = c2;
+    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee553() {
+      var _a, _b, _c, _d, _e, fileName, contents, parsed, requestedId, candidates, _iterator200, _step200, item, track, _iterator201, _step201, _track7, byPath, byFileName, bySuffix, _iterator202, _step202, _track8, _iterator204, _step204, path, _iterator205, _step205, _path, base, paths, relativeName, name2, list, matched, unresolvedEntries, _loop16, _iterator203, _step203, entry, name, targetId, _t307, _t308, _t309, _t310, _t311, _t312;
+      return _regenerator().w(function (_context553) {
+        while (1) switch (_context553.p = _context553.n) {
+          case 0:
+            fileName = str(payload.fileName).trim();
+            contents = typeof payload.contents === "string" ? payload.contents : "";
+            if (!(!fileName || !contents)) {
+              _context553.n = 1;
+              break;
+            }
+            throw wireFailure("INVALID_REQUEST", "歌单文件名或内容不能为空", false);
+          case 1:
+            _context553.p = 1;
+            parsed = parsePlaylistDocument(contents, fileName);
+            _context553.n = 3;
             break;
-          }
-          if (fp && (fp.endsWith("/" + normLoc) || normLoc.endsWith("/" + fp))) {
-            hit = c2;
+          case 2:
+            _context553.p = 2;
+            _t307 = _context553.v;
+            throw wireFailure("INVALID_REQUEST", errorMessage(_t307), false);
+          case 3:
+            requestedId = optStr(payload.playlistId);
+            if (!(!requestedId && !parsed.entries.length)) {
+              _context553.n = 4;
+              break;
+            }
+            throw wireFailure("INVALID_REQUEST", "歌单文件不包含任何有效曲目条目", false);
+          case 4:
+            candidates = /* @__PURE__ */new Map();
+            if (Array.isArray(payload.resolvedTracks)) {
+              _iterator200 = _createForOfIteratorHelper(payload.resolvedTracks);
+              try {
+                for (_iterator200.s(); !(_step200 = _iterator200.n()).done;) {
+                  item = _step200.value;
+                  track = trackFromWire(item);
+                  if (track && !candidates.has(track.id)) {
+                    candidates.set(track.id, track);
+                    rt.host.queueStore.rememberTrack(track);
+                  }
+                }
+              } catch (err) {
+                _iterator200.e(err);
+              } finally {
+                _iterator200.f();
+              }
+            }
+            _iterator201 = _createForOfIteratorHelper(rt.host.queueStore.knownTracks());
+            try {
+              for (_iterator201.s(); !(_step201 = _iterator201.n()).done;) {
+                _track7 = _step201.value;
+                if (_track7.id && !candidates.has(_track7.id)) candidates.set(_track7.id, _track7);
+              }
+            } catch (err) {
+              _iterator201.e(err);
+            } finally {
+              _iterator201.f();
+            }
+            byPath = /* @__PURE__ */new Map();
+            byFileName = /* @__PURE__ */new Map();
+            bySuffix = /* @__PURE__ */new Map();
+            _iterator202 = _createForOfIteratorHelper(candidates.values());
+            _context553.p = 5;
+            _iterator202.s();
+          case 6:
+            if ((_step202 = _iterator202.n()).done) {
+              _context553.n = 16;
+              break;
+            }
+            _track8 = _step202.value;
+            _iterator204 = _createForOfIteratorHelper([_track8.relativePath, _track8.filePath, _track8.subTrack].map(normalizePlaylistMatchPath));
+            try {
+              for (_iterator204.s(); !(_step204 = _iterator204.n()).done;) {
+                path = _step204.value;
+                if (path && !byPath.has(path)) byPath.set(path, _track8);
+              }
+            } catch (err) {
+              _iterator204.e(err);
+            } finally {
+              _iterator204.f();
+            }
+            _iterator205 = _createForOfIteratorHelper([_track8.relativePath, _track8.filePath].map(normalizePlaylistMatchPath));
+            _context553.p = 7;
+            _iterator205.s();
+          case 8:
+            if ((_step205 = _iterator205.n()).done) {
+              _context553.n = 11;
+              break;
+            }
+            _path = _step205.value;
+            base = _path.split("/").pop();
+            if (base) {
+              _context553.n = 9;
+              break;
+            }
+            return _context553.a(3, 10);
+          case 9:
+            paths = (_a = bySuffix.get(base)) != null ? _a : [];
+            paths.push({
+              path: _path,
+              track: _track8
+            });
+            bySuffix.set(base, paths);
+          case 10:
+            _context553.n = 8;
             break;
-          }
+          case 11:
+            _context553.n = 13;
+            break;
+          case 12:
+            _context553.p = 12;
+            _t308 = _context553.v;
+            _iterator205.e(_t308);
+          case 13:
+            _context553.p = 13;
+            _iterator205.f();
+            return _context553.f(13);
+          case 14:
+            relativeName = normalizePlaylistMatchPath(_track8.relativePath).split("/").pop();
+            name2 = relativeName || normalizePlaylistMatchPath(optStr(_track8.fileName) || _track8.filePath).split("/").pop();
+            if (name2) {
+              list = (_b = byFileName.get(name2)) != null ? _b : [];
+              list.push(_track8);
+              byFileName.set(name2, list);
+            }
+          case 15:
+            _context553.n = 6;
+            break;
+          case 16:
+            _context553.n = 18;
+            break;
+          case 17:
+            _context553.p = 17;
+            _t309 = _context553.v;
+            _iterator202.e(_t309);
+          case 18:
+            _context553.p = 18;
+            _iterator202.f();
+            return _context553.f(18);
+          case 19:
+            matched = /* @__PURE__ */new Map();
+            unresolvedEntries = 0;
+            _loop16 = /*#__PURE__*/_regenerator().m(function _callee552() {
+              var path, hit, base, hits, duration, sameDuration;
+              return _regenerator().w(function (_context552) {
+                while (1) switch (_context552.n) {
+                  case 0:
+                    path = normalizePlaylistMatchPath(entry.path);
+                    hit = byPath.get(path);
+                    base = path.split("/").pop();
+                    if (!hit && base) {
+                      hits = (_c = byFileName.get(base)) != null ? _c : [];
+                      hit = (_e = (_d = bySuffix.get(base)) == null ? void 0 : _d.find(({
+                        path: candidate
+                      }) => path.endsWith("/" + candidate) || candidate.endsWith("/" + path))) == null ? void 0 : _e.track;
+                      if (!hit && hits.length === 1) hit = hits[0];
+                      duration = entry.durationSeconds;
+                      if (!hit && hits.length > 1 && duration !== void 0 && duration > 0) {
+                        sameDuration = hits.filter(track => Math.abs((track.duration || 0) - duration) <= 2);
+                        if (sameDuration.length === 1) hit = sameDuration[0];
+                      }
+                    }
+                    if (hit) matched.set(hit.id, hit);else unresolvedEntries++;
+                  case 1:
+                    return _context552.a(2);
+                }
+              }, _callee552);
+            });
+            _iterator203 = _createForOfIteratorHelper(parsed.entries);
+            _context553.p = 20;
+            _iterator203.s();
+          case 21:
+            if ((_step203 = _iterator203.n()).done) {
+              _context553.n = 23;
+              break;
+            }
+            entry = _step203.value;
+            return _context553.d(_regeneratorValues(_loop16()), 22);
+          case 22:
+            _context553.n = 21;
+            break;
+          case 23:
+            _context553.n = 25;
+            break;
+          case 24:
+            _context553.p = 24;
+            _t310 = _context553.v;
+            _iterator203.e(_t310);
+          case 25:
+            _context553.p = 25;
+            _iterator203.f();
+            return _context553.f(25);
+          case 26:
+            name = fileName.replace(/\.[^./\\]+$/, "").trim() || "导入歌单";
+            if (!requestedId) {
+              _context553.n = 27;
+              break;
+            }
+            _t311 = requirePlaylist(rt, requestedId).id;
+            _context553.n = 29;
+            break;
+          case 27:
+            _t312 = optStr;
+            _context553.n = 28;
+            return playlistEdit(rt, wire, {
+              kind: "create",
+              name
+            });
+          case 28:
+            _t311 = _t312(_context553.v.result);
+          case 29:
+            targetId = _t311;
+            if (targetId) {
+              _context553.n = 30;
+              break;
+            }
+            throw wireFailure("FAILED", "无法创建目标歌单", false);
+          case 30:
+            _context553.n = 31;
+            return playlistAddTracksChunked(rt, wire, targetId, [...matched.values()]);
+          case 31:
+            markDirty(rt);
+            return _context553.a(2, {
+              playlistId: targetId,
+              importedCount: matched.size,
+              unresolvedEntries,
+              warnings: parsed.warnings,
+              snapshot: projectSnapshot(rt)
+            });
         }
-      }
-      if (!hit && normLoc) {
-        var base = normLoc.split("/").pop();
-        var fnHits = base ? byFileName.get(base) || [] : [];
-        if (fnHits.length === 1) {
-          hit = fnHits[0];
-        } else if (fnHits.length > 1 && typeof entry.durationSeconds === "number" && entry.durationSeconds > 0) {
-          var durHits = fnHits.filter(x => Math.abs((x.duration || 0) - entry.durationSeconds) <= 2);
-          if (durHits.length === 1) hit = durHits[0];
-        }
-      }
-      if (hit) {
-        if (!matchedIds.has(hit.id)) {
-          matchedIds.add(hit.id);
-          matched.push(hit);
-        }
-      } else {
-        unresolvedEntries++;
-      }
-    }
-    var ensureTarget = requestedId ? Promise.resolve(requirePlaylist(rt, requestedId).id) : (() => {
-      var derivedName = fileName.replace(/\.[^.\/\\]+$/, "").trim() || "导入歌单";
-      return playlistEdit(rt, wire, {
-        kind: "create",
-        name: derivedName
-      }).then(created => optStr(created && created.result));
-    })();
-    return ensureTarget.then(targetId => {
-      if (!targetId) throw wireFailure("FAILED", "无法创建目标歌单", false);
-      var addWork = matched.length > 0 ? playlistAddTracksChunked(rt, wire, targetId, matched) : Promise.resolve();
-      return addWork.then(() => {
-        markDirty(rt);
-        return {
-          playlistId: targetId,
-          importedCount: matched.length,
-          unresolvedEntries,
-          warnings: Array.isArray(parsed.warnings) ? parsed.warnings : [],
-          snapshot: projectSnapshot(rt)
-        };
-      });
-    });
+      }, _callee553, null, [[20, 24, 25, 26], [7, 12, 13, 14], [5, 17, 18, 19], [1, 2]]);
+    }));
   }
   function toggleFavorite(rt, wire, payload) {
-    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee551() {
-      var _resolveTracks, _resolveTracks2, inlineTrack, track, favorite;
-      return _regenerator().w(function (_context551) {
-        while (1) switch (_context551.n) {
+    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee554() {
+      var inlineTrack, track, favorite;
+      return _regenerator().w(function (_context554) {
+        while (1) switch (_context554.n) {
           case 0:
             inlineTrack = isObject(payload.track) ? trackFromWire(payload.track) : null;
-            if (inlineTrack) {
-              rt.host.queueStore.rememberTrack(inlineTrack);
-              track = inlineTrack;
-            } else {
-              _resolveTracks = resolveTracks(rt, [payload.trackId]), _resolveTracks2 = _slicedToArray(_resolveTracks, 1), track = _resolveTracks2[0];
-            }
-            _context551.n = 1;
+            if (inlineTrack) rt.host.queueStore.rememberTrack(inlineTrack);
+            track = inlineTrack != null ? inlineTrack : resolveTracks(rt, [payload.trackId])[0];
+            _context554.n = 1;
             return rt.host.playlists.isFavorite(track);
           case 1:
-            favorite = _context551.v;
-            _context551.n = 2;
+            favorite = _context554.v;
+            _context554.n = 2;
             return playlistEdit(rt, wire, {
               kind: "favorite",
               tracks: [track],
               favorite: !favorite
             });
           case 2:
-            return _context551.a(2);
+            return _context554.a(2);
         }
-      }, _callee551);
+      }, _callee554);
     }));
   }
   function createPlaylist(rt, wire, payload) {
-    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee552() {
+    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee555() {
       var _a, name, tracks2, created, id2;
-      return _regenerator().w(function (_context552) {
-        while (1) switch (_context552.n) {
+      return _regenerator().w(function (_context555) {
+        while (1) switch (_context555.n) {
           case 0:
             name = str((_a = payload.name) != null ? _a : payload.playlistName).trim();
             if (name) {
-              _context552.n = 1;
+              _context555.n = 1;
               break;
             }
             throw wireFailure("INVALID_REQUEST", "歌单名称不能为空", false);
           case 1:
             tracks2 = resolveTracksOrInline(rt, payload.trackIds, payload.tracks);
-            _context552.n = 2;
+            _context555.n = 2;
             return playlistEdit(rt, wire, {
               kind: "create",
               name
             });
           case 2:
-            created = _context552.v;
+            created = _context555.v;
             id2 = optStr(created == null ? void 0 : created.result);
             if (!(id2 && tracks2.length)) {
-              _context552.n = 3;
+              _context555.n = 3;
               break;
             }
-            _context552.n = 3;
+            _context555.n = 3;
             return playlistAddTracksChunked(rt, wire, id2, tracks2);
           case 3:
-            return _context552.a(2);
+            return _context555.a(2);
         }
-      }, _callee552);
+      }, _callee555);
     }));
   }
   function addBookmark(rt, wire, payload) {
-    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee553() {
+    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee556() {
       var state, trackId, label;
-      return _regenerator().w(function (_context553) {
-        while (1) switch (_context553.n) {
+      return _regenerator().w(function (_context556) {
+        while (1) switch (_context556.n) {
           case 0:
-            _context553.n = 1;
+            _context556.n = 1;
             return coreRequest(rt, "query", "bookmarks.state", {}, wire);
           case 1:
-            state = _context553.v;
+            state = _context556.v;
             if (state.current) {
-              _context553.n = 2;
+              _context556.n = 2;
               break;
             }
             throw wireFailure("NOT_FOUND", "当前没有正在播放的曲目", false);
           case 2:
             trackId = optStr(payload.trackId);
             if (!(trackId && trackId !== state.current.trackId)) {
-              _context553.n = 3;
+              _context556.n = 3;
               break;
             }
             throw wireFailure("STALE_REVISION", "当前曲目已变化", true);
           case 3:
             label = optStr(payload.label);
-            _context553.n = 4;
+            _context556.n = 4;
             return coreRequest(rt, "command", "bookmarks.edit", {
               revision: state.revision,
               edit: __spreadValues({
@@ -49514,25 +49593,25 @@ ${lrc}`);
               } : {})
             }, wire);
           case 4:
-            return _context553.a(2);
+            return _context556.a(2);
         }
-      }, _callee553);
+      }, _callee556);
     }));
   }
   function removeBookmark(rt, wire, payload) {
-    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee554() {
+    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee557() {
       var _a, id2;
-      return _regenerator().w(function (_context554) {
-        while (1) switch (_context554.n) {
+      return _regenerator().w(function (_context557) {
+        while (1) switch (_context557.n) {
           case 0:
             id2 = str((_a = payload.bookmarkId) != null ? _a : payload.id);
             if (rt.host.getBookmarksDocument().bookmarks.some(bookmark => bookmark.id === id2)) {
-              _context554.n = 1;
+              _context557.n = 1;
               break;
             }
             throw wireFailure("NOT_FOUND", "书签不存在", false);
           case 1:
-            _context554.n = 2;
+            _context557.n = 2;
             return coreRequest(rt, "command", "bookmarks.edit", {
               revision: rt.host.bookmarks.getRevision(),
               edit: {
@@ -49541,332 +49620,331 @@ ${lrc}`);
               }
             }, wire);
           case 2:
-            return _context554.a(2);
+            return _context557.a(2);
         }
-      }, _callee554);
+      }, _callee557);
     }));
   }
   function setEq(rt, payload) {
-    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee555() {
-      var patch, _t307;
-      return _regenerator().w(function (_context555) {
-        while (1) switch (_context555.p = _context555.n) {
+    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee558() {
+      var patch, _t313;
+      return _regenerator().w(function (_context558) {
+        while (1) switch (_context558.p = _context558.n) {
           case 0:
             patch = payload;
-            _context555.p = 1;
+            _context558.p = 1;
             applyEqConfigPatch(rt.host.getEqConfig(), patch);
-            _context555.n = 3;
+            _context558.n = 3;
             break;
           case 2:
-            _context555.p = 2;
-            _t307 = _context555.v;
-            throw wireFailure("INVALID_REQUEST", errorMessage(_t307), false);
+            _context558.p = 2;
+            _t313 = _context558.v;
+            throw wireFailure("INVALID_REQUEST", errorMessage(_t313), false);
           case 3:
-            _context555.n = 4;
+            _context558.n = 4;
             return rt.host.setEqConfig(patch);
           case 4:
             rt.restoreError = null;
             rt.eqRevision++;
             markDirty(rt);
           case 5:
-            return _context555.a(2);
+            return _context558.a(2);
         }
-      }, _callee555, null, [[1, 2]]);
+      }, _callee558, null, [[1, 2]]);
     }));
   }
   function editSettings(rt, wire, payload) {
-    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee556() {
-      var patch, state, _t308;
-      return _regenerator().w(function (_context556) {
-        while (1) switch (_context556.p = _context556.n) {
+    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee559() {
+      var patch, state, _t314;
+      return _regenerator().w(function (_context559) {
+        while (1) switch (_context559.p = _context559.n) {
           case 0:
             patch = isObject(payload.patch) ? payload.patch : null;
             if (!(!patch && typeof payload.key === "string" && payload.key)) {
-              _context556.n = 3;
+              _context559.n = 3;
               break;
             }
-            _context556.p = 1;
+            _context559.p = 1;
             patch = {
               [payload.key]: JSON.parse(str(payload.valueJson))
             };
-            _context556.n = 3;
+            _context559.n = 3;
             break;
           case 2:
-            _context556.p = 2;
-            _t308 = _context556.v;
+            _context559.p = 2;
+            _t314 = _context559.v;
             throw wireFailure("INVALID_REQUEST", `Setting ${payload.key} has an invalid value`, false);
           case 3:
             if (patch) {
-              _context556.n = 4;
+              _context559.n = 4;
               break;
             }
             throw wireFailure("INVALID_REQUEST", "Settings patch is missing", false);
           case 4:
-            _context556.n = 5;
+            _context559.n = 5;
             return coreRequest(rt, "query", "settings.state", {}, wire);
           case 5:
-            state = _context556.v;
-            _context556.n = 6;
+            state = _context559.v;
+            _context559.n = 6;
             return coreRequest(rt, "command", "settings.edit", {
               revision: state.revision,
               patch
             }, wire);
           case 6:
-            return _context556.a(2);
+            return _context559.a(2);
         }
-      }, _callee556, null, [[1, 2]]);
+      }, _callee559, null, [[1, 2]]);
     }));
   }
   function execute(rt, wire, kind, name, payload) {
-    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee557() {
-      var _a, _b, _c, _d, command, route, view, _view, mode, playlist, nextName, _playlist2, tracks2, _playlist3, _t309, _t310;
-      return _regenerator().w(function (_context557) {
-        while (1) switch (_context557.n) {
+    return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee560() {
+      var _a, _b, _c, _d, command, route, view, _view, mode, playlist, nextName, _playlist2, tracks2, _playlist3, _t315, _t316;
+      return _regenerator().w(function (_context560) {
+        while (1) switch (_context560.n) {
           case 0:
             command = (coreName, corePayload = {}) => coreRequest(rt, "command", coreName, corePayload, wire);
-            _t309 = name;
-            _context557.n = _t309 === "sleep.state" ? 1 : _t309 === "core.getSnapshot" ? 2 : _t309 === "state.snapshot" ? 2 : _t309 === "playback.getQueueWindow" ? 3 : _t309 === "queue.page" ? 3 : _t309 === "search.songs" ? 4 : _t309 === "library.collections" ? 5 : _t309 === "playlists.list" ? 6 : _t309 === "playlists.export" ? 66 : _t309 === "audio.getEq" ? 7 : _t309 === "audioDevice.getRoute" ? 8 : _t309 === "audioDevice.listDevices" ? 10 : _t309 === "lyrics.current" ? 11 : _t309 === "lyrics.fetchOnline" ? 12 : _t309 === "lyrics.importLrc" ? 14 : 16;
+            _t315 = name;
+            _context560.n = _t315 === "sleep.state" ? 1 : _t315 === "core.getSnapshot" ? 2 : _t315 === "state.snapshot" ? 2 : _t315 === "playback.getQueueWindow" ? 3 : _t315 === "queue.page" ? 3 : _t315 === "search.songs" ? 4 : _t315 === "library.collections" ? 5 : _t315 === "playlists.list" ? 6 : _t315 === "playlists.export" ? 7 : _t315 === "audio.getEq" ? 8 : _t315 === "audioDevice.getRoute" ? 9 : _t315 === "audioDevice.listDevices" ? 11 : _t315 === "lyrics.current" ? 12 : _t315 === "lyrics.fetchOnline" ? 13 : _t315 === "lyrics.importLrc" ? 15 : 17;
             break;
           case 1:
-            return _context557.a(2, coreRequest(rt, "query", "sleep.state", payload, wire));
+            return _context560.a(2, coreRequest(rt, "query", "sleep.state", payload, wire));
           case 2:
-            return _context557.a(2, projectSnapshot(rt));
+            return _context560.a(2, projectSnapshot(rt));
           case 3:
-            return _context557.a(2, queueWindow(rt, wire, payload));
+            return _context560.a(2, queueWindow(rt, wire, payload));
           case 4:
-            return _context557.a(2, searchSongs(rt, wire, payload));
+            return _context560.a(2, searchSongs(rt, wire, payload));
           case 5:
-            return _context557.a(2, collections(rt).view);
+            return _context560.a(2, collections(rt).view);
           case 6:
-            return _context557.a(2, wirePlaylists(rt.host.getPlaylists()));
+            return _context560.a(2, wirePlaylists(rt.host.getPlaylists()));
           case 7:
-            return _context557.a(2, rt.host.getEqConfig());
+            return _context560.a(2, exportPlaylistWire(rt, payload));
           case 8:
-            _context557.n = 9;
-            return callPort(rt, "audioDevice", "getActiveRoute");
+            return _context560.a(2, rt.host.getEqConfig());
           case 9:
-            route = _context557.v;
-            if (isObject(route)) rt.route = route;
-            return _context557.a(2, route);
+            _context560.n = 10;
+            return callPort(rt, "audioDevice", "getActiveRoute");
           case 10:
-            return _context557.a(2, callPort(rt, "audioDevice", "listOutputDevices"));
+            route = _context560.v;
+            if (isObject(route)) rt.route = route;
+            return _context560.a(2, route);
           case 11:
-            return _context557.a(2, lyricsView(rt, optStr(payload.trackId)));
+            return _context560.a(2, callPort(rt, "audioDevice", "listOutputDevices"));
           case 12:
-            _context557.n = 13;
-            return fetchOnlineLyrics(rt, wire, payload);
+            return _context560.a(2, lyricsView(rt, optStr(payload.trackId)));
           case 13:
-            view = _context557.v;
-            return _context557.a(2, kind === "command" ? __spreadProps(__spreadValues({}, view), {
+            _context560.n = 14;
+            return fetchOnlineLyrics(rt, wire, payload);
+          case 14:
+            view = _context560.v;
+            return _context560.a(2, kind === "command" ? __spreadProps(__spreadValues({}, view), {
               snapshot: projectSnapshot(rt)
             }) : view);
-          case 14:
-            _context557.n = 15;
-            return importLrc(rt, wire, payload);
           case 15:
-            _view = _context557.v;
-            return _context557.a(2, __spreadProps(__spreadValues({}, _view), {
+            _context560.n = 16;
+            return importLrc(rt, wire, payload);
+          case 16:
+            _view = _context560.v;
+            return _context560.a(2, __spreadProps(__spreadValues({}, _view), {
               snapshot: projectSnapshot(rt)
             }));
-          case 16:
+          case 17:
             if (!(kind !== "command")) {
-              _context557.n = 17;
+              _context560.n = 18;
               break;
             }
             throw wireFailure("INVALID_REQUEST", `Unsupported request: ${name}`, false);
-          case 17:
+          case 18:
             if (!(((_b = (_a = rt.host.getSnapshot().sleepTimer) == null ? void 0 : _a.timer) == null ? void 0 : _b.triggered) && ["playback.pause", "playback.stop", "playback.next", "playback.previous", "playback.replaceQueue", "playback.selectQueueIndex", "queue.select"].includes(name))) {
-              _context557.n = 19;
+              _context560.n = 20;
               break;
             }
-            _context557.n = 18;
+            _context560.n = 19;
             return command("playback.pause");
-          case 18:
+          case 19:
             markDirty(rt);
-            return _context557.a(2, {
+            return _context560.a(2, {
               snapshot: projectSnapshot(rt)
             });
-          case 19:
-            _t310 = name;
-            _context557.n = _t310 === "playback.play" ? 20 : _t310 === "playback.pause" ? 22 : _t310 === "playback.stop" ? 22 : _t310 === "playback.next" ? 22 : _t310 === "playback.previous" ? 22 : _t310 === "playback.seek" ? 24 : _t310 === "playback.setVolume" ? 26 : _t310 === "playback.volume" ? 26 : _t310 === "playback.setPlayMode" ? 28 : _t310 === "playback.mode" ? 28 : _t310 === "playback.selectQueueIndex" ? 31 : _t310 === "queue.select" ? 31 : _t310 === "playback.replaceQueue" ? 33 : _t310 === "queue.edit" ? 35 : _t310 === "playback.refresh" ? 67 : _t310 === "queue.refresh" ? 67 : _t310 === "playback.platformInterruption" ? 38 : _t310 === "library.syncTracks" ? 40 : _t310 === "playlists.toggleFavorite" ? 41 : _t310 === "playlists.create" ? 43 : _t310 === "playlists.rename" ? 45 : _t310 === "playlists.delete" ? 48 : _t310 === "playlists.addTracks" ? 50 : _t310 === "playlists.removeTrack" ? 52 : _t310 === "bookmarks.add" ? 54 : _t310 === "bookmarks.remove" ? 56 : _t310 === "audio.setEq" ? 58 : _t310 === "sleep.configure" ? 60 : _t310 === "sleep.cancel" ? 60 : _t310 === "settings.edit" ? 62 : 64;
-            break;
           case 20:
-            _context557.n = 21;
+            _t316 = name;
+            _context560.n = _t316 === "playback.play" ? 21 : _t316 === "playback.pause" ? 23 : _t316 === "playback.stop" ? 23 : _t316 === "playback.next" ? 23 : _t316 === "playback.previous" ? 23 : _t316 === "playback.seek" ? 25 : _t316 === "playback.setVolume" ? 27 : _t316 === "playback.volume" ? 27 : _t316 === "playback.setPlayMode" ? 29 : _t316 === "playback.mode" ? 29 : _t316 === "playback.selectQueueIndex" ? 32 : _t316 === "queue.select" ? 32 : _t316 === "playback.replaceQueue" ? 34 : _t316 === "queue.edit" ? 36 : _t316 === "playback.refresh" ? 39 : _t316 === "queue.refresh" ? 39 : _t316 === "playback.platformInterruption" ? 41 : _t316 === "library.syncTracks" ? 43 : _t316 === "playlists.toggleFavorite" ? 44 : _t316 === "playlists.create" ? 46 : _t316 === "playlists.rename" ? 48 : _t316 === "playlists.delete" ? 51 : _t316 === "playlists.addTracks" ? 53 : _t316 === "playlists.importDocument" ? 55 : _t316 === "playlists.removeTrack" ? 56 : _t316 === "bookmarks.add" ? 58 : _t316 === "bookmarks.remove" ? 60 : _t316 === "audio.setEq" ? 62 : _t316 === "sleep.configure" ? 64 : _t316 === "sleep.cancel" ? 64 : _t316 === "settings.edit" ? 66 : 68;
+            break;
+          case 21:
+            _context560.n = 22;
             return command("playback.play", payload.position === void 0 || payload.position === null ? {} : {
               position: Math.max(0, num(payload.position, 0))
             });
-          case 21:
-            return _context557.a(3, 65);
           case 22:
-            _context557.n = 23;
-            return command(name);
+            return _context560.a(3, 69);
           case 23:
-            return _context557.a(3, 65);
+            _context560.n = 24;
+            return command(name);
           case 24:
-            _context557.n = 25;
+            return _context560.a(3, 69);
+          case 25:
+            _context560.n = 26;
             return command("playback.seek", {
               position: Math.max(0, num(payload.position, 0))
             });
-          case 25:
-            return _context557.a(3, 65);
           case 26:
-            _context557.n = 27;
+            return _context560.a(3, 69);
+          case 27:
+            _context560.n = 28;
             return command("playback.volume", {
               volume: num(payload.volume, Number.NaN)
             });
-          case 27:
-            return _context557.a(3, 65);
           case 28:
+            return _context560.a(3, 69);
+          case 29:
             mode = (_c = WIRE_TO_APP_MODE[str(payload.mode)]) != null ? _c : APP_TO_WIRE_MODE[payload.mode] ? payload.mode : void 0;
             if (mode) {
-              _context557.n = 29;
+              _context560.n = 30;
               break;
             }
             throw wireFailure("INVALID_REQUEST", `Unknown play mode: ${str(payload.mode)}`, false);
-          case 29:
-            _context557.n = 30;
+          case 30:
+            _context560.n = 31;
             return command("playback.mode", {
               mode
             });
-          case 30:
-            return _context557.a(3, 65);
           case 31:
-            _context557.n = 32;
-            return selectQueueIndex(rt, wire, payload);
+            return _context560.a(3, 69);
           case 32:
-            return _context557.a(3, 65);
+            _context560.n = 33;
+            return selectQueueIndex(rt, wire, payload);
           case 33:
-            _context557.n = 34;
-            return replaceQueue(rt, payload);
+            return _context560.a(3, 69);
           case 34:
-            return _context557.a(3, 65);
+            _context560.n = 35;
+            return replaceQueue(rt, payload);
           case 35:
+            return _context560.a(3, 69);
+          case 36:
             if (!(!optStr(payload.id) || typeof payload.revision !== "number" || !isObject(payload.edit))) {
-              _context557.n = 36;
+              _context560.n = 37;
               break;
             }
             throw wireFailure("INVALID_REQUEST", "queue.edit requires id, revision and edit", false);
-          case 36:
-            _context557.n = 37;
+          case 37:
+            _context560.n = 38;
             return command("queue.edit", {
               id: payload.id,
               revision: coreQueueRevision(rt, str(payload.id), payload.revision),
               edit: payload.edit
             });
-          case 37:
-            return _context557.a(3, 65);
           case 38:
+            return _context560.a(3, 69);
+          case 39:
+            _context560.n = 40;
+            return command("queue.refresh");
+          case 40:
+            return _context560.a(3, 69);
+          case 41:
             if (!(payload.shouldPause === true)) {
-              _context557.n = 39;
+              _context560.n = 42;
               break;
             }
-            _context557.n = 39;
+            _context560.n = 42;
             return rt.host.triggerPlatformSafetyBrake(str(payload.reason) || "platform");
-          case 39:
-            return _context557.a(3, 65);
-          case 40:
-            syncLibrary(rt, payload);
-            return _context557.a(3, 65);
-          case 41:
-            _context557.n = 42;
-            return toggleFavorite(rt, wire, payload);
           case 42:
-            return _context557.a(3, 65);
+            return _context560.a(3, 69);
           case 43:
-            _context557.n = 44;
-            return createPlaylist(rt, wire, payload);
+            syncLibrary(rt, payload);
+            return _context560.a(3, 69);
           case 44:
-            return _context557.a(3, 65);
+            _context560.n = 45;
+            return toggleFavorite(rt, wire, payload);
           case 45:
+            return _context560.a(3, 69);
+          case 46:
+            _context560.n = 47;
+            return createPlaylist(rt, wire, payload);
+          case 47:
+            return _context560.a(3, 69);
+          case 48:
             playlist = requirePlaylist(rt, payload.playlistId);
             nextName = str((_d = payload.name) != null ? _d : payload.newName).trim();
             if (nextName) {
-              _context557.n = 46;
+              _context560.n = 49;
               break;
             }
             throw wireFailure("INVALID_REQUEST", "歌单名称不能为空", false);
-          case 46:
-            _context557.n = 47;
+          case 49:
+            _context560.n = 50;
             return playlistEdit(rt, wire, {
               kind: "rename",
               id: playlist.id,
               name: nextName
             });
-          case 47:
-            return _context557.a(3, 65);
-          case 48:
-            _context557.n = 49;
+          case 50:
+            return _context560.a(3, 69);
+          case 51:
+            _context560.n = 52;
             return playlistEdit(rt, wire, {
               kind: "delete",
               id: requirePlaylist(rt, payload.playlistId).id
             });
-          case 49:
-            return _context557.a(3, 65);
-          case 50:
+          case 52:
+            return _context560.a(3, 69);
+          case 53:
             _playlist2 = requirePlaylist(rt, payload.playlistId);
             tracks2 = resolveTracksOrInline(rt, payload.trackIds, payload.tracks);
             if (!tracks2.length) {
-              _context557.n = 51;
+              _context560.n = 54;
               break;
             }
-            _context557.n = 51;
+            _context560.n = 54;
             return playlistAddTracksChunked(rt, wire, _playlist2.id, tracks2);
-          case 51:
-            return _context557.a(3, 65);
-          case 52:
+          case 54:
+            return _context560.a(3, 69);
+          case 55:
+            return _context560.a(2, importPlaylistDocumentWire(rt, wire, payload));
+          case 56:
             _playlist3 = requirePlaylist(rt, payload.playlistId);
-            _context557.n = 53;
+            _context560.n = 57;
             return playlistEdit(rt, wire, {
               kind: "remove",
               id: _playlist3.id,
               ids: [str(payload.trackId)]
             });
-          case 53:
-            return _context557.a(3, 65);
-          case 54:
-            _context557.n = 55;
-            return addBookmark(rt, wire, payload);
-          case 55:
-            return _context557.a(3, 65);
-          case 56:
-            _context557.n = 57;
-            return removeBookmark(rt, wire, payload);
           case 57:
-            return _context557.a(3, 65);
+            return _context560.a(3, 69);
           case 58:
-            _context557.n = 59;
-            return setEq(rt, payload);
+            _context560.n = 59;
+            return addBookmark(rt, wire, payload);
           case 59:
-            return _context557.a(3, 65);
+            return _context560.a(3, 69);
           case 60:
-            _context557.n = 61;
-            return command(name, payload);
+            _context560.n = 61;
+            return removeBookmark(rt, wire, payload);
           case 61:
-            return _context557.a(3, 65);
+            return _context560.a(3, 69);
           case 62:
-            _context557.n = 63;
-            return editSettings(rt, wire, payload);
+            _context560.n = 63;
+            return setEq(rt, payload);
           case 63:
-            return _context557.a(3, 65);
+            return _context560.a(3, 69);
           case 64:
-            if (name === "playlists.importDocument") {
-              return _context557.a(2, importPlaylistDocumentWire(rt, wire, payload));
-            }
-            throw wireFailure("INVALID_REQUEST", `Unsupported request: ${name}`, false);
+            _context560.n = 65;
+            return command(name, payload);
           case 65:
+            return _context560.a(3, 69);
+          case 66:
+            _context560.n = 67;
+            return editSettings(rt, wire, payload);
+          case 67:
+            return _context560.a(3, 69);
+          case 68:
+            throw wireFailure("INVALID_REQUEST", `Unsupported request: ${name}`, false);
+          case 69:
             markDirty(rt);
-            return _context557.a(2, {
+            return _context560.a(2, {
               snapshot: projectSnapshot(rt)
             });
-          case 66:
-            return _context557.a(2, exportPlaylistWire(rt, payload));
-          case 67:
-            _context557.n = 68;
-            return command("queue.refresh");
-          case 68:
-            return _context557.a(3, 65);
         }
-      }, _callee557);
+      }, _callee560);
     }));
   }
   function respond(rt, wire, result) {
@@ -49892,8 +49970,8 @@ ${lrc}`);
   }
   function retire(rt, reason = "Core host was restarted", shutDownHost = true) {
     if (rt.retired) return;
-    for (var _i88 = 0, _arr27 = [...rt.wire.values()]; _i88 < _arr27.length; _i88++) {
-      var wire = _arr27[_i88];
+    for (var _i86 = 0, _arr26 = [...rt.wire.values()]; _i86 < _arr26.length; _i86++) {
+      var wire = _arr26[_i86];
       respond(rt, wire, {
         ok: false,
         error: {
@@ -50038,59 +50116,59 @@ ${lrc}`);
       }
     });
     current = rt;
-    void (() => __async(null, null, /*#__PURE__*/_regenerator().m(function _callee558() {
-      var raw, route, _t311, _t312, _t313, _t314;
-      return _regenerator().w(function (_context558) {
-        while (1) switch (_context558.p = _context558.n) {
+    void (() => __async(null, null, /*#__PURE__*/_regenerator().m(function _callee561() {
+      var raw, route, _t317, _t318, _t319, _t320;
+      return _regenerator().w(function (_context561) {
+        while (1) switch (_context561.p = _context561.n) {
           case 0:
-            _context558.p = 0;
-            _context558.n = 1;
+            _context561.p = 0;
+            _context561.n = 1;
             return rt.host.initialize();
           case 1:
-            _context558.p = 1;
-            _context558.n = 2;
+            _context561.p = 1;
+            _context561.n = 2;
             return callPort(rt, "audioEngine", "getSnapshot");
           case 2:
-            raw = _context558.v;
+            raw = _context561.v;
             if (isObject(raw)) rt.raw = raw;
-            _context558.n = 4;
+            _context561.n = 4;
             break;
           case 3:
-            _context558.p = 3;
-            _t311 = _context558.v;
-            log("warn", `Initial audio snapshot failed: ${errorMessage(_t311)}`);
+            _context561.p = 3;
+            _t317 = _context561.v;
+            log("warn", `Initial audio snapshot failed: ${errorMessage(_t317)}`);
           case 4:
-            _context558.p = 4;
-            _context558.n = 5;
+            _context561.p = 4;
+            _context561.n = 5;
             return callPort(rt, "audioDevice", "getActiveRoute");
           case 5:
-            route = _context558.v;
+            route = _context561.v;
             if (isObject(route)) rt.route = route;
-            _context558.n = 7;
+            _context561.n = 7;
             break;
           case 6:
-            _context558.p = 6;
-            _t312 = _context558.v;
-            log("warn", `Initial audio route failed: ${errorMessage(_t312)}`);
+            _context561.p = 6;
+            _t318 = _context561.v;
+            log("warn", `Initial audio route failed: ${errorMessage(_t318)}`);
           case 7:
-            _context558.p = 7;
-            _context558.n = 8;
+            _context561.p = 7;
+            _context561.n = 8;
             return callPort(rt, "audioEngine", "setDspConfig", {
               configJson: JSON.stringify(rt.host.getEqConfig())
             });
           case 8:
-            _context558.n = 10;
+            _context561.n = 10;
             break;
           case 9:
-            _context558.p = 9;
-            _t313 = _context558.v;
-            rt.restoreError = errorMessage(_t313) || "Audio settings restore failed";
+            _context561.p = 9;
+            _t319 = _context561.v;
+            rt.restoreError = errorMessage(_t319) || "Audio settings restore failed";
           case 10:
             if (!rt.retired) {
-              _context558.n = 11;
+              _context561.n = 11;
               break;
             }
-            return _context558.a(2);
+            return _context561.a(2);
           case 11:
             rt.booted = true;
             markDirty(rt);
@@ -50099,18 +50177,18 @@ ${lrc}`);
               ok: true,
               epoch
             });
-            _context558.n = 14;
+            _context561.n = 14;
             break;
           case 12:
-            _context558.p = 12;
-            _t314 = _context558.v;
+            _context561.p = 12;
+            _t320 = _context561.v;
             if (!rt.retired) {
-              _context558.n = 13;
+              _context561.n = 13;
               break;
             }
-            return _context558.a(2);
+            return _context561.a(2);
           case 13:
-            rt.bootError = errorMessage(_t314) || "Core boot failed";
+            rt.bootError = errorMessage(_t320) || "Core boot failed";
             markDirty(rt);
             push(rt, {
               type: "boot",
@@ -50119,9 +50197,9 @@ ${lrc}`);
               error: rt.bootError
             });
           case 14:
-            return _context558.a(2);
+            return _context561.a(2);
         }
-      }, _callee558, null, [[7, 9], [4, 6], [1, 3], [0, 12]]);
+      }, _callee561, null, [[7, 9], [4, 6], [1, 3], [0, 12]]);
     })))();
     return out({
       ok: true,
@@ -50370,30 +50448,30 @@ ${lrc}`);
       } catch (error) {
         log("error", `Core event loop failed: ${errorMessage(error)}`);
       }
-      var _iterator201 = _createForOfIteratorHelper(loop.takeErrors()),
-        _step201;
+      var _iterator206 = _createForOfIteratorHelper(loop.takeErrors()),
+        _step206;
       try {
-        for (_iterator201.s(); !(_step201 = _iterator201.n()).done;) {
-          var error = _step201.value;
+        for (_iterator206.s(); !(_step206 = _iterator206.n()).done;) {
+          var error = _step206.value;
           log("error", errorMessage(error));
         }
       } catch (err) {
-        _iterator201.e(err);
+        _iterator206.e(err);
       } finally {
-        _iterator201.f();
+        _iterator206.f();
       }
-      var _iterator202 = _createForOfIteratorHelper(loop.takeLogs()),
-        _step202;
+      var _iterator207 = _createForOfIteratorHelper(loop.takeLogs()),
+        _step207;
       try {
-        for (_iterator202.s(); !(_step202 = _iterator202.n()).done;) {
-          var entry = _step202.value;
+        for (_iterator207.s(); !(_step207 = _iterator207.n()).done;) {
+          var entry = _step207.value;
           var level = entry == null ? void 0 : entry.level;
           log(level === "debug" || level === "info" || level === "warn" || level === "error" ? level : "info", str(entry == null ? void 0 : entry.message));
         }
       } catch (err) {
-        _iterator202.e(err);
+        _iterator207.e(err);
       } finally {
-        _iterator202.f();
+        _iterator207.f();
       }
     }
     var rt = current;
@@ -50429,11 +50507,11 @@ ${lrc}`);
     var timedMap = /* @__PURE__ */new Map();
     var untimed = [];
     var timeRegex = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
-    var _iterator203 = _createForOfIteratorHelper(rawLines),
-      _step203;
+    var _iterator208 = _createForOfIteratorHelper(rawLines),
+      _step208;
     try {
-      for (_iterator203.s(); !(_step203 = _iterator203.n()).done;) {
-        var rawLine = _step203.value;
+      for (_iterator208.s(); !(_step208 = _iterator208.n()).done;) {
+        var rawLine = _step208.value;
         var trimmed = rawLine.trim();
         if (!trimmed) continue;
         var matches2 = [...trimmed.matchAll(timeRegex)];
@@ -50449,8 +50527,8 @@ ${lrc}`);
         }
         var textContent = trimmed.replace(timeRegex, "").trim();
         if (!textContent) continue;
-        for (var _i89 = 0, _matches = matches2; _i89 < _matches.length; _i89++) {
-          var match = _matches[_i89];
+        for (var _i87 = 0, _matches = matches2; _i87 < _matches.length; _i87++) {
+          var match = _matches[_i87];
           var minutes = Number(match[1] || 0);
           var seconds = Number(match[2] || 0);
           var fracRaw = match[3] || "0";
@@ -50467,9 +50545,9 @@ ${lrc}`);
         }
       }
     } catch (err) {
-      _iterator203.e(err);
+      _iterator208.e(err);
     } finally {
-      _iterator203.f();
+      _iterator208.f();
     }
     if (timedMap.size > 0) return {
       synced: true,

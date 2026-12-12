@@ -1,3 +1,6 @@
 # Bundled-source integrity is recorded over exact bytes in core-lock.json.
 runtime-host/src/main/assets/core/music-core.js -text
+app/src/androidTest/assets/core/portable-core-scenarios.json text eol=lf
+core-lock.json text eol=lf
+runtime-host/src/main/assets/core/core-lock.json text eol=lf
 tools/android-host.patch -text

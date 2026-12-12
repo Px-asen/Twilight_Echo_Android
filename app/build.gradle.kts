@@ -62,6 +62,11 @@ android {
         buildConfig = true
     }
 
+    testOptions.unitTests.all {
+        it.systemProperty("app.versionName", requireNotNull(defaultConfig.versionName))
+        it.systemProperty("app.versionCode", requireNotNull(defaultConfig.versionCode))
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
