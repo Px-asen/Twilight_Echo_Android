@@ -478,15 +478,15 @@ class AndroidPluginRepository internal constructor(context: Context, private val
         }
     }
 
-    /** A queued v2 track's timed lyrics as LRC; null when its provider has none. */
-    suspend fun providerLyrics(source: String): String? {
+    /** A queued v2 track's timed original and optional translation; null without an original. */
+    suspend fun providerLyrics(source: String): ProviderLyrics? {
         val ref = parseProviderSource(source) ?: return null
         return withContext(Dispatchers.IO) {
             mutex.withLock {
                 initializeLocked()
                 val record = ownerOf(ref.providerId)
                 if ("getLyrics" !in active.getValue(record.id).provider.methods) null
-                else providerLrc(callLocked(record.id, "getLyrics", buildJsonArray { add(ref.track) }))
+                else providerLyricsResult(callLocked(record.id, "getLyrics", buildJsonArray { add(ref.track) }))
             }
         }
     }

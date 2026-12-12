@@ -18,7 +18,7 @@ class PluginRepositoryTest {
         AndroidPluginRepository(context, disableOnStartup = true).use { repository ->
             repository.initialize()
             val entry = repository.state.value.entries.single { it.id == qq }
-            assertEquals("0.4.5", entry.version)
+            assertEquals("0.4.6", entry.version)
             if (entry.installedVersion != entry.version) repository.install(qq)
             repository.setEnabled(qq, true)
             assertEquals("qq", repository.provider(qq).id)

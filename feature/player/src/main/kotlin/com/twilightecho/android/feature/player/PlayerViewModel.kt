@@ -48,6 +48,8 @@ import com.twilightecho.android.coreclient.TrackArtworkPreview
 import com.twilightecho.android.playbackhost.AndroidPlaybackHost
 import com.twilightecho.android.playbackhost.NcmFallbackUri
 import com.twilightecho.android.playbackhost.offlineNcmFallbackTrack
+import com.twilightecho.android.plugins.ProviderLyrics
+import com.twilightecho.android.plugins.parseProviderSource
 import com.twilightecho.android.nativeintegration.usb.AndroidUsbDirectHost
 import com.twilightecho.android.nativeintegration.usb.UsbHardwareControlId
 import com.twilightecho.android.ui.components.formatDurationSeconds
@@ -497,8 +499,6 @@ class PlayerViewModel(
     @Volatile private var pendingSeek: PendingSeekHold? = null
     private var progressTimeline: String? = null
     private var bufferingFloor: Double? = null
-    private val attemptedAutoLyrics: MutableSet<Pair<String, Boolean>> =
-        java.util.Collections.synchronizedSet(LinkedHashSet())
 
     fun onSleepTimerOpen(open: Boolean) { _uiState.update { it.copy(sleepTimerOpen = open, sleepTimerError = null) } }
     fun onStartSleepCountdown(minutes: Int, finish: Boolean) = sleepEdit { playbackHost.sleepTimer.countdown(minutes, finish) }
@@ -667,17 +667,18 @@ class PlayerViewModel(
                 }
         }
         viewModelScope.launch {
-            combine(
-                uiState.map { it.currentTrack }.distinctUntilChangedBy { it?.id },
-                playbackHost.operatingMode,
-                coreClient.snapshot.map { Triple(it?.epoch, it?.lyricsRevision, it?.lyricsContentRevision) }.distinctUntilChanged(),
-                playbackHost.plugins.state.map { state ->
-                    state.installed.any { it.id == NCM_PLUGIN_ID && it.enabled }
-                }.distinctUntilChanged()
-            ) { track, mode, _, ncmEnabled -> Triple(track, mode, ncmEnabled) }
-                .collectLatest { (track, mode, ncmEnabled) ->
-                    if (track != null) resolveLyricsForTrack(track, mode, ncmEnabled)
-                }
+            val enabledPlugins = playbackHost.plugins.state.map { state ->
+                state.installed.filter { it.enabled }.associate { it.id to it.version }
+            }.distinctUntilChanged()
+            // Use the same snapshot for identity and revisions. A local import must not cancel
+            // itself; switching away and back should retry a failed lookup, even in the same epoch.
+            combine(coreClient.snapshot, playbackHost.operatingMode, enabledPlugins) { snapshot, mode, plugins ->
+                Triple(snapshot, mode, plugins)
+            }.distinctUntilChangedBy { (snapshot, mode, plugins) ->
+                lyricsLookupKey(snapshot, mode, plugins)
+            }.collectLatest { (snapshot, mode, plugins) ->
+                snapshot?.track?.let { resolveLyricsForTrack(it, mode, NCM_PLUGIN_ID in plugins) }
+            }
         }
         val savedHost = playbackHost.getSavedRemoteDesktopUrl()
             ?: ""
@@ -704,7 +705,6 @@ class PlayerViewModel(
                 if (changed) {
                     sourceGeneration++
                     pendingSeek = null
-                    attemptedAutoLyrics.clear()
                     queueJob?.cancel()
                     playTracksJob?.cancel()
                     _uiState.update { it.copy(queueItems = emptyList(), isLoadingQueue = false,
@@ -2601,7 +2601,11 @@ class PlayerViewModel(
         }
     }
 
-    private suspend fun resolveLyricsForTrack(track: CoreTrackView, mode: CoreOperatingMode, ncmEnabled: Boolean) {
+    private suspend fun resolveLyricsForTrack(
+        track: CoreTrackView,
+        mode: CoreOperatingMode,
+        ncmEnabled: Boolean
+    ) {
         if (mode is CoreOperatingMode.RemoteDesktopCore) {
             runCatching { coreClient.getCurrentLyrics(track.id) }
                 .onFailure { if (it is CancellationException) throw it }
@@ -2609,77 +2613,63 @@ class PlayerViewModel(
         }
 
         val existing = currentLyricsFor(track.id)
+        val providerSource = track.source?.takeIf { parseProviderSource(it) != null }
         val ncmSongId = NcmFallbackUri.directSongId(track.source)
             ?: track.ncmSongId?.takeIf { it.matches(NCM_DIGITS_REGEX) }
         val ncmFallback = NcmFallbackUri.parse(track.source)
         if (existing != null) {
-            if (!ncmEnabled || (ncmSongId == null && ncmFallback == null)) return
-            if (!existing.canBackfillNcmTranslation()) return
+            if (!existing.canBackfillTranslation()) return
+            if (providerSource == null && (!ncmEnabled || (ncmSongId == null && ncmFallback == null))) return
         }
-        val attempt = track.id to ncmEnabled
-        if (!attemptedAutoLyrics.add(attempt)) return
-        while (attemptedAutoLyrics.size > 256) {
-            val first = synchronized(attemptedAutoLyrics) {
-                attemptedAutoLyrics.firstOrNull()
-            } ?: break
-            attemptedAutoLyrics.remove(first)
-        }
-
-        try {
-            if (existing != null || track.source?.startsWith("provider://ncm/") == true) {
-                if (ncmEnabled) {
-                    val id = ncmSongId ?: ncmFallback?.let { playbackHost.resolveNcmFallbackMatch(it)?.ncmSongId }
-                        ?.takeIf { it.matches(NCM_DIGITS_REGEX) }
-                    if (id != null && importNcmLyricsById(track.id, id)) return
-                }
-                if (existing == null) fetchOnlineLyricsSilently(track.id)
-            } else {
-                loadMissingLyrics(track)
+        if (providerSource != null) {
+            if (!importProviderLyrics(track.id, providerSource) && currentLyricsFor(track.id) == null) {
+                fetchBestEffortOnlineLyrics(track)
             }
-        } catch (cancel: CancellationException) {
-            attemptedAutoLyrics.remove(attempt)
-            throw cancel
+        } else if (existing != null || track.source?.startsWith("provider://ncm/") == true) {
+            if (ncmEnabled) {
+                val id = ncmSongId ?: ncmFallback?.let { playbackHost.resolveNcmFallbackMatch(it)?.ncmSongId }
+                    ?.takeIf { it.matches(NCM_DIGITS_REGEX) }
+                if (id != null && importNcmLyricsById(track.id, id)) return
+            }
+            if (existing == null) fetchOnlineLyricsSilently(track.id)
+        } else {
+            loadMissingLyrics(track)
         }
     }
 
     private fun currentLyricsFor(trackId: String): CoreLyricsView? =
         coreClient.snapshot.value?.currentLyrics?.takeIf { it.trackId == trackId && it.lines.isNotEmpty() }
 
+    private suspend fun importProviderLyrics(trackId: String, source: String): Boolean {
+        return try {
+            if (!isStillActiveLocalTrack(trackId)) return false
+            val lyrics = playbackHost.plugins.providerLyrics(source) ?: return false
+            if (!isStillActiveLocalTrack(trackId)) return false
+            if (!lyrics.canImportOver(currentLyricsFor(trackId))) return false
+            coreClient.importLrcLyrics(trackId, lyrics.original, lyrics.translation).isSuccess
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private suspend fun loadMissingLyrics(track: CoreTrackView) {
-        val trackSource = track.source
-        when {
-            trackSource != null && trackSource.startsWith("provider://") -> {
-                val imported = try {
-                    val lrc = playbackHost.plugins.providerLyrics(trackSource)
-                    if (!lrc.isNullOrBlank() && isStillActiveLocalTrack(track.id)) {
-                        coreClient.importLrcLyrics(track.id, lrc).isSuccess
-                    } else false
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (_: Exception) {
-                    false
-                }
-                if (!imported) fetchBestEffortOnlineLyrics(track)
+        if (track.id.startsWith(DesktopMediaReference.PREFIX)) {
+            val desktopView = try {
+                playbackHost.resolveDesktopLyrics(track.id).getOrNull()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                null
             }
-            track.id.startsWith(DesktopMediaReference.PREFIX) -> {
-                val desktopView = try {
-                    playbackHost.resolveDesktopLyrics(track.id).getOrNull()
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (_: Exception) {
-                    null
-                }
-                val serialized = desktopView?.let(::serializeLyricsViewToLrc)
-                if (serialized != null && isStillActiveLocalTrack(track.id)) {
-                    val (original, translation) = serialized
-                    if (coreClient.importLrcLyrics(track.id, original, translation).isSuccess) return
-                }
-                fetchBestEffortOnlineLyrics(track)
-            }
-            else -> {
-                fetchBestEffortOnlineLyrics(track)
+            val serialized = desktopView?.let(::serializeLyricsViewToLrc)
+            if (serialized != null && isStillActiveLocalTrack(track.id)) {
+                val (original, translation) = serialized
+                if (coreClient.importLrcLyrics(track.id, original, translation).isSuccess) return
             }
         }
+        fetchBestEffortOnlineLyrics(track)
     }
 
     private fun isStillActiveLocalTrack(trackId: String): Boolean =
@@ -2742,7 +2732,6 @@ class PlayerViewModel(
             sourceGeneration++
             playPauseRequest++
             pendingSeek = null
-            attemptedAutoLyrics.clear()
             queueJob?.cancel()
             _uiState.update { it.copy(queueItems = emptyList(), isLoadingQueue = false, queueError = null, requestedPlaying = null) }
         }
@@ -2957,10 +2946,25 @@ internal fun evaluatePendingSeekHold(
 internal fun shouldSurfaceCoreError(result: CoreResult<*>): Boolean =
     result is CoreResult.Failure && result.error.code != CoreErrorCode.CANCELLED
 
-private fun CoreLyricsView.canBackfillNcmTranslation(): Boolean =
+internal data class LyricsLookupKey(
+    val epoch: String?, val trackId: String?, val source: String?, val mode: CoreOperatingMode,
+    val plugins: Map<String, String>, val remoteRevision: Long?, val remoteContentRevision: Long?
+)
+
+internal fun lyricsLookupKey(snapshot: CoreSnapshot?, mode: CoreOperatingMode, plugins: Map<String, String>): LyricsLookupKey {
+    val remote = snapshot.takeIf { mode is CoreOperatingMode.RemoteDesktopCore }
+    return LyricsLookupKey(snapshot?.epoch, snapshot?.track?.id, snapshot?.track?.source, mode,
+        plugins, remote?.lyricsRevision, remote?.lyricsContentRevision)
+}
+
+private fun CoreLyricsView.canBackfillTranslation(): Boolean =
     source == "imported" && synced && lines.all {
         it.translation.isNullOrBlank() && it.words.isEmpty() && it.romanization.isNullOrBlank()
     }
+
+internal fun ProviderLyrics.canImportOver(existing: CoreLyricsView?): Boolean =
+    existing == null || (translation != null && existing.canBackfillTranslation() &&
+        serializeLyricsViewToLrc(existing)?.first == original)
 
 internal fun ncmLyricsForImport(result: JsonElement, existing: CoreLyricsView?): Pair<String, String?>? {
     val value = result as? JsonObject ?: return null
@@ -2968,13 +2972,8 @@ internal fun ncmLyricsForImport(result: JsonElement, existing: CoreLyricsView?):
         ?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
     val original = lyrics("mobileLrc") ?: return null
     val translation = lyrics("translatedLyrics")
-    if (existing != null) {
-        // Old NetEase lyrics and user imports share the same source marker.
-        // Only backfill when the original text and timeline both match.
-        if (translation == null || !existing.canBackfillNcmTranslation() ||
-            serializeLyricsViewToLrc(existing)?.first != original
-        ) return null
-    }
+    // Cached provider lyrics and user imports share the same source marker.
+    if (!ProviderLyrics(original, translation).canImportOver(existing)) return null
     return original to translation
 }
 

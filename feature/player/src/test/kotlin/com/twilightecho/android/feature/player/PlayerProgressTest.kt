@@ -3,9 +3,13 @@ package com.twilightecho.android.feature.player
 import com.twilightecho.android.coreclient.CoreErrorCode
 import com.twilightecho.android.coreclient.CoreErrorView
 import com.twilightecho.android.coreclient.CoreLyricLine
+import com.twilightecho.android.coreclient.CoreOperatingMode
+import com.twilightecho.android.coreclient.CoreSnapshot
 import com.twilightecho.android.coreclient.CoreLyricsView
 import com.twilightecho.android.coreclient.CoreResult
 import com.twilightecho.android.coreclient.CoreTrackView
+import com.twilightecho.android.plugins.ProviderLyrics
+import com.twilightecho.android.plugins.providerLyricsResult
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
@@ -171,5 +175,44 @@ class PlayerProgressTest {
         }
         val originalOnly = Json.parseToJsonElement("""{"mobileLrc":"$original","translatedLyrics":null}""")
         assertNull(ncmLyricsForImport(originalOnly, cached))
+    }
+
+    @Test fun lookupRetriesOnReentrySourceOrPluginChangeButNotOnItsOwnImport() {
+        val mode = CoreOperatingMode.StandaloneLocal
+        val track = CoreTrackView("provider://qq/qq%3Amid", title = "Song", source = "provider://qq/qq%3Amid?t=a")
+        val current = CoreSnapshot(epoch = "local", sequence = 1, track = track)
+        val imported = current.copy(sequence = 2, lyricsRevision = 1, lyricsContentRevision = 1)
+        val other = current.copy(track = track.copy(id = "next"))
+        val plugins = mapOf("com.twilightecho.provider.qqmusic" to "0.4.6")
+        val key = lyricsLookupKey(current, mode, plugins)
+        assertEquals(key, lyricsLookupKey(imported, mode, plugins))
+        assertNotEquals(key, lyricsLookupKey(other, mode, plugins))
+        assertNotEquals(key, lyricsLookupKey(current.copy(track = track.copy(source = null)), mode, plugins))
+        assertNotEquals(key, lyricsLookupKey(current, mode, plugins.mapValues { "0.4.5" }))
+        val remote = CoreOperatingMode.RemoteDesktopCore("http://desktop")
+        assertNotEquals(lyricsLookupKey(current, remote, plugins), lyricsLookupKey(imported, remote, plugins))
+    }
+
+    @Test fun emptyTimedRowsDoNotPreventTranslationOfCachedQqLyrics() {
+        val cached = CoreLyricsView("provider://qq/qq%3Amid", source = "imported",
+            lines = listOf(CoreLyricLine(53300L, "夕空")))
+        val result = Json.parseToJsonElement(
+            """{"lyrics":"[00:50.00]\n[00:53.30]夕空\n[01:00.00] ","translatedLyrics":"[00:53.30]晚霞"}"""
+        )
+        val lyrics = requireNotNull(providerLyricsResult(result))
+        assertTrue(lyrics.canImportOver(cached))
+        assertEquals("[00:53.300]晚霞", lyrics.translation)
+    }
+
+    @Test fun providerTranslationsBackfillOnlyMatchingOriginalOnlyLyrics() {
+        val line = CoreLyricLine(1250L, "First line")
+        val cached = CoreLyricsView("provider://qq/qq%3Amid", source = "imported", lines = listOf(line))
+        val lyrics = ProviderLyrics("[00:01.250]First line", "[00:01.250]第一句")
+        assertTrue(lyrics.canImportOver(null))
+        assertTrue(lyrics.canImportOver(cached))
+        assertFalse(lyrics.canImportOver(cached.copy(lines = listOf(line.copy(text = "Custom lyrics")))))
+        assertFalse(lyrics.canImportOver(cached.copy(lines = listOf(line.copy(timeMs = 1300L)))))
+        assertFalse(lyrics.canImportOver(cached.copy(lines = listOf(line.copy(translation = "User translation")))))
+        assertFalse(lyrics.copy(translation = null).canImportOver(cached))
     }
 }

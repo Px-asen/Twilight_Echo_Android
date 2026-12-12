@@ -14,6 +14,7 @@ import java.net.InetAddress
 import java.net.URLDecoder
 import java.nio.file.Files
 import java.util.Base64
+import java.util.zip.ZipFile
 
 class BundledPluginsTest {
     private fun assetsPluginsDir(): File {
@@ -43,7 +44,8 @@ class BundledPluginsTest {
      */
     private class QuickJsParityRunner(
         nodePath: String,
-        private val host: PluginHostApi? = null
+        private val host: PluginHostApi? = null,
+        private val http: ((JsonObject) -> JsonObject)? = null
     ) : Closeable {
         private val process = ProcessBuilder(nodePath, "-e", BRIDGE_SCRIPT)
             .redirectErrorStream(false)
@@ -86,7 +88,10 @@ class BundledPluginsTest {
                     "host" -> {
                         val method = msg.string("method")
                         val args = msg.string("args")
-                        val reply = host?.call(method, args, System.nanoTime() + 30_000_000_000L)
+                        val reply = if (method == "http.request" && http != null) {
+                            val response = http.invoke(pluginJson.parseToJsonElement(args).jsonObject)
+                            buildJsonObject { put("ok", true); put("value", response) }.toString()
+                        } else host?.call(method, args, System.nanoTime() + 30_000_000_000L)
                             ?: """{"ok":false,"error":"No host attached"}"""
                         writer.write(buildJsonObject { put("op", "hostReply"); put("reply", reply) }.toString())
                         writer.newLine()
@@ -249,6 +254,53 @@ class BundledPluginsTest {
                     assertTrue(File(staging, runtime.entry).isFile)
                 } finally {
                     staging.deleteRecursively()
+                }
+            }
+        }
+    }
+
+    @Test fun bundledQqRequestsTranslationAfterQueueRoundTrip() {
+        val dir = assetsPluginsDir()
+        val entry = pluginJson.parseToJsonElement(File(dir, "qqmusic.json").readText()).jsonObject
+        val archive = File(dir, "qqmusic.tep")
+        assertEquals(entry.string("checksumSha256"), digest("SHA-256", archive.readBytes()).hex())
+        ZipFile(archive).use { zip ->
+            fun read(name: String) = zip.getInputStream(zip.getEntry(name)).bufferedReader().use { it.readText() }
+            val manifest = pluginJson.parseToJsonElement(read("plugin.json")).jsonObject
+            assertEquals(entry["version"], manifest["version"])
+            val runtime = pluginJson.decodeFromJsonElement<AndroidPluginRuntime>(manifest.getValue("androidRuntime"))
+            val settings = MemorySettings().apply { write("""{"disclaimer":{"disclaimerVersion":"qqmusic-v1"}}""") }
+            val requests = mutableListOf<JsonObject>()
+            PluginHostApi(runtime, settings, PluginNetwork()).use { host ->
+                QuickJsParityRunner(findNodeBinary(), host) { request ->
+                    requests.add(request)
+                    val body = if (requests.size == 1) {
+                        """{"data":{"song":{"list":[{"songmid":"003iQOlN1uiKVI","songid":2635602,"songname":"Fixture"}]}}}"""
+                    } else {
+                        """{"req_0":{"code":0,"data":{"lyric":"[00:53.30]夕空","trans":"[00:01.00]//\n[00:53.30]晚霞"}}}"""
+                    }
+                    buildJsonObject {
+                        put("status", 200); put("url", request.string("url")); put("encoding", "utf8")
+                        put("headers", JsonArray(emptyList())); put("body", body)
+                    }
+                }.use { runner ->
+                    runner.loadScript(read(runtime.entry))
+                    val provider = runner.invokePlugin(buildJsonObject { put("operation", "activate"); put("manifest", manifest) })
+                    val search = runner.invokePlugin(buildJsonObject {
+                        put("operation", "call"); put("method", "searchSongs"); putJsonArray("args") { add("Fixture") }
+                    })
+                    val track = providerTrackView(provider.jsonObject.string("id"), search.jsonObject.getValue("items").jsonArray.single().jsonObject)
+                    val queued = requireNotNull(parseProviderSource(requireNotNull(track.source)))
+                    val result = runner.invokePlugin(buildJsonObject {
+                        put("operation", "call"); put("method", "getLyrics"); putJsonArray("args") { add(queued.track) }
+                    })
+                    assertEquals(2, requests.size)
+                    val json = pluginJson.parseToJsonElement(requests.last().string("text")).jsonObject
+                    val param = json.getValue("req_0").jsonObject.getValue("param").jsonObject
+                    assertEquals("003iQOlN1uiKVI", param.string("songMID"))
+                    assertEquals(JsonPrimitive(2635602), param["songID"])
+                    assertEquals(JsonPrimitive(1), param["trans"])
+                    assertEquals(ProviderLyrics("[00:53.300]夕空", "[00:53.300]晚霞"), providerLyricsResult(result))
                 }
             }
         }
