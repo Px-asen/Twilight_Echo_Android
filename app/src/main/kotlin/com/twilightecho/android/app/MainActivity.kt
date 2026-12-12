@@ -23,9 +23,11 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.twilightecho.android.feature.player.NowPlayingScreen
+import com.twilightecho.android.feature.player.RecoveryScreen
 import com.twilightecho.android.feature.player.PlayerViewModel
 import com.twilightecho.android.mediasession.TwilightMediaSessionService
 import com.twilightecho.android.playbackhost.AndroidPlaybackHost
+import com.twilightecho.android.playbackhost.StartupRecovery
 import com.twilightecho.android.ui.theme.TwilightEchoTheme
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -58,7 +60,18 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
-        super.onCreate(savedInstanceState)
+        super.onCreate(if (StartupRecovery.pending) null else savedInstanceState)
+        if (StartupRecovery.pending) {
+            setContent {
+                TwilightEchoTheme {
+                    RecoveryScreen { safe ->
+                        StartupRecovery.resume(safe)
+                        recreate()
+                    }
+                }
+            }
+            return
+        }
         lifecycleScope.launch {
             // Reapply the saved choice after returning from another app or recreating this Activity.
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -96,6 +109,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (StartupRecovery.pending) return
         val sessionToken = SessionToken(
             this,
             ComponentName(this, TwilightMediaSessionService::class.java)

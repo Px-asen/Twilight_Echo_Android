@@ -39,6 +39,8 @@ internal enum class SettingsDestination { OVERVIEW, APPEARANCE, LYRICS, STREAMIN
 internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
     destination: SettingsDestination, navigate: (SettingsDestination) -> Unit) {
     val context = LocalContext.current
+    var showReport by remember { mutableStateOf(false) }
+    if (showReport) CrashReportDialog { showReport = false }
     DisposableEffect(destination) {
         if (destination == SettingsDestination.REMOTE) actions.startDiscovery()
         onDispose { if (destination == SettingsDestination.REMOTE) actions.stopDiscovery() }
@@ -116,7 +118,10 @@ internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
                             else "未连接", onClick = { navigate(SettingsDestination.REMOTE) })
                     }
                     SettingsGroup(title = "关于") {
-                        SettingsItem(TwilightIcons.Sparkles, "Twilight Echo", "版本 0.1.0")
+                        val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+                        SettingsItem(TwilightIcons.Sparkles, "Twilight Echo", "版本 $version")
+                        GroupDivider()
+                        SettingsItem(TwilightIcons.Info, "崩溃记录", onClick = { showReport = true })
                     }
                 }
             }

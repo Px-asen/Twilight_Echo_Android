@@ -10,8 +10,15 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /**
  * Android implementation of `SessionStorePort` (Sections 8.1 & 14.2).
@@ -24,16 +31,35 @@ import java.io.FileOutputStream
 class AndroidSessionStoreAdapter(
     private val storageDirectory: File,
     private val fileName: String = "twilight_core_session.json",
-    private val json: Json = DefaultCoreClient.DefaultJson
+    private val json: Json = DefaultCoreClient.DefaultJson,
+    private val recoveryBackup: File? = null
 ) : SessionStorePort {
 
     private val mutex = Mutex()
     private val targetFile = File(storageDirectory, fileName)
     private val tempFile = File(storageDirectory, "$fileName.tmp")
+    private var recoveryPending = recoveryBackup != null
 
     override suspend fun load(): StoredSession? = withContext(Dispatchers.IO) {
         mutex.withLock {
-            readLocked()
+            val stored = readLocked()
+            if (!recoveryPending) return@withLock stored
+            if (!targetFile.exists()) {
+                recoveryPending = false
+                return@withLock null
+            }
+            // The same envelope contains playlists, bookmarks, EQ and lyrics. Never erase it wholesale.
+            val backup = checkNotNull(recoveryBackup)
+            val tmp = File(backup.parentFile, backup.name + ".tmp")
+            targetFile.copyTo(tmp, overwrite = true)
+            Files.move(tmp.toPath(), backup.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            val recovered = stored?.let { record ->
+                val payload = runCatching { json.parseToJsonElement(record.payloadJson).jsonObject }.getOrNull()
+                payload?.let { record.copy(payloadJson = withoutPlayback(it).toString()) }
+            }
+            if (recovered != null) writeLocked(recovered)
+            recoveryPending = false
+            recovered
         }
     }
 
@@ -61,21 +87,27 @@ class AndroidSessionStoreAdapter(
                 payloadJson = payloadJson
             )
 
-            storageDirectory.mkdirs()
-            val serialized = json.encodeToString(nextStored).encodeToByteArray()
-            FileOutputStream(tempFile).use { fos ->
-                fos.write(serialized)
-                fos.flush()
-                runCatching { fos.fd.sync() }
-            }
-
-            if (!tempFile.renameTo(targetFile)) {
-                tempFile.copyTo(targetFile, overwrite = true)
-                tempFile.delete()
-            }
-
+            writeLocked(nextStored)
             SaveSessionResult.Ok(revision = nextRevision)
         }
+    }
+
+    private fun writeLocked(record: StoredSession) {
+        storageDirectory.mkdirs()
+        FileOutputStream(tempFile).use { fos ->
+            fos.write(json.encodeToString(record).encodeToByteArray())
+            fos.fd.sync()
+        }
+        Files.move(tempFile.toPath(), targetFile.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+    }
+
+    private fun withoutPlayback(payload: JsonObject): JsonObject {
+        val result = payload.toMutableMap()
+        result.remove("sleepTimer")
+        if ("queueTracks" in payload) result["queueTracks"] = JsonArray(emptyList())
+        result["session"] = JsonNull
+        result["queues"] = JsonArray(emptyList())
+        return JsonObject(result)
     }
 
     private fun readLocked(): StoredSession? {

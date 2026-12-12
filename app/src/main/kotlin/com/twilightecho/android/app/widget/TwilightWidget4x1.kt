@@ -39,6 +39,7 @@ class TwilightWidget4x1 : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Single
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        if (com.twilightecho.android.playbackhost.StartupRecovery.pending) return
         val appContext = context.applicationContext
         val host = AndroidPlaybackHost.getInstance(appContext)
         val started = try {

@@ -21,6 +21,7 @@ class OfflineDownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onCreate() {
         super.onCreate()
+        if (StartupRecovery.pending) return
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "离线音乐下载", NotificationManager.IMPORTANCE_LOW))
         scope.launch { host.offlineDownloads.state.collect { updateNotification() } }
@@ -37,6 +38,7 @@ class OfflineDownloadService : Service() {
     }
     private fun updateNotification() { getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification()) }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (StartupRecovery.pending) { stopSelf(); return START_NOT_STICKY }
         this.startId = startId
         ServiceCompat.startForeground(this, NOTIFICATION, notification(), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
         if (worker?.isActive != true) worker = scope.launch {
@@ -51,7 +53,7 @@ class OfflineDownloadService : Service() {
     }
     override fun onTimeout(startId: Int, fgsType: Int) { host.offlineDownloads.pauseAll(); stopSelf() }
     override fun onDestroy() {
-        host.offlineDownloads.pauseAll()
+        if (!StartupRecovery.pending) host.offlineDownloads.pauseAll()
         scope.cancel()
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION)
         super.onDestroy()

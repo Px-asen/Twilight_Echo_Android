@@ -15,6 +15,7 @@ import androidx.media3.session.SessionToken
 import com.twilightecho.android.app.MainActivity
 import com.twilightecho.android.mediasession.TwilightMediaSessionService
 import com.twilightecho.android.playbackhost.AndroidPlaybackHost
+import com.twilightecho.android.playbackhost.StartupRecovery
 import com.twilightecho.android.playbackhost.NcmFallbackUri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +53,7 @@ private suspend fun withSessionController(
     context: Context,
     action: suspend (MediaController) -> Unit
 ) {
+    if (StartupRecovery.pending) return
     val appContext = context.applicationContext
     val host = AndroidPlaybackHost.getInstance(appContext)
     host.awaitStarted()
@@ -118,6 +120,7 @@ class SkipPreviousAction : ActionCallback {
 
 class ToggleFavoriteAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        if (StartupRecovery.pending) return
         val appContext = context.applicationContext
         runCatchingNonCancellation {
             val host = AndroidPlaybackHost.getInstance(appContext)

@@ -155,7 +155,8 @@ class AndroidPlaybackHost private constructor(
     val runtimeDispatcher = CoreRuntimeThreadDispatcher()
     val clockAdapter = AndroidClockAdapter(CoroutineScope(SupervisorJob() + runtimeDispatcher.dispatcher))
     val sessionStoreAdapter = AndroidSessionStoreAdapter(
-        storageDirectory = File(appContext.filesDir, "twilight_core_state")
+        storageDirectory = File(appContext.filesDir, "twilight_core_state"),
+        recoveryBackup = if (StartupRecovery.safeStart) File(appContext.noBackupFilesDir, "before-recovery.json") else null
     )
     val resourceAccessAdapter = AndroidResourceAccessAdapter(appContext)
     private val nativeMetadataReader = com.twilightecho.android.nativeintegration.NativeAudioMetadataReader(appContext)
@@ -181,7 +182,7 @@ class AndroidPlaybackHost private constructor(
         }
     }
     val personalArtworkImporter = PersonalArtworkImporter(appContext.contentResolver)
-    val plugins = com.twilightecho.android.plugins.AndroidPluginRepository(appContext)
+    val plugins = com.twilightecho.android.plugins.AndroidPluginRepository(appContext, disableOnStartup = StartupRecovery.safeStart)
     val smbProvider = SmbMusicProvider(File(appContext.filesDir, "twilight_core_state"))
     private val externalAudioHelper = ExternalAudioHelper(appContext, trackMetadataProbe, nativeMetadataReader::read)
     private fun openProviderDownloadHandle(source: String, authorize: () -> Unit): ProviderMediaHandle {

@@ -32,8 +32,9 @@ private fun ownerKey(providerId: String) = "owner:$providerId"
 private fun userServerKey(pluginId: String) = "userServer:$pluginId"
 
 /** Platform IO/runtime for shared Music Core's mobile plugin repository rules. */
-class AndroidPluginRepository internal constructor(context: Context, private val http: PluginHttp) : Closeable {
-    constructor(context: Context) : this(context, PluginHttp())
+class AndroidPluginRepository internal constructor(context: Context, private val http: PluginHttp,
+    private val disableOnStartup: Boolean = false) : Closeable {
+    constructor(context: Context, disableOnStartup: Boolean = false) : this(context, PluginHttp(), disableOnStartup)
 
     private val app = context.applicationContext
     private val root = File(app.filesDir, "plugins-v1").apply { mkdirs() }
@@ -89,11 +90,19 @@ class AndroidPluginRepository internal constructor(context: Context, private val
         // Spools of an earlier process; an open file outlives its name, so a live stream keeps reading.
         spoolDirectory.listFiles()?.forEach { it.delete() }
         streamingCache.initialize()
-        val installed = readAtomic(stateFile)?.let { pluginJson.decodeFromString<List<InstalledPlugin>>(it.toString(Charsets.UTF_8)) } ?: emptyList()
+        val records = readAtomic(stateFile)?.let { pluginJson.decodeFromString<List<InstalledPlugin>>(it.toString(Charsets.UTF_8)) } ?: emptyList()
+        val installed = if (disableOnStartup) records.map { it.copy(enabled = false) } else records
+        if (installed != records) saveInstalled(installed)
         mutableState.update { it.copy(installed = installed, ready = true) }
         val cached = File(root, "catalog.json")
-        val cachedIndex = readAtomic(cached)
-        index = mergeIndex(cachedIndex?.let { pluginJson.parseToJsonElement(it.toString(Charsets.UTF_8)).jsonObject })
+        var cachedIndex = if (disableOnStartup) null else readAtomic(cached)
+        index = try { mergeIndex(cachedIndex?.let { pluginJson.parseToJsonElement(it.toString(Charsets.UTF_8)).jsonObject }) }
+        catch (badIndex: Exception) {
+            if (cachedIndex == null) throw badIndex
+            cachedIndex = null
+            mutableState.update { it.copy(message = "插件目录缓存无效，请刷新仓库") }
+            mergeIndex(null)
+        }
         val fetchedAt = cachedIndex?.let { preferences.getLong("indexFetchedAt", cached.lastModified()) }
         mutableState.update { it.copy(sourceLabel = indexSourceLabel(it.indexUrl, fetchedAt, live = false)) }
         rebuildEntries(); initialized = true
@@ -106,15 +115,31 @@ class AndroidPluginRepository internal constructor(context: Context, private val
         }
         return unwrap(response)
     }
-    private fun mergeIndex(remote: JsonObject?): JsonObject {
+    private val offlineQq by lazy {
+        pluginJson.parseToJsonElement(app.assets.open("plugins/qqmusic.json").bufferedReader().use { it.readText() }).jsonObject
+    }
+    private fun mergeIndex(remote: JsonObject?, source: String = mutableState.value.indexUrl): JsonObject {
         val bundled = pluginJson.parseToJsonElement(app.assets.open("plugins/catalog.json").bufferedReader().use { it.readText() }).jsonObject
-        if (remote != null) rules("catalog", "index" to remote)
+        // Treat the APK copy as an offline cache of the official repository, not a new origin.
+        val official = source == DEFAULT_PLUGIN_INDEX
+        val available = if (official) buildJsonArray { add(offlineQq) } else JsonArray(emptyList())
+        val validated = remote?.let { rules("catalog", "index" to it, "installed" to available).jsonArray }
         // A remote index cannot shadow the APK's bundled NCM identity or grant access to asset: URLs.
         val local = bundled.getValue("plugins").jsonArray
         val localIds = local.map { it.jsonObject.string("id") }.toSet()
         val entries = remote?.get("plugins")?.jsonArray?.filter { it.jsonObject.string("id") !in localIds } ?: emptyList()
         require(entries.none { it.jsonObject.string("sourceUrl").startsWith("asset:") }) { "远程仓库不能引用应用内插件包" }
-        return buildJsonObject { put("schemaVersion", 1); put("plugins", JsonArray(local + entries)) }
+        val resolved = when {
+            !official -> entries
+            remote == null -> listOf(offlineQq)
+            else -> entries.map { entry ->
+                if (entry.jsonObject.string("id") != offlineQq.string("id")) entry else {
+                    val candidate = validated!!.first { it.jsonObject.string("id") == offlineQq.string("id") }.jsonObject
+                    if (candidate["updateAvailable"] == JsonPrimitive(true) || candidate.string("version") == offlineQq.string("version")) entry else offlineQq
+                }
+            }
+        }
+        return buildJsonObject { put("schemaVersion", 1); put("plugins", JsonArray(local + resolved)) }
     }
     private fun rebuildEntries() {
         val installed = mutableState.value.installed
@@ -162,7 +187,7 @@ class AndroidPluginRepository internal constructor(context: Context, private val
         return response.bytes
     }
     private fun applyIndex(url: URI, bytes: ByteArray) {
-        val merged = mergeIndex(pluginJson.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject)
+        val merged = mergeIndex(pluginJson.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject, url.toString())
         writeAtomic(File(root, "catalog.json"), bytes)
         val fetchedAt = System.currentTimeMillis()
         preferences.edit().putString("indexUrl", url.toString()).putLong("indexFetchedAt", fetchedAt).apply()
@@ -177,7 +202,10 @@ class AndroidPluginRepository internal constructor(context: Context, private val
         val origin = if (entry.sourceUrl.startsWith("asset:")) "bundled" else mutableState.value.indexUrl
         val old = mutableState.value.installed.find { it.id == id }
         check(old == null || old.origin == origin) { "此插件来自其他仓库；请先卸载，再确认新的来源" }
-        val bytes = if (entry.sourceUrl.startsWith("asset:")) {
+        val bytes = if (origin == DEFAULT_PLUGIN_INDEX && entry.id == offlineQq.string("id") &&
+            entry.checksumSha256 == offlineQq.string("checksumSha256")) {
+            app.assets.open("plugins/qqmusic.tep").use { it.readBytes() }
+        } else if (entry.sourceUrl.startsWith("asset:")) {
             val assetName = entry.sourceUrl.removePrefix("asset:")
             require(Regex("[a-z0-9][a-z0-9._-]*\\.tep").matches(assetName)) { "无效的应用内插件包" }
             app.assets.open("plugins/$assetName").use { it.readBytes() }

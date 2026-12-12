@@ -21,6 +21,7 @@ import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.DefaultMediaNotificationProvider
 import com.twilightecho.android.coreclient.CoreResult
 import com.twilightecho.android.playbackhost.AndroidPlaybackHost
+import com.twilightecho.android.playbackhost.StartupRecovery
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +45,7 @@ class TwilightMediaSessionService : MediaLibraryService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        if (StartupRecovery.pending) { stopSelf(); return }
         val playbackHost = AndroidPlaybackHost.getInstance(applicationContext)
         val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
             .setChannelName(R.string.playback_notification_channel_name).build().apply {
@@ -179,6 +181,7 @@ class TwilightMediaSessionService : MediaLibraryService() {
 
     @OptIn(UnstableApi::class)
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (mediaSession == null) { stopSelf(); return START_NOT_STICKY }
         val event = if (intent?.action == Intent.ACTION_MEDIA_BUTTON)
             IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) else null
         if (event?.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && event.keyCode in setOf(

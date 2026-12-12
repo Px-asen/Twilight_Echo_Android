@@ -12,6 +12,30 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PluginRepositoryTest {
     private val id = "com.twilightecho.provider.ncm"
+    @Test fun offlineQqSurvivesSafeStartDisabledAndCanBeReactivated() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val qq = "com.twilightecho.provider.qqmusic"
+        AndroidPluginRepository(context, disableOnStartup = true).use { repository ->
+            repository.initialize()
+            val entry = repository.state.value.entries.single { it.id == qq }
+            assertEquals("0.4.5", entry.version)
+            if (entry.installedVersion != entry.version) repository.install(qq)
+            repository.setEnabled(qq, true)
+            assertEquals("qq", repository.provider(qq).id)
+        }
+        AndroidPluginRepository(context, disableOnStartup = true).use { safe ->
+            safe.initialize()
+            assertFalse(safe.state.value.installed.single { it.id == qq }.enabled)
+            assertTrue(safe.state.value.providers.isEmpty())
+            assertTrue(runCatching { safe.provider(qq) }.isFailure)
+        }
+        AndroidPluginRepository(context).use { restored ->
+            restored.initialize()
+            assertFalse(restored.state.value.installed.single { it.id == qq }.enabled)
+            restored.setEnabled(qq, true)
+            assertTrue("checkQrLogin" in restored.provider(qq).methods)
+        }
+    }
     @Test fun bundledNcmInstallDisableEnableAndRestore() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         AndroidPluginRepository(context).use { repository ->

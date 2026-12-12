@@ -362,6 +362,7 @@ internal class PluginPresenter(private val scope: CoroutineScope, val repository
     }
     private suspend fun ProviderRequest.genericQr() {
         stopPolling()
+        update { it.endQr() }
         val provider = describe()
         if (state.value.disclaimer == null) refreshDisclaimer()
         check(!state.value.requiresDisclaimer) { "请先阅读并确认免责声明" }
@@ -370,7 +371,7 @@ internal class PluginPresenter(private val scope: CoroutineScope, val repository
         // An OAuth device flow (YouTube Music) is completed in the browser; only HTTPS pages are opened.
         val authUrl = login.text("qrContent").takeIf { provider.ui.flag("showBrowserButton") && it.startsWith("https://", ignoreCase = true) }
         update { it.copy(qrKey = key, qrImage = login.text("imageDataUrl").ifBlank { null }, authUrl = authUrl,
-            loginMessage = provider.ui.text("loginInstructions").ifBlank { "打开手机 App 扫码登录" }) }
+            loginMessage = if (provider.ui.text("loginInstructions").isBlank()) "打开手机 App 扫码登录" else null) }
         watchQr(pluginId, provider.qrStatusCodes(), key)
     }
 
@@ -380,7 +381,7 @@ internal class PluginPresenter(private val scope: CoroutineScope, val repository
         poll = scope.launch {
             fun current() = state.value.plugin?.id == pluginId && state.value.qrKey == key
             fun finish(transform: (ProviderPageState) -> ProviderPageState) =
-                mutable.update { transform(it.copy(qrKey = null, qrImage = null, authUrl = null)) }
+                mutable.update { transform(it.endQr()) }
             val until = System.currentTimeMillis() + QR_POLL_LIMIT_MS
             while (System.currentTimeMillis() < until) {
                 delay(QR_POLL_INTERVAL_MS)
@@ -398,7 +399,7 @@ internal class PluginPresenter(private val scope: CoroutineScope, val repository
                         return@launch
                     }
                     code == codes.waiting -> Unit
-                    code == codes.scanned -> mutable.update { it.copy(loginMessage = "已扫码，请在手机上确认") }
+                    code == codes.scanned -> mutable.update { it.copy(loginMessage = qrProgress(result.text("message"))) }
                     code == codes.success -> {
                         finish { it.copy(loginMessage = "登录成功") }
                         load { refreshAccount(); home(); onChanged?.invoke() }
@@ -439,6 +440,13 @@ internal class PluginPresenter(private val scope: CoroutineScope, val repository
             finally { if (request == generation) mutable.update { it.copy(busy = false) } }
         }
     }
+}
+
+internal fun ProviderPageState.endQr() = copy(qrKey = null, qrImage = null, authUrl = null, loginMessage = null)
+
+internal fun qrProgress(message: String) = when (message) {
+    "正在接收登录凭据", "正在建立登录会话" -> message
+    else -> "已扫码，请在手机上确认"
 }
 
 /** Older installed NCM packages keep their existing reader until the user updates the bundled source. */

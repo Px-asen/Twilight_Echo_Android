@@ -142,7 +142,7 @@ class SleepTimerCoordinator(private val context: Context, transport: CoreTranspo
 
 class SleepTimerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != SleepTimerCoordinator.ACTION) return
+        if (StartupRecovery.pending || intent.action != SleepTimerCoordinator.ACTION) return
         val id = intent.data?.lastPathSegment ?: return
         val result = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {

@@ -10,6 +10,13 @@ class ProviderPageTest {
         MobileProvider("kugou", "酷狗音乐", capabilities, methods, ui = Json.parseToJsonElement(ui).jsonObject)
     private fun json(text: String) = Json.parseToJsonElement(text)
 
+    @Test fun failedQrClearsPreviousInstructionsAndPendingAuthorization() {
+        val state = ProviderPageState(qrKey = "k", qrImage = "img", authUrl = "url", loginMessage = qrProgress("已扫描二维码"))
+        assertEquals("已扫码，请在手机上确认", state.loginMessage)
+        assertEquals("正在建立登录会话", qrProgress("正在建立登录会话"))
+        assertEquals(ProviderPageState(error = "验证失败"), state.endQr().copy(error = "验证失败"))
+    }
+
     @Test fun qrCodesFallBackToDesktopDefaultsAndDeniedCountsAsExpired() {
         val defaults = provider().qrStatusCodes()
         assertEquals(801, defaults.waiting); assertEquals(802, defaults.scanned); assertEquals(803, defaults.success)

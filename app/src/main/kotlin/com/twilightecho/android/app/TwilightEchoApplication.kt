@@ -2,6 +2,7 @@ package com.twilightecho.android.app
 
 import android.app.Application
 import com.twilightecho.android.playbackhost.AndroidPlaybackHost
+import com.twilightecho.android.playbackhost.StartupRecovery
 
 /**
  * Application entry point owning the process-wide `AndroidPlaybackHost` singleton
@@ -9,8 +10,7 @@ import com.twilightecho.android.playbackhost.AndroidPlaybackHost
  */
 class TwilightEchoApplication : Application() {
 
-    lateinit var playbackHost: AndroidPlaybackHost
-        private set
+    val playbackHost: AndroidPlaybackHost get() = AndroidPlaybackHost.getInstance(this)
 
     override fun onCreate() {
         super.onCreate()
@@ -18,6 +18,7 @@ class TwilightEchoApplication : Application() {
             else java.io.File("/proc/self/cmdline").readText().substringBefore('\u0000')
         // The isolated plugin worker must not construct the Core, audio engine or app storage.
         if (processName != packageName) return
-        playbackHost = AndroidPlaybackHost.getInstance(this)
+        StartupRecovery.install(this, BuildConfig.VERSION_NAME)
+        if (!StartupRecovery.pending) AndroidPlaybackHost.getInstance(this)
     }
 }
