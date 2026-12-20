@@ -1,16 +1,15 @@
 {
   "upstream": "https://github.com/Px-asen/Twilight_Echo",
-  "commit": "462eeb3a55e902fdfbc598f3a1c61c2cc7886252",
-  "sourceDirty": true,
-  "sourceDiffSha256": "910cdb926e322202a084fc1376e32a04d0e141c5c88df2cc58d8712dd7cb93f0",
+  "commit": "6895ec7226f805f73db6aff752de3770604b9b42",
+  "sourceDirty": false,
   "musicCoreVersion": "2.0.3",
   "audioCoreVersion": "0.1.0",
   "protocolVersion": 1,
   "hostApiVersion": "2.0.0",
   "nativeAbiVersion": "0.1.0",
   "bundleFile": "music-core.js",
-  "bundleSha256": "0d39d0d39510f5ea3e641ba1aa0afd7bc5484e1a04f3db1254318747425e06c6",
-  "bundleBytes": 2198455,
+  "bundleSha256": "c8aea163e267998cc732ee2799f823c2208bf759f14cbb45e05b7579caaeafc5",
+  "bundleBytes": 2199203,
   "scenariosFile": "portable-core-scenarios.json",
   "scenariosSha256": "777628216314958dad269e9b0e718beb84bd851a4b5110668c875c1c726de635"
 }

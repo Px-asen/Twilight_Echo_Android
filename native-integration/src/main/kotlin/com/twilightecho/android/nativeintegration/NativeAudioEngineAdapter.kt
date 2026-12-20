@@ -707,12 +707,13 @@ class NativeAudioEngineAdapter internal constructor(
         broadcastEvent(AudioEvent.SnapshotUpdated(cachedSnapshot))
     }
 
-    override suspend fun loadQueue(tracks: List<CoreTrackView>, startIndex: Int, queueGeneration: Long) {
-        withContext(controlDispatcher) { this@NativeAudioEngineAdapter.queueGeneration = queueGeneration }
-        loadQueue(tracks, startIndex)
-    }
+    override suspend fun loadQueue(tracks: List<CoreTrackView>, startIndex: Int, queueGeneration: Long) =
+        replaceQueue(tracks, startIndex, queueGeneration)
 
     override suspend fun loadQueue(tracks: List<CoreTrackView>, startIndex: Int) =
+        replaceQueue(tracks, startIndex, null)
+
+    private suspend fun replaceQueue(tracks: List<CoreTrackView>, startIndex: Int, generation: Long?) =
         withContext(controlDispatcher) {
             val previous = queuedTracks.getOrNull(cachedSnapshot.queueIndex)
             val safeIndex = if (tracks.isEmpty()) -1 else startIndex.coerceIn(0, tracks.lastIndex)
@@ -724,18 +725,20 @@ class NativeAudioEngineAdapter internal constructor(
             // Validate segment metadata before replacing the queue or stopping its decoder.
             val queueJson = if (!unchangedQueue && jni.isNativeLibraryLoaded && handle != 0L)
                 nativeQueueJson(tracks, ::nativeSource) else null
-            queuedTracks = tracks
             if (queueJson != null) {
                 if (changedSource) {
                     if (nativeSourceLoaded) jni.nativeStop(handle)
                     stopOpenSlBridge()
                     nativeSourceLoaded = false
                 }
-                jni.nativeLoadQueue(handle, queueJson, safeIndex.coerceAtLeast(0))
+                requireNativeSuccess(jni.nativeLoadQueue(handle, queueJson, safeIndex.coerceAtLeast(0)))
                 // A new queue leaves the engine's lookahead as it was. Sending the play mode again makes the engine
                 // preload the new next song, as its own queue handoff does, so the current song runs into it.
                 if (!changedSource && nativeSourceLoaded) jni.nativeSetPlayMode(handle, nativePlayMode)
             }
+            // A snapshot must never pair the previous cursor with a new queue generation.
+            queuedTracks = tracks
+            if (generation != null) queueGeneration = generation
             if (changedSource) {
                 onUserPause()
                 stopOpenSlBridge()

@@ -484,7 +484,7 @@ private fun PlayerAppSurface(state: PlayerUiState, actions: PlayerActions, modif
 
     LaunchedEffect(state.errorBanner) {
         state.errorBanner?.let {
-            snackbar.showSnackbar(it, actionLabel = "知道了", duration = SnackbarDuration.Long)
+            snackbar.showSnackbar(playbackErrorMessage(it), actionLabel = "知道了", duration = SnackbarDuration.Long)
             actions.dismissError()
         }
     }

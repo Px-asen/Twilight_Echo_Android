@@ -1,6 +1,7 @@
 package com.twilightecho.android.feature.player
 
 import android.os.SystemClock
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -509,6 +510,11 @@ class PlayerViewModel(
         java.util.Collections.synchronizedSet(HashSet())
     private var sourceGeneration = 0L
     private var loadedSource: String? = null
+    private val playbackErrors = PlaybackErrorNotices { snapshot ->
+        Log.w("PlaybackQueue", "Unmapped current track: state=${snapshot.playback?.state}, " +
+            "playbackIndex=${snapshot.playback?.queueIndex}, queueIndex=${snapshot.queue?.index}, " +
+            "total=${snapshot.queue?.total}, revision=${snapshot.queue?.revision}")
+    }
     private var lastPresentationRevision: Long? = null
     private var libraryArtistRevisions: Pair<Long?, Long?>? = null
     private var loadedLibrary: String? = null
@@ -2701,6 +2707,7 @@ class PlayerViewModel(
         progressTimeline = timeline
         val displayedPosition = maxOf(seekEval.displayedPositionSeconds, bufferingFloor ?: 0.0)
         val activeLyricIdx = computeActiveLyricIndex(snapshot.currentLyrics, displayedPosition)
+        val newError = playbackErrors.next(source, snapshot)
 
         _uiState.update { current ->
             current.copy(
@@ -2740,7 +2747,7 @@ class PlayerViewModel(
                 eqConfig = snapshot.eqConfig,
                 currentLyrics = snapshot.currentLyrics,
                 activeLyricIndex = activeLyricIdx,
-                errorBanner = snapshot.error ?: current.errorBanner
+                errorBanner = newError ?: current.errorBanner
             )
         }
     }

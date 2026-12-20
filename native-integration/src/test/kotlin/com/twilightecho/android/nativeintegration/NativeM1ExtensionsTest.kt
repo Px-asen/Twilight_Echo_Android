@@ -4,8 +4,10 @@ import com.twilightecho.android.coreclient.CoreDspConfig
 import com.twilightecho.android.coreclient.CoreDspOutputStage
 import com.twilightecho.android.coreclient.CoreEqConfigView
 import com.twilightecho.android.coreclient.CoreTrackView
+import com.twilightecho.android.coreclient.CueRange
 import com.twilightecho.android.coreclient.DefaultCoreClient
 import com.twilightecho.android.nativeintegration.usb.AndroidUsbDirectHost
+import com.twilightecho.android.runtimehost.AudioEvent
 import com.twilightecho.android.runtimehost.AudioSnapshot
 import com.twilightecho.android.runtimehost.AudioSourceDescriptor
 import kotlinx.coroutines.runBlocking
@@ -223,6 +225,32 @@ class NativeM1ExtensionsTest {
         }
     }
 
+    @Test
+    fun `a rejected queue never publishes its generation with the old cursor`() = runBlocking {
+        val fake = FakeNativeEngineGateway()
+        val adapter = NativeAudioEngineAdapter(jni = fake)
+        val snapshots = mutableListOf<AudioSnapshot>()
+        adapter.subscribe { if (it is AudioEvent.SnapshotUpdated) snapshots.add(it.snapshot) }
+        val a = CoreTrackView("a", title = "A", source = "/a.flac")
+        val b = CoreTrackView("b", title = "B", source = "/b.flac")
+        try {
+            adapter.loadQueue(listOf(a, b), 1, 7L)
+            val invalid = a.copy(cueRange = CueRange(20.0, 10.0))
+            assertTrue(runCatching { adapter.loadQueue(listOf(invalid), 0, 8L) }.exceptionOrNull() is IllegalArgumentException)
+            assertEquals(7L, adapter.getSnapshot().queueGeneration)
+            fake.loadResult = -1
+            assertTrue(runCatching { adapter.loadQueue(listOf(a), 0, 9L) }.exceptionOrNull() is java.io.IOException)
+            assertEquals(7L, adapter.getSnapshot().queueGeneration)
+            assertTrue(snapshots.all { it.queueGeneration == 7L && it.queueIndex == 1 })
+            fake.loadResult = 0
+            adapter.loadQueue(listOf(a), 0, 10L)
+            assertEquals(10L, snapshots.last().queueGeneration)
+            assertEquals(0, snapshots.last().queueIndex)
+        } finally {
+            adapter.close()
+        }
+    }
+
     private class FakeNativeEngineGateway : NativeEngineGateway {
         override val isNativeLibraryLoaded: Boolean = true
         override val isExtNativeLibraryLoaded: Boolean = true
@@ -232,6 +260,7 @@ class NativeM1ExtensionsTest {
         val selectedDevices = mutableListOf<String>()
         val outputConfigs = mutableListOf<String>()
         val bridgeStarts = mutableListOf<Int>()
+        var loadResult = 0
 
         private var state = "idle"
         private var backend = "oboe"
@@ -285,7 +314,7 @@ class NativeM1ExtensionsTest {
         override fun nativeSetPlayMode(handle: Long, mode: String): Int = 0
         override fun nativeLoadQueue(handle: Long, queueJson: String, startIndex: Int): Int {
             events += "loadQueue"
-            return 0
+            return loadResult
         }
         override fun nativeSelectQueueIndex(handle: Long, index: Int): Int = 0
 

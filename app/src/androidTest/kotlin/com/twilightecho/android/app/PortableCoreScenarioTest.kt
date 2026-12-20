@@ -84,6 +84,21 @@ class PortableCoreScenarioTest {
 
     private class Context(var snapshot: JsonElement? = null, var value: JsonElement? = null)
 
+    @Test
+    fun queueMappingErrorClearsWhenTheNativeCursorRecovers() = runBlocking {
+        replay(json.parseToJsonElement("""{
+            "steps": [
+                {"${'$'}fragment":"queue-abc"},
+                {"platformAudio":{"queueIndex":-1,"positionMs":19000}},
+                {"audioEvent":{"type":"snapshot"}},
+                {"expectSnapshot":{"error":"afterglow_requires_mappable_current_track"}},
+                {"platformAudio":{"queueIndex":0,"positionMs":20000}},
+                {"audioEvent":{"type":"snapshot"}},
+                {"expectSnapshot":{"error":null,"track":{"id":"a"},"playback":{"state":"playing","position":20}}}
+            ]
+        }""").jsonObject)
+    }
+
     @Volatile private var lastPortActivity = 0L
 
     private fun touch() {

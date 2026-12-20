@@ -19497,6 +19497,8 @@ var TwilightPortableCore = function (exports) {
       __publicField(this, "currentPrepared", null);
       __publicField(this, "mode", "sequential");
       __publicField(this, "error", null);
+      __publicField(this, "maintenanceError", null);
+      __publicField(this, "persistenceError", null);
       __publicField(this, "startupAudioError", null);
       __publicField(this, "intent", 0);
       __publicField(this, "preview", new AbortController());
@@ -19507,7 +19509,7 @@ var TwilightPortableCore = function (exports) {
       __publicField(this, "restored", false);
       __publicField(this, "uncertain", false);
       __publicField(this, "revision", 0);
-      __publicField(this, "lastSavedAt", 0);
+      __publicField(this, "lastSaveAttemptAt", 0);
       __publicField(this, "persistence", Promise.resolve());
       __publicField(this, "scheduledSave", null);
       __publicField(this, "stopped", false);
@@ -20023,7 +20025,7 @@ var TwilightPortableCore = function (exports) {
                 if (queue && queue.index === queue.total - 1 && this.mode !== "repeat") (_f = (_e = this.options).naturalBoundary) == null ? void 0 : _f.call(_e, "queueEnd", this.options.now());
               }
               this.publish();
-              if (this.options.now() - this.lastSavedAt >= 5e3) this.scheduleSave();
+              if (this.options.now() - this.lastSaveAttemptAt >= 5e3) this.scheduleSave();
               if (!(ended && this.castBoundaryRevision !== revision2)) {
                 _context162.n = 4;
                 break;
@@ -20393,8 +20395,9 @@ var TwilightPortableCore = function (exports) {
       }));
     }
     snapshot() {
-      var _a, _b, _c, _d;
+      var _a, _b, _c, _d, _e, _f;
       var queue = this.controller.snapshot.value;
+      var error = (_b = (_a = this.error) != null ? _a : this.persistenceError) != null ? _b : this.maintenanceError;
       return {
         abLoop: __spreadValues({}, this.abLoop),
         loading: this.loadingIntent !== null,
@@ -20415,11 +20418,11 @@ var TwilightPortableCore = function (exports) {
           total: queue.total,
           index: queue.index,
           occurrenceId: queue.selectedEntryId,
-          canUndo: (_a = queue.canUndo) != null ? _a : false,
-          undoLabel: (_b = queue.undoLabel) != null ? _b : null
+          canUndo: (_c = queue.canUndo) != null ? _c : false,
+          undoLabel: (_d = queue.undoLabel) != null ? _d : null
         } : null,
-        error: this.error ? projectCoreError(this.error) : null,
-        personalized: (_d = (_c = this.personalized) == null ? void 0 : _c.state()) != null ? _d : null,
+        error: error ? projectCoreError(error) : null,
+        personalized: (_f = (_e = this.personalized) == null ? void 0 : _e.state()) != null ? _f : null,
         heart: this.heart ? __spreadValues(__spreadValues({}, this.heart.state()), this.detachedHeartTrack ? {
           available: false
         } : {}) : null
@@ -20503,7 +20506,7 @@ var TwilightPortableCore = function (exports) {
                 }
               }
               this.publish();
-              if (this.options.now() - this.lastSavedAt >= 5e3) this.scheduleSave();
+              if (this.options.now() - this.lastSaveAttemptAt >= 5e3) this.scheduleSave();
               void ((_c = this.maintainer) == null ? void 0 : _c.tick());
             case 6:
               return _context167.a(2);
@@ -20662,6 +20665,7 @@ var TwilightPortableCore = function (exports) {
       this.cancelPrefetchTimer = null;
       var drain2 = (_e = this.maintainer) == null ? void 0 : _e.stop();
       this.maintainer = null;
+      this.maintenanceError = null;
       (_f = this.sourcePrefetchQueue) == null ? void 0 : _f.cancel();
       if (drain2) this.mutation = Promise.all([this.mutation.catch(() => {}), drain2]);
       if (wasLoading) {
@@ -21785,7 +21789,13 @@ var TwilightPortableCore = function (exports) {
           }, _callee188, this);
         })),
         onError: message => {
-          this.error = message;
+          if (intent !== this.intent || this.maintenanceError === message) return;
+          this.maintenanceError = message;
+          this.publish();
+        },
+        onHealthy: () => {
+          if (intent !== this.intent || this.maintenanceError === null) return;
+          this.maintenanceError = null;
           this.publish();
         }
       });
@@ -25737,7 +25747,10 @@ var TwilightPortableCore = function (exports) {
     scheduleSave() {
       if (this.scheduledSave) return;
       this.scheduledSave = this.flush().catch(error => {
-        this.error = errorText(error);
+        this.lastSaveAttemptAt = this.options.now();
+        var message = errorText(error);
+        if (message === this.persistenceError) return;
+        this.persistenceError = message;
         this.publish();
       }).finally(() => {
         this.scheduledSave = null;
@@ -26059,7 +26072,7 @@ var TwilightPortableCore = function (exports) {
         }, _callee293, this);
       })));
       var save = this.persistence.then(() => __async$k(this, null, /*#__PURE__*/_regenerator().m(function _callee294() {
-        var session, saved2, saved;
+        var session, saved, _t222;
         return _regenerator().w(function (_context294) {
           while (1) switch (_context294.n) {
             case 0:
@@ -26080,18 +26093,23 @@ var TwilightPortableCore = function (exports) {
               _context294.n = 3;
               return this.options.repository.clear(this.revision);
             case 3:
-              saved2 = _context294.v;
-              this.lastSavedAt = this.options.now();
-              this.revision = saved2.revision;
-              return _context294.a(2);
+              _t222 = _context294.v;
+              _context294.n = 6;
+              break;
             case 4:
               _context294.n = 5;
               return this.options.repository.save(session, this.revision);
             case 5:
-              saved = _context294.v;
-              this.revision = saved.revision;
-              this.lastSavedAt = this.options.now();
+              _t222 = _context294.v;
             case 6:
+              saved = _t222;
+              this.revision = saved.revision;
+              this.lastSaveAttemptAt = this.options.now();
+              if (this.persistenceError !== null) {
+                this.persistenceError = null;
+                this.publish();
+              }
+            case 7:
               return _context294.a(2);
           }
         }, _callee294, this);
@@ -26103,7 +26121,7 @@ var TwilightPortableCore = function (exports) {
      * exit. It permits durable cleanup after a fatal engine stop, not a mute shortcut. */
     shutdown() {
       return __async$k(this, arguments, /*#__PURE__*/_regenerator().m(function _callee295(options = {}) {
-        var _a, _b, _c, _d, _e, _f, _t222;
+        var _a, _b, _c, _d, _e, _f, _t223;
         return _regenerator().w(function (_context295) {
           while (1) switch (_context295.n) {
             case 0:
@@ -26138,11 +26156,11 @@ var TwilightPortableCore = function (exports) {
                 _context295.n = 7;
                 break;
               }
-              _t222 = this;
+              _t223 = this;
               _context295.n = 6;
               return this.options.cast.read();
             case 6:
-              _t222.acceptCast.call(_t222, _context295.v);
+              _t223.acceptCast.call(_t223, _context295.v);
               _context295.n = 9;
               break;
             case 7:
@@ -26267,7 +26285,7 @@ var TwilightPortableCore = function (exports) {
     }
     submit(clientId, command) {
       return __async$j(this, null, /*#__PURE__*/_regenerator().m(function _callee297() {
-        var _a, _b, _c, _d, submission, items, extended, queueId, _t223;
+        var _a, _b, _c, _d, submission, items, extended, queueId, _t224;
         return _regenerator().w(function (_context297) {
           while (1) switch (_context297.p = _context297.n) {
             case 0:
@@ -26411,15 +26429,15 @@ var TwilightPortableCore = function (exports) {
               return _context297.a(2, this.reply(submission, "committed"));
             case 22:
               _context297.p = 22;
-              _t223 = _context297.v;
+              _t224 = _context297.v;
               submission.progressiveCommitting = false;
               submission.committing = false;
-              submission.controller.abort(_t223);
+              submission.controller.abort(_t224);
               _context297.n = 23;
               return submission.work.catch(() => {});
             case 23:
               this.cleanup(submission);
-              throw _t223;
+              throw _t224;
             case 24:
               _context297.p = 24;
               submission.busy = false;
@@ -27127,7 +27145,7 @@ var TwilightPortableCore = function (exports) {
     }
     edit(edit2, signal) {
       var work = this.tail.catch(() => void 0).then(() => __async$i(this, null, /*#__PURE__*/_regenerator().m(function _callee304() {
-        var next, revision2, _t224;
+        var next, revision2, _t225;
         return _regenerator().w(function (_context304) {
           while (1) switch (_context304.p = _context304.n) {
             case 0:
@@ -27153,13 +27171,13 @@ var TwilightPortableCore = function (exports) {
               });
             case 4:
               _context304.p = 4;
-              _t224 = _context304.v;
+              _t225 = _context304.v;
               this.uncertain = true;
               _context304.n = 5;
               return this.initialize();
             case 5:
               this.changed();
-              throw _t224;
+              throw _t225;
             case 6:
               return _context304.a(2);
           }
@@ -27593,7 +27611,7 @@ var TwilightPortableCore = function (exports) {
               this.pendingBase = null;
               this.writing = true;
               this.writeChain = Promise.resolve().then(() => __async$h(this, null, /*#__PURE__*/_regenerator().m(function _callee308() {
-                var _a, _b, _t225;
+                var _a, _b, _t226;
                 return _regenerator().w(function (_context308) {
                   while (1) switch (_context308.p = _context308.n) {
                     case 0:
@@ -27611,7 +27629,7 @@ var TwilightPortableCore = function (exports) {
                       break;
                     case 2:
                       _context308.p = 2;
-                      _t225 = _context308.v;
+                      _t226 = _context308.v;
                       if (this.pendingSnapshot === null) {
                         this.pendingSnapshot = snapshot;
                         this.pendingBase = base;
@@ -27620,8 +27638,8 @@ var TwilightPortableCore = function (exports) {
                       }
                       this.dirty = true;
                       this.failureCount += 1;
-                      this.lastError = describeError(_t225);
-                      this.retryable = ((_b = (_a = this.options).shouldRetry) == null ? void 0 : _b.call(_a, _t225)) !== false;
+                      this.lastError = describeError(_t226);
+                      this.retryable = ((_b = (_a = this.options).shouldRetry) == null ? void 0 : _b.call(_a, _t226)) !== false;
                       this.publish("error");
                       if (this.retryable) this.schedule(this.options.retryDelayMs, false);else this.clearScheduledFlush();
                     case 3:
@@ -28218,7 +28236,7 @@ var TwilightPortableCore = function (exports) {
     }
     function persistPlaylistSnapshot(snapshot, base) {
       return __async$g(this, null, /*#__PURE__*/_regenerator().m(function _callee311() {
-        var expectedRevision, desired, recoveredConflictRevision, attempt, saved, current2, _t226, _t227;
+        var expectedRevision, desired, recoveredConflictRevision, attempt, saved, current2, _t227, _t228;
         return _regenerator().w(function (_context311) {
           while (1) switch (_context311.p = _context311.n) {
             case 0:
@@ -28257,32 +28275,32 @@ var TwilightPortableCore = function (exports) {
               return _context311.a(2);
             case 4:
               _context311.p = 4;
-              _t226 = _context311.v;
-              if (isPersistentDataRevisionConflict(_t226)) {
+              _t227 = _context311.v;
+              if (isPersistentDataRevisionConflict(_t227)) {
                 _context311.n = 5;
                 break;
               }
-              throw _t226;
+              throw _t227;
             case 5:
-              if (!isVersionedDataEnvelope(_t226.current, isPlaylistData)) {
+              if (!isVersionedDataEnvelope(_t227.current, isPlaylistData)) {
                 _context311.n = 6;
                 break;
               }
-              _t227 = _t226.current;
+              _t228 = _t227.current;
               _context311.n = 8;
               break;
             case 6:
               _context311.n = 7;
               return loadPlaylistEnvelopeForConflict();
             case 7:
-              _t227 = _context311.v;
+              _t228 = _context311.v;
             case 8:
-              current2 = _t227;
+              current2 = _t228;
               if (current2) {
                 _context311.n = 9;
                 break;
               }
-              throw _t226;
+              throw _t227;
             case 9:
               desired = replayPlaylistTransaction(base, snapshot, current2.data);
               playlistsRevision = current2.revision;
@@ -28733,7 +28751,7 @@ var TwilightPortableCore = function (exports) {
       }
       var result = /* @__PURE__ */new Map();
       var localInputs = /*#__PURE__*/_regenerator().m(function _callee316() {
-        var _iterator69, _step69, track, _t228;
+        var _iterator69, _step69, track, _t229;
         return _regenerator().w(function (_context316) {
           while (1) switch (_context316.p = _context316.n) {
             case 0:
@@ -28767,8 +28785,8 @@ var TwilightPortableCore = function (exports) {
               break;
             case 6:
               _context316.p = 6;
-              _t228 = _context316.v;
-              _iterator69.e(_t228);
+              _t229 = _context316.v;
+              _iterator69.e(_t229);
             case 7:
               _context316.p = 7;
               _iterator69.f();
@@ -28859,7 +28877,7 @@ var TwilightPortableCore = function (exports) {
             _context318.p = 1;
             _context318.n = 2;
             return produce(page2 => __async$f(null, null, /*#__PURE__*/_regenerator().m(function _callee317() {
-              var _t229;
+              var _t230;
               return _regenerator().w(function (_context317) {
                 while (1) switch (_context317.p = _context317.n) {
                   case 0:
@@ -28882,9 +28900,9 @@ var TwilightPortableCore = function (exports) {
                     break;
                   case 3:
                     _context317.p = 3;
-                    _t229 = _context317.v;
+                    _t230 = _context317.v;
                     failed = true;
-                    throw _t229;
+                    throw _t230;
                   case 4:
                     return _context317.a(2);
                 }
@@ -29155,7 +29173,7 @@ var TwilightPortableCore = function (exports) {
     }
     function moveMembers(sourceId, targetId, collect) {
       return __async$f(this, null, /*#__PURE__*/_regenerator().m(function _callee326() {
-        var _a, _b, _c, _d, sourceTarget, targetTarget, _yield$collect, selected, fallbacks, finish, source, target, _withoutTracks2, nextSource, sourceRemoved, known, trackIds, snapshots, entries, moved, appendEntry, appendTrack, _iterator74, _step74, entry, snapshot, _iterator75, _step75, id2, _snapshot, updatedAt, _t230, _t231;
+        var _a, _b, _c, _d, sourceTarget, targetTarget, _yield$collect, selected, fallbacks, finish, source, target, _withoutTracks2, nextSource, sourceRemoved, known, trackIds, snapshots, entries, moved, appendEntry, appendTrack, _iterator74, _step74, entry, snapshot, _iterator75, _step75, id2, _snapshot, updatedAt, _t231, _t232;
         return _regenerator().w(function (_context326) {
           while (1) switch (_context326.p = _context326.n) {
             case 0:
@@ -29259,8 +29277,8 @@ var TwilightPortableCore = function (exports) {
               break;
             case 12:
               _context326.p = 12;
-              _t230 = _context326.v;
-              _iterator74.e(_t230);
+              _t231 = _context326.v;
+              _iterator74.e(_t231);
             case 13:
               _context326.p = 13;
               _iterator74.f();
@@ -29294,8 +29312,8 @@ var TwilightPortableCore = function (exports) {
               break;
             case 21:
               _context326.p = 21;
-              _t231 = _context326.v;
-              _iterator75.e(_t231);
+              _t232 = _context326.v;
+              _iterator75.e(_t232);
             case 22:
               _context326.p = 22;
               _iterator75.f();
@@ -29487,7 +29505,7 @@ var TwilightPortableCore = function (exports) {
     }
     function setFavoriteTrackPages(produce, favorite, signal, exactAdditions) {
       return __async$f(this, null, /*#__PURE__*/_regenerator().m(function _callee329() {
-        var _captureFavorites2, base, current2, index, additions, removals, finish, latest, _withoutTracks3, next2, removed, latestIndex, next, added, _iterator80, _step80, snapshot, _t232;
+        var _captureFavorites2, base, current2, index, additions, removals, finish, latest, _withoutTracks3, next2, removed, latestIndex, next, added, _iterator80, _step80, snapshot, _t233;
         return _regenerator().w(function (_context329) {
           while (1) switch (_context329.p = _context329.n) {
             case 0:
@@ -29594,8 +29612,8 @@ var TwilightPortableCore = function (exports) {
               break;
             case 10:
               _context329.p = 10;
-              _t232 = _context329.v;
-              _iterator80.e(_t232);
+              _t233 = _context329.v;
+              _iterator80.e(_t233);
             case 11:
               _context329.p = 11;
               _iterator80.f();
@@ -29706,7 +29724,7 @@ var TwilightPortableCore = function (exports) {
     }
     function stagePlaylistTrackPages(original, name, produce, signal, kind) {
       return __async$e(this, null, /*#__PURE__*/_regenerator().m(function _callee330() {
-        var _a, base, draft, known, changed, finish, current2, _i25, _Object$keys5, id2, next, added, before, _t233, _t234;
+        var _a, base, draft, known, changed, finish, current2, _i25, _Object$keys5, id2, next, added, before, _t234, _t235;
         return _regenerator().w(function (_context330) {
           while (1) switch (_context330.n) {
             case 0:
@@ -29720,14 +29738,14 @@ var TwilightPortableCore = function (exports) {
                 _context330.n = 3;
                 break;
               }
-              _t233 = original.id;
+              _t234 = original.id;
               _context330.n = 2;
               return pageCommands.addTrackPagesToExternalPlaylistById(original.id, produce, signal);
             case 2:
-              _t234 = _context330.v;
+              _t235 = _context330.v;
               return _context330.a(2, {
-                id: _t233,
-                added: _t234
+                id: _t234,
+                added: _t235
               });
             case 3:
               base = original ? clonePlaylist(original) : void 0;
@@ -30263,7 +30281,7 @@ var TwilightPortableCore = function (exports) {
     }
     function repairPlaylistMissingTracksAsync(playlistId, candidates) {
       return __async$e(this, null, /*#__PURE__*/_regenerator().m(function _callee337() {
-        var _a, _b, _c, original, name, ids, snapshots, present, playlist, currentIds, missing, _iterator86, _step86, id2, snapshot, result, nowPresent, current2, kept, _i26, _missing, track, _t235, _t236;
+        var _a, _b, _c, original, name, ids, snapshots, present, playlist, currentIds, missing, _iterator86, _step86, id2, snapshot, result, nowPresent, current2, kept, _i26, _missing, track, _t236, _t237;
         return _regenerator().w(function (_context337) {
           while (1) switch (_context337.p = _context337.n) {
             case 0:
@@ -30331,8 +30349,8 @@ var TwilightPortableCore = function (exports) {
               break;
             case 12:
               _context337.p = 12;
-              _t235 = _context337.v;
-              _iterator86.e(_t235);
+              _t236 = _context337.v;
+              _iterator86.e(_t236);
             case 13:
               _context337.p = 13;
               _iterator86.f();
@@ -30358,16 +30376,16 @@ var TwilightPortableCore = function (exports) {
                 _context337.n = 18;
                 break;
               }
-              _t236 = trackById;
+              _t237 = trackById;
               _context337.n = 20;
               break;
             case 18:
               _context337.n = 19;
               return options.readTrackPresence(missing.map(track => track.id));
             case 19:
-              _t236 = _context337.v;
+              _t237 = _context337.v;
             case 20:
-              nowPresent = _t236;
+              nowPresent = _t237;
               if (!(nowPresent == null)) {
                 _context337.n = 21;
                 break;
@@ -30850,7 +30868,7 @@ var TwilightPortableCore = function (exports) {
   };
   function resolveLibraryPlaylistImportPaths(paths, api) {
     return __async$d(this, null, /*#__PURE__*/_regenerator().m(function _callee338() {
-      var _a, result, revision2, offset, requested, matches2, ids, page2, tracks2, _iterator94, _step94, id2, track, _t237, _t238, _t239, _t240, _t241;
+      var _a, result, revision2, offset, requested, matches2, ids, page2, tracks2, _iterator94, _step94, id2, track, _t238, _t239, _t240, _t241, _t242;
       return _regenerator().w(function (_context338) {
         while (1) switch (_context338.p = _context338.n) {
           case 0:
@@ -30887,13 +30905,13 @@ var TwilightPortableCore = function (exports) {
             _context338.n = 5;
             return api.getTracksByIds(ids, revision2);
           case 5:
-            _t237 = _context338.v;
+            _t238 = _context338.v;
             _context338.n = 7;
             break;
           case 6:
-            _t237 = null;
+            _t238 = null;
           case 7:
-            page2 = _t237;
+            page2 = _t238;
             if (!(page2 && (page2.revision !== revision2 || page2.tracks.length !== ids.length))) {
               _context338.n = 8;
               break;
@@ -30929,8 +30947,8 @@ var TwilightPortableCore = function (exports) {
             break;
           case 14:
             _context338.p = 14;
-            _t238 = _context338.v;
-            _iterator94.e(_t238);
+            _t239 = _context338.v;
+            _iterator94.e(_t239);
           case 15:
             _context338.p = 15;
             _iterator94.f();
@@ -30940,19 +30958,19 @@ var TwilightPortableCore = function (exports) {
             _context338.n = 1;
             break;
           case 17:
-            _t239 = revision2 !== void 0;
-            if (!_t239) {
+            _t240 = revision2 !== void 0;
+            if (!_t240) {
               _context338.n = 19;
               break;
             }
             _context338.n = 18;
             return api.getMetadata();
           case 18:
-            _t240 = _context338.v.revision;
-            _t241 = revision2;
-            _t239 = _t240 !== _t241;
+            _t241 = _context338.v.revision;
+            _t242 = revision2;
+            _t240 = _t241 !== _t242;
           case 19:
-            if (!_t239) {
+            if (!_t240) {
               _context338.n = 20;
               break;
             }
@@ -32127,13 +32145,13 @@ var TwilightPortableCore = function (exports) {
       if (task) return task;
       var attemptedGeneration = state.value.generation;
       task = (() => __async$c(null, null, /*#__PURE__*/_regenerator().m(function _callee342() {
-        var _a, _b, _c, _d, _e, _loop1, _ret3, _t247, _t248;
+        var _a, _b, _c, _d, _e, _loop1, _ret3, _t248, _t249;
         return _regenerator().w(function (_context342) {
           while (1) switch (_context342.p = _context342.n) {
             case 0:
               _context342.p = 0;
               _loop1 = /*#__PURE__*/_regenerator().m(function _callee341() {
-                var current2, isCatalog, generation, versions, id2, sequence, stale2, offset, groups, count, entries, flush, _iterator115, _step115, group, memberCount, index, importedEntry, trackId, snapshot, _t243, _t244, _t245, _t246;
+                var current2, isCatalog, generation, versions, id2, sequence, stale2, offset, groups, count, entries, flush, _iterator115, _step115, group, memberCount, index, importedEntry, trackId, snapshot, _t244, _t245, _t246, _t247;
                 return _regenerator().w(function (_context341) {
                   while (1) switch (_context341.p = _context341.n) {
                     case 0:
@@ -32163,7 +32181,7 @@ var TwilightPortableCore = function (exports) {
                       versions = structuredClone(preferences.versions), id2 = identity();
                       leasedId = id2;
                       sequence = 0;
-                      _t243 = check;
+                      _t244 = check;
                       _context341.n = 4;
                       return api.syncPlaylistView(__spreadValues(__spreadValues({
                         kind: "begin",
@@ -32175,7 +32193,7 @@ var TwilightPortableCore = function (exports) {
                         catalog: true
                       } : {}));
                     case 4:
-                      _t243(_context341.v, id2, 0, 0, false);
+                      _t244(_context341.v, id2, 0, 0, false);
                       stale2 = () => disposed || generation !== state.value.generation;
                       if (!isCatalog) {
                         _context341.n = 8;
@@ -32198,7 +32216,7 @@ var TwilightPortableCore = function (exports) {
                         cover,
                         isDefault
                       }));
-                      _t244 = check;
+                      _t245 = check;
                       _context341.n = 6;
                       return api.syncPlaylistView({
                         kind: "groups",
@@ -32207,7 +32225,7 @@ var TwilightPortableCore = function (exports) {
                         groups
                       });
                     case 6:
-                      _t244(_context341.v, id2, sequence, 0, false);
+                      _t245(_context341.v, id2, sequence, 0, false);
                     case 7:
                       offset += LIBRARY_PAGE_SIZE;
                       _context341.n = 5;
@@ -32216,11 +32234,11 @@ var TwilightPortableCore = function (exports) {
                       count = 0;
                       entries = [];
                       flush = () => __async$c(null, null, /*#__PURE__*/_regenerator().m(function _callee340() {
-                        var _t242;
+                        var _t243;
                         return _regenerator().w(function (_context340) {
                           while (1) switch (_context340.n) {
                             case 0:
-                              _t242 = check;
+                              _t243 = check;
                               _context340.n = 1;
                               return api.syncPlaylistView({
                                 kind: "append",
@@ -32231,7 +32249,7 @@ var TwilightPortableCore = function (exports) {
                                 entries: JSON.parse(JSON.stringify(entries))
                               });
                             case 1:
-                              _t242(_context340.v, id2, sequence, count + entries.length, false);
+                              _t243(_context340.v, id2, sequence, count + entries.length, false);
                               count += entries.length;
                               entries = [];
                             case 2:
@@ -32295,8 +32313,8 @@ var TwilightPortableCore = function (exports) {
                       break;
                     case 17:
                       _context341.p = 17;
-                      _t245 = _context341.v;
-                      _iterator115.e(_t245);
+                      _t246 = _context341.v;
+                      _iterator115.e(_t246);
                     case 18:
                       _context341.p = 18;
                       _iterator115.f();
@@ -32315,7 +32333,7 @@ var TwilightPortableCore = function (exports) {
                       }
                       return _context341.a(2, 0);
                     case 21:
-                      _t246 = check;
+                      _t247 = check;
                       _context341.n = 22;
                       return api.syncPlaylistView({
                         kind: "commit",
@@ -32323,7 +32341,7 @@ var TwilightPortableCore = function (exports) {
                         sequence: ++sequence
                       });
                     case 22:
-                      _t246(_context341.v, id2, sequence, count, true);
+                      _t247(_context341.v, id2, sequence, count, true);
                       if (!stale2()) state.value = __spreadProps(__spreadValues({}, state.value), {
                         id: id2,
                         pending: false
@@ -32360,11 +32378,11 @@ var TwilightPortableCore = function (exports) {
               break;
             case 6:
               _context342.p = 6;
-              _t247 = _context342.v;
+              _t248 = _context342.v;
               if (!disposed && attemptedGeneration === state.value.generation) state.value = __spreadProps(__spreadValues({}, state.value), {
                 id: null,
                 pending: false,
-                error: _t247 instanceof Error ? _t247.message : String(_t247)
+                error: _t248 instanceof Error ? _t248.message : String(_t248)
               });
               _context342.p = 7;
               _context342.n = 8;
@@ -32374,7 +32392,7 @@ var TwilightPortableCore = function (exports) {
               break;
             case 9:
               _context342.p = 9;
-              _t248 = _context342.v;
+              _t249 = _context342.v;
             case 10:
               return _context342.a(2);
           }
@@ -32517,7 +32535,7 @@ var TwilightPortableCore = function (exports) {
     records(query2, signal) {
       if (this.stopped) return Promise.reject(new Error("Playlist views are shutting down"));
       var work = this.tail.catch(() => void 0).then(() => __async$b(this, null, /*#__PURE__*/_regenerator().m(function _callee343() {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, playlist, owner, revision2, fence, page2, library, state, request, _t249;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, playlist, owner, revision2, fence, page2, library, state, request, _t250;
         return _regenerator().w(function (_context343) {
           while (1) switch (_context343.p = _context343.n) {
             case 0:
@@ -32598,9 +32616,9 @@ var TwilightPortableCore = function (exports) {
               break;
             case 8:
               _context343.p = 8;
-              _t249 = _context343.v;
-              owner.recover(state.id, _t249);
-              throw _t249;
+              _t250 = _context343.v;
+              owner.recover(state.id, _t250);
+              throw _t250;
             case 9:
               fence();
               return _context343.a(2, {
@@ -33033,7 +33051,7 @@ var TwilightPortableCore = function (exports) {
     sourceTracks() {
       var _this4 = this;
       return /*#__PURE__*/_regenerator().m(function _callee349() {
-        var _a, _b, _c, _iterator118, _step118, playlist, _iterator119, _step119, entry, _t250, _t251;
+        var _a, _b, _c, _iterator118, _step118, playlist, _iterator119, _step119, entry, _t251, _t252;
         return _regenerator().w(function (_context349) {
           while (1) switch (_context349.p = _context349.n) {
             case 0:
@@ -33078,8 +33096,8 @@ var TwilightPortableCore = function (exports) {
               break;
             case 9:
               _context349.p = 9;
-              _t250 = _context349.v;
-              _iterator119.e(_t250);
+              _t251 = _context349.v;
+              _iterator119.e(_t251);
             case 10:
               _context349.p = 10;
               _iterator119.f();
@@ -33092,8 +33110,8 @@ var TwilightPortableCore = function (exports) {
               break;
             case 13:
               _context349.p = 13;
-              _t251 = _context349.v;
-              _iterator118.e(_t251);
+              _t252 = _context349.v;
+              _iterator118.e(_t252);
             case 14:
               _context349.p = 14;
               _iterator118.f();
@@ -33108,7 +33126,7 @@ var TwilightPortableCore = function (exports) {
     librarySourceTracks() {
       var _this5 = this;
       return /*#__PURE__*/_regenerator().m(function _callee350() {
-        var _a, _b, _iterator120, _step120, playlist, _iterator121, _step121, entry, track, _iterator122, _step122, id2, _track4, _t252, _t253, _t254;
+        var _a, _b, _iterator120, _step120, playlist, _iterator121, _step121, entry, track, _iterator122, _step122, id2, _track4, _t253, _t254, _t255;
         return _regenerator().w(function (_context350) {
           while (1) switch (_context350.p = _context350.n) {
             case 0:
@@ -33149,8 +33167,8 @@ var TwilightPortableCore = function (exports) {
               break;
             case 7:
               _context350.p = 7;
-              _t252 = _context350.v;
-              _iterator121.e(_t252);
+              _t253 = _context350.v;
+              _iterator121.e(_t253);
             case 8:
               _context350.p = 8;
               _iterator121.f();
@@ -33183,8 +33201,8 @@ var TwilightPortableCore = function (exports) {
               break;
             case 15:
               _context350.p = 15;
-              _t253 = _context350.v;
-              _iterator122.e(_t253);
+              _t254 = _context350.v;
+              _iterator122.e(_t254);
             case 16:
               _context350.p = 16;
               _iterator122.f();
@@ -33197,8 +33215,8 @@ var TwilightPortableCore = function (exports) {
               break;
             case 19:
               _context350.p = 19;
-              _t254 = _context350.v;
-              _iterator120.e(_t254);
+              _t255 = _context350.v;
+              _iterator120.e(_t255);
             case 20:
               _context350.p = 20;
               _iterator120.f();
@@ -33234,7 +33252,7 @@ var TwilightPortableCore = function (exports) {
     }
     editPages(revision2, edit2, produce, signal) {
       return this.enqueue(() => __async$a(this, null, /*#__PURE__*/_regenerator().m(function _callee356() {
-        var c, exactFavoriteIds, tracks2, ids, result, _t255;
+        var c, exactFavoriteIds, tracks2, ids, result, _t256;
         return _regenerator().w(function (_context356) {
           while (1) switch (_context356.n) {
             case 0:
@@ -33292,8 +33310,8 @@ var TwilightPortableCore = function (exports) {
                   }
                 }, _callee355, this);
               }));
-              _t255 = edit2.kind;
-              _context356.n = _t255 === "create" ? 1 : _t255 === "add" ? 3 : _t255 === "remove" ? 5 : _t255 === "move" ? 7 : _t255 === "reorder" ? 9 : _t255 === "favorite" ? 11 : 13;
+              _t256 = edit2.kind;
+              _context356.n = _t256 === "create" ? 1 : _t256 === "add" ? 3 : _t256 === "remove" ? 5 : _t256 === "move" ? 7 : _t256 === "reorder" ? 9 : _t256 === "favorite" ? 11 : 13;
               break;
             case 1:
               _context356.n = 2;
@@ -33345,7 +33363,7 @@ var TwilightPortableCore = function (exports) {
     }
     isFavorite(track) {
       return __async$a(this, null, /*#__PURE__*/_regenerator().m(function _callee357() {
-        var _a, _b, _c, state, _t256, _t257;
+        var _a, _b, _c, state, _t257, _t258;
         return _regenerator().w(function (_context357) {
           while (1) switch (_context357.n) {
             case 0:
@@ -33355,18 +33373,18 @@ var TwilightPortableCore = function (exports) {
               _context357.n = 2;
               return (_b = (_a = this.options).preferencesTrackStates) == null ? void 0 : _b.call(_a, [track]);
             case 2:
-              _t256 = _c = _context357.v;
-              if (!(_t256 == null)) {
+              _t257 = _c = _context357.v;
+              if (!(_t257 == null)) {
                 _context357.n = 3;
                 break;
               }
-              _t257 = void 0;
+              _t258 = void 0;
               _context357.n = 4;
               break;
             case 3:
-              _t257 = _c[0];
+              _t258 = _c[0];
             case 4:
-              state = _t257;
+              state = _t258;
               return _context357.a(2, state == null ? this.controller.isFavoriteTrack(track) : state === "favorite");
           }
         }, _callee357, this);
@@ -33374,7 +33392,7 @@ var TwilightPortableCore = function (exports) {
     }
     toggleFavorite(track, assertCurrent) {
       return this.enqueue(() => __async$a(this, null, /*#__PURE__*/_regenerator().m(function _callee358() {
-        var _a, _b, _c, state, liked, _t258, _t259;
+        var _a, _b, _c, state, liked, _t259, _t260;
         return _regenerator().w(function (_context358) {
           while (1) switch (_context358.n) {
             case 0:
@@ -33382,18 +33400,18 @@ var TwilightPortableCore = function (exports) {
               _context358.n = 1;
               return (_b = (_a = this.options).preferencesTrackStates) == null ? void 0 : _b.call(_a, [track]);
             case 1:
-              _t258 = _c = _context358.v;
-              if (!(_t258 == null)) {
+              _t259 = _c = _context358.v;
+              if (!(_t259 == null)) {
                 _context358.n = 2;
                 break;
               }
-              _t259 = void 0;
+              _t260 = void 0;
               _context358.n = 3;
               break;
             case 2:
-              _t259 = _c[0];
+              _t260 = _c[0];
             case 3:
-              state = _t259;
+              state = _t260;
               assertCurrent();
               liked = !(state == null ? this.controller.isFavoriteTrack(track) : state === "favorite");
               this.controller.setFavoriteTracks([track], liked, liked && state != null ? /* @__PURE__ */new Set([track.id]) : void 0);
@@ -33915,7 +33933,7 @@ var TwilightPortableCore = function (exports) {
     }
     entries(id2, revision2, offset = 0, limit = 200) {
       return __async$a(this, null, /*#__PURE__*/_regenerator().m(function _callee370() {
-        var _a, _b, _c, playlist, configured, ids, local, _iterator127, _step127, entry, _t260, _t261, _t262, _t263, _t264, _t265;
+        var _a, _b, _c, playlist, configured, ids, local, _iterator127, _step127, entry, _t261, _t262, _t263, _t264, _t265, _t266;
         return _regenerator().w(function (_context370) {
           while (1) switch (_context370.n) {
             case 0:
@@ -33949,16 +33967,16 @@ var TwilightPortableCore = function (exports) {
                 _context370.n = 3;
                 break;
               }
-              _t261 = Map;
+              _t262 = Map;
               _context370.n = 2;
               return this.options.loadJsonLibrary();
             case 2:
-              _t262 = _context370.v.tracks.map(track => [track.id, track]);
-              _t260 = new _t261(_t262);
+              _t263 = _context370.v.tracks.map(track => [track.id, track]);
+              _t261 = new _t262(_t263);
               _context370.n = 7;
               break;
             case 3:
-              _t263 = Map;
+              _t264 = Map;
               if (!ids.length) {
                 _context370.n = 5;
                 break;
@@ -33966,18 +33984,18 @@ var TwilightPortableCore = function (exports) {
               _context370.n = 4;
               return this.options.database.getTracksByIds(ids);
             case 4:
-              _t264 = _context370.v;
+              _t265 = _context370.v;
               _context370.n = 6;
               break;
             case 5:
-              _t264 = {
+              _t265 = {
                 tracks: []
               };
             case 6:
-              _t265 = _t264.tracks.map(record2 => [record2.id, libraryTrack(record2)]);
-              _t260 = new _t263(_t265);
+              _t266 = _t265.tracks.map(record2 => [record2.id, libraryTrack(record2)]);
+              _t261 = new _t264(_t266);
             case 7:
-              local = _t260;
+              local = _t261;
               _iterator127 = _createForOfIteratorHelper(configured);
               try {
                 for (_iterator127.s(); !(_step127 = _iterator127.n()).done;) {
@@ -34006,15 +34024,15 @@ var TwilightPortableCore = function (exports) {
     }
     edit(revision2, edit2, signal) {
       return this.enqueue(() => __async$a(this, null, /*#__PURE__*/_regenerator().m(function _callee374() {
-        var _a, _b, c, result, states, exact, _t266;
+        var _a, _b, c, result, states, exact, _t267;
         return _regenerator().w(function (_context374) {
           while (1) switch (_context374.n) {
             case 0:
               signal == null ? void 0 : signal.throwIfAborted();
               this.fence(revision2);
               c = this.controller;
-              _t266 = edit2.kind;
-              _context374.n = _t266 === "importCreate" ? 1 : _t266 === "importRefresh" ? 2 : _t266 === "importBind" ? 3 : _t266 === "importRemove" ? 4 : _t266 === "create" ? 5 : _t266 === "rename" ? 6 : _t266 === "copy" ? 7 : _t266 === "delete" ? 8 : _t266 === "cover" ? 9 : _t266 === "pin" ? 10 : _t266 === "hiddenSources" ? 11 : _t266 === "variant" ? 12 : _t266 === "add" ? 13 : _t266 === "remove" ? 14 : _t266 === "reorder" ? 16 : _t266 === "move" ? 18 : _t266 === "favorite" ? 20 : 22;
+              _t267 = edit2.kind;
+              _context374.n = _t267 === "importCreate" ? 1 : _t267 === "importRefresh" ? 2 : _t267 === "importBind" ? 3 : _t267 === "importRemove" ? 4 : _t267 === "create" ? 5 : _t267 === "rename" ? 6 : _t267 === "copy" ? 7 : _t267 === "delete" ? 8 : _t267 === "cover" ? 9 : _t267 === "pin" ? 10 : _t267 === "hiddenSources" ? 11 : _t267 === "variant" ? 12 : _t267 === "add" ? 13 : _t267 === "remove" ? 14 : _t267 === "reorder" ? 16 : _t267 === "move" ? 18 : _t267 === "favorite" ? 20 : 22;
               break;
             case 1:
               result = c.createExternalPlaylist(edit2.document);
@@ -34291,7 +34309,7 @@ var TwilightPortableCore = function (exports) {
   };
   function createPlaylistInputResolver(resolve, database) {
     return (inputs, signal) => __async$9(null, null, /*#__PURE__*/_regenerator().m(function _callee378() {
-      var seeds, ids, page2, local, _t267;
+      var seeds, ids, page2, local, _t268;
       return _regenerator().w(function (_context378) {
         while (1) switch (_context378.n) {
           case 0:
@@ -34307,13 +34325,13 @@ var TwilightPortableCore = function (exports) {
             _context378.n = 2;
             return database.getTracksByIds(ids);
           case 2:
-            _t267 = _context378.v;
+            _t268 = _context378.v;
             _context378.n = 4;
             break;
           case 3:
-            _t267 = null;
+            _t268 = null;
           case 4:
-            page2 = _t267;
+            page2 = _t268;
             local = new Map(page2 == null ? void 0 : page2.tracks.map(record2 => [record2.id, libraryTrack(record2)]));
             signal.throwIfAborted();
             return _context378.a(2, seeds.map(seed => {
@@ -34337,7 +34355,7 @@ var TwilightPortableCore = function (exports) {
     }
     submit(clientId, command) {
       return __async$9(this, null, /*#__PURE__*/_regenerator().m(function _callee379() {
-        var stage, items, saved, _t268;
+        var stage, items, saved, _t269;
         return _regenerator().w(function (_context379) {
           while (1) switch (_context379.p = _context379.n) {
             case 0:
@@ -34419,12 +34437,12 @@ var TwilightPortableCore = function (exports) {
               return _context379.a(2, __spreadValues(__spreadValues({}, this.reply(stage, "committed")), saved));
             case 14:
               _context379.p = 14;
-              _t268 = _context379.v;
-              stage.controller.abort(_t268);
+              _t269 = _context379.v;
+              stage.controller.abort(_t269);
               _context379.n = 15;
               return stage.work.catch(() => {});
             case 15:
-              throw _t268;
+              throw _t269;
             case 16:
               _context379.p = 16;
               stage.busy = false;
@@ -34544,7 +34562,7 @@ var TwilightPortableCore = function (exports) {
     }
     disconnect(clientId) {
       return __async$9(this, null, /*#__PURE__*/_regenerator().m(function _callee383() {
-        var work, _iterator130, _step130, stage, _t269;
+        var work, _iterator130, _step130, stage, _t270;
         return _regenerator().w(function (_context383) {
           while (1) switch (_context383.p = _context383.n) {
             case 0:
@@ -34574,8 +34592,8 @@ var TwilightPortableCore = function (exports) {
               break;
             case 6:
               _context383.p = 6;
-              _t269 = _context383.v;
-              _iterator130.e(_t269);
+              _t270 = _context383.v;
+              _iterator130.e(_t270);
             case 7:
               _context383.p = 7;
               _iterator130.f();
@@ -34924,7 +34942,7 @@ var TwilightPortableCore = function (exports) {
       toSearchItem = sources.toSearchItem;
     function unifiedSearchSongs(options) {
       return __async$8(this, null, /*#__PURE__*/_regenerator().m(function _callee386() {
-        var _a, _b, _c, _d, _e, _f, query2, limit, offset, local, network, health, total, hasMore, providerItems, rawItems, preparedQuery, logicalItems, isPreferred, scoreTrack, groupMetaByTrack, groupMeta, _iterator135, _step135, group, preferred, maxScore, _iterator136, _step136, variant, s, meta, _iterator137, _step137, _variant, items, _t271;
+        var _a, _b, _c, _d, _e, _f, query2, limit, offset, local, network, health, total, hasMore, providerItems, rawItems, preparedQuery, logicalItems, isPreferred, scoreTrack, groupMetaByTrack, groupMeta, _iterator135, _step135, group, preferred, maxScore, _iterator136, _step136, variant, s, meta, _iterator137, _step137, _variant, items, _t272;
         return _regenerator().w(function (_context386) {
           while (1) switch (_context386.n) {
             case 0:
@@ -34950,13 +34968,13 @@ var TwilightPortableCore = function (exports) {
               _context386.n = 2;
               return options.localSource.search(query2, limit, offset, options.signal);
             case 2:
-              _t271 = _context386.v;
+              _t272 = _context386.v;
               _context386.n = 4;
               break;
             case 3:
-              _t271 = searchUnifiedLocalPage(options.localTracks, query2, limit, offset);
+              _t272 = searchUnifiedLocalPage(options.localTracks, query2, limit, offset);
             case 4:
-              local = _t271;
+              local = _t272;
               if (!((_c = options.signal) == null ? void 0 : _c.aborted)) {
                 _context386.n = 5;
                 break;
@@ -34969,7 +34987,7 @@ var TwilightPortableCore = function (exports) {
               hasMore = local.total > offset + limit || network.total > offset + limit;
               _context386.n = 6;
               return Promise.all(options.providers.map(provider => __async$8(null, null, /*#__PURE__*/_regenerator().m(function _callee385() {
-                var _a2, _b2, _c2, _d2, _e2, _f2, _g, _h, _i, _j, _k, providerAvailable, providerReliability, searchable, playbackUrlHealth, baseHealth, result, _t270;
+                var _a2, _b2, _c2, _d2, _e2, _f2, _g, _h, _i, _j, _k, providerAvailable, providerReliability, searchable, playbackUrlHealth, baseHealth, result, _t271;
                 return _regenerator().w(function (_context385) {
                   while (1) switch (_context385.p = _context385.n) {
                     case 0:
@@ -35013,9 +35031,9 @@ var TwilightPortableCore = function (exports) {
                       })));
                     case 3:
                       _context385.p = 3;
-                      _t270 = _context385.v;
+                      _t271 = _context385.v;
                       baseHealth.available = false;
-                      baseHealth.lastError = _t270 instanceof Error ? _t270.message : String(_t270);
+                      baseHealth.lastError = _t271 instanceof Error ? _t271.message : String(_t271);
                       return _context385.a(2, []);
                   }
                 }, _callee385, null, [[1, 3]]);
@@ -35603,7 +35621,7 @@ var TwilightPortableCore = function (exports) {
             text2 = query2.query.trim(), limit = (_a = query2.limit) != null ? _a : 30, offset = (_b = query2.offset) != null ? _b : 0;
             method = query2.kind === "albums" ? "searchAlbums" : query2.kind === "artists" ? "searchArtists" : "searchPlaylists";
             assertCurrent = revision22 => __async$6(null, null, /*#__PURE__*/_regenerator().m(function _callee390() {
-              var current2, _t272, _t273;
+              var current2, _t273, _t274;
               return _regenerator().w(function (_context390) {
                 while (1) switch (_context390.n) {
                   case 0:
@@ -35618,7 +35636,7 @@ var TwilightPortableCore = function (exports) {
                       _context390.n = 2;
                       break;
                     }
-                    _t272 = options.playlists.getRevision();
+                    _t273 = options.playlists.getRevision();
                     _context390.n = 7;
                     break;
                   case 2:
@@ -35629,18 +35647,18 @@ var TwilightPortableCore = function (exports) {
                     _context390.n = 3;
                     return options.loadJsonLibrary();
                   case 3:
-                    _t273 = _context390.v.revision;
+                    _t274 = _context390.v.revision;
                     _context390.n = 6;
                     break;
                   case 4:
                     _context390.n = 5;
                     return options.database.getMetadata();
                   case 5:
-                    _t273 = _context390.v.revision;
+                    _t274 = _context390.v.revision;
                   case 6:
-                    _t272 = _t273;
+                    _t273 = _t274;
                   case 7:
-                    current2 = _t272;
+                    current2 = _t273;
                     signal.throwIfAborted();
                     if (!(revision22 !== current2)) {
                       _context390.n = 8;
@@ -35967,7 +35985,7 @@ var TwilightPortableCore = function (exports) {
     }
     run(query2, signal) {
       return __async$5(this, null, /*#__PURE__*/_regenerator().m(function _callee398() {
-        var _a, _b, _c, _d, versionsRevision, networkRevision, fence, localSource, text2, page2, networkEntries, result, _t276;
+        var _a, _b, _c, _d, versionsRevision, networkRevision, fence, localSource, text2, page2, networkEntries, result, _t277;
         return _regenerator().w(function (_context398) {
           while (1) switch (_context398.n) {
             case 0:
@@ -35981,7 +35999,7 @@ var TwilightPortableCore = function (exports) {
               fence();
               localSource = {
                 search: (text22, limit, offset) => __async$5(this, null, /*#__PURE__*/_regenerator().m(function _callee396() {
-                  var unified, page2, library, q, items, total, _iterator146, _step146, track, preferences, found, _t274;
+                  var unified, page2, library, q, items, total, _iterator146, _step146, track, preferences, found, _t275;
                   return _regenerator().w(function (_context396) {
                     while (1) switch (_context396.p = _context396.n) {
                       case 0:
@@ -36042,8 +36060,8 @@ var TwilightPortableCore = function (exports) {
                         break;
                       case 9:
                         _context396.p = 9;
-                        _t274 = _context396.v;
-                        _iterator146.e(_t274);
+                        _t275 = _context396.v;
+                        _iterator146.e(_t275);
                       case 10:
                         _context396.p = 10;
                         _iterator146.f();
@@ -36098,7 +36116,7 @@ var TwilightPortableCore = function (exports) {
                   }, _callee396, this, [[4, 9, 10, 11]]);
                 })),
                 confirm: page2 => __async$5(this, null, /*#__PURE__*/_regenerator().m(function _callee397() {
-                  var revision2, _t275;
+                  var revision2, _t276;
                   return _regenerator().w(function (_context397) {
                     while (1) switch (_context397.n) {
                       case 0:
@@ -36116,16 +36134,16 @@ var TwilightPortableCore = function (exports) {
                         _context397.n = 2;
                         return this.options.loadJsonLibrary();
                       case 2:
-                        _t275 = _context397.v.revision;
+                        _t276 = _context397.v.revision;
                         _context397.n = 5;
                         break;
                       case 3:
                         _context397.n = 4;
                         return this.options.database.getMetadata();
                       case 4:
-                        _t275 = _context397.v.revision;
+                        _t276 = _context397.v.revision;
                       case 5:
-                        revision2 = _t275;
+                        revision2 = _t276;
                         if (!(revision2 !== page2.libraryRevision)) {
                           _context397.n = 6;
                           break;
@@ -36174,13 +36192,13 @@ var TwilightPortableCore = function (exports) {
               _context398.n = 4;
               return this.options.network.search(text2, signal);
             case 4:
-              _t276 = _context398.v;
+              _t277 = _context398.v;
               _context398.n = 6;
               break;
             case 5:
-              _t276 = [];
+              _t277 = [];
             case 6:
-              networkEntries = _t276;
+              networkEntries = _t277;
               fence();
               _context398.n = 7;
               return this.search.unifiedSearchSongs({
@@ -36338,22 +36356,22 @@ var TwilightPortableCore = function (exports) {
     }
     restoreAudio() {
       return __async$4(this, null, /*#__PURE__*/_regenerator().m(function _callee401() {
-        var _a, _b, mode, reason, _t277;
+        var _a, _b, mode, reason, _t278;
         return _regenerator().w(function (_context401) {
           while (1) switch (_context401.n) {
             case 0:
               mode = effectiveAutoMixMode(this.options.repository.read().autoMixMode);
-              _t277 = mode !== "off";
-              if (!_t277) {
+              _t278 = mode !== "off";
+              if (!_t278) {
                 _context401.n = 2;
                 break;
               }
               _context401.n = 1;
               return this.options.audio.setAutoMixMode(mode);
             case 1:
-              _t277 = !_context401.v;
+              _t278 = !_context401.v;
             case 2:
-              if (!_t277) {
+              if (!_t278) {
                 _context401.n = 4;
                 break;
               }
@@ -36407,7 +36425,7 @@ var TwilightPortableCore = function (exports) {
     }
     applyEdit(request, signal, owned) {
       var work = this.pending.then(() => this.options.serialize(() => __async$4(this, null, /*#__PURE__*/_regenerator().m(function _callee402() {
-        var repository, check, previous, _i39, _Object$keys7, key, patch, normalized, paths, authorized, next, autoMixChanged, accepted, _t278, _t279;
+        var repository, check, previous, _i39, _Object$keys7, key, patch, normalized, paths, authorized, next, autoMixChanged, accepted, _t279, _t280;
         return _regenerator().w(function (_context402) {
           while (1) switch (_context402.p = _context402.n) {
             case 0:
@@ -36481,7 +36499,7 @@ var TwilightPortableCore = function (exports) {
               break;
             case 8:
               _context402.p = 8;
-              _t278 = _context402.v;
+              _t279 = _context402.v;
               if (!autoMixChanged) {
                 _context402.n = 13;
                 break;
@@ -36500,11 +36518,11 @@ var TwilightPortableCore = function (exports) {
               break;
             case 12:
               _context402.p = 12;
-              _t279 = _context402.v;
+              _t280 = _context402.v;
               _context402.n = 13;
               return this.options.audio.stop();
             case 13:
-              throw _t278;
+              throw _t279;
             case 14:
               if (Object.hasOwn(patch, "autoMixStemMode") || Object.hasOwn(patch, "autoMixStemDevice")) this.options.audio.invalidateAutoMixSource();
               if (!(Object.hasOwn(patch, "libraryFolders") || Object.hasOwn(patch, "watchLibrary"))) {
@@ -36524,7 +36542,7 @@ var TwilightPortableCore = function (exports) {
     /** Internal backup entry point. Ordinary clients still use the domain-specific commands. */
     restore(revision2, candidate, signal) {
       var work = this.pending.then(() => this.options.serialize(() => __async$4(this, null, /*#__PURE__*/_regenerator().m(function _callee403() {
-        var repository, effects, check, previous, next, paths, applied, _t280;
+        var repository, effects, check, previous, next, paths, applied, _t281;
         return _regenerator().w(function (_context403) {
           while (1) switch (_context403.p = _context403.n) {
             case 0:
@@ -36571,11 +36589,11 @@ var TwilightPortableCore = function (exports) {
               break;
             case 6:
               _context403.p = 6;
-              _t280 = _context403.v;
+              _t281 = _context403.v;
               _context403.n = 7;
               return effects.rollback(previous);
             case 7:
-              throw _t280;
+              throw _t281;
             case 8:
               this.options.audio.invalidateAutoMixSource();
               _context403.n = 9;
@@ -37518,18 +37536,18 @@ var TwilightPortableCore = function (exports) {
     /** Union coverage is reported separately; no single window is relabelled complete. */
     coverage(identity) {
       return __async$3(this, null, /*#__PURE__*/_regenerator().m(function _callee408() {
-        var windows, ranges, _iterator148, _step148, range, previous, duration, _t281;
+        var windows, ranges, _iterator148, _step148, range, previous, duration, _t282;
         return _regenerator().w(function (_context408) {
           while (1) switch (_context408.n) {
             case 0:
               _context408.n = 1;
               return this.mutationTail;
             case 1:
-              _t281 = Object;
+              _t282 = Object;
               _context408.n = 2;
               return this.read();
             case 2:
-              windows = _t281.values.call(_t281, _context408.v.entries).filter(e => e.identity.sourceIdentity === identity.sourceIdentity && e.identity.sourceStartSeconds === identity.sourceStartSeconds && e.identity.sourceEndSeconds === identity.sourceEndSeconds && e.identity.modelVersion === identity.modelVersion && e.identity.parametersSha256 === identity.parametersSha256).map(e => [e.features.coverage.startSeconds, e.features.coverage.endSeconds]).sort((a, b) => a[0] - b[0]);
+              windows = _t282.values.call(_t282, _context408.v.entries).filter(e => e.identity.sourceIdentity === identity.sourceIdentity && e.identity.sourceStartSeconds === identity.sourceStartSeconds && e.identity.sourceEndSeconds === identity.sourceEndSeconds && e.identity.modelVersion === identity.modelVersion && e.identity.parametersSha256 === identity.parametersSha256).map(e => [e.features.coverage.startSeconds, e.features.coverage.endSeconds]).sort((a, b) => a[0] - b[0]);
               ranges = [];
               _iterator148 = _createForOfIteratorHelper(windows);
               try {
@@ -37574,7 +37592,7 @@ var TwilightPortableCore = function (exports) {
     }
     read() {
       return __async$3(this, null, /*#__PURE__*/_regenerator().m(function _callee411() {
-        var _a, text2, result, parsed, entries, _iterator149, _step149, _step149$value, key, entry, _t282, _t283, _t284, _t285;
+        var _a, text2, result, parsed, entries, _iterator149, _step149, _step149$value, key, entry, _t283, _t284, _t285, _t286;
         return _regenerator().w(function (_context411) {
           while (1) switch (_context411.p = _context411.n) {
             case 0:
@@ -37582,18 +37600,18 @@ var TwilightPortableCore = function (exports) {
               _context411.n = 1;
               return this.storage.read();
             case 1:
-              _t282 = _a = _context411.v;
-              if (!(_t282 != null)) {
+              _t283 = _a = _context411.v;
+              if (!(_t283 != null)) {
                 _context411.n = 2;
                 break;
               }
-              _t283 = _a;
+              _t284 = _a;
               _context411.n = 3;
               break;
             case 2:
-              _t283 = "";
+              _t284 = "";
             case 3:
-              text2 = _t283;
+              text2 = _t284;
               if (!(PortableBuffer.byteLength(text2) > MAX_CACHE_BYTES)) {
                 _context411.n = 4;
                 break;
@@ -37648,8 +37666,8 @@ var TwilightPortableCore = function (exports) {
               break;
             case 12:
               _context411.p = 12;
-              _t284 = _context411.v;
-              _iterator149.e(_t284);
+              _t285 = _context411.v;
+              _iterator149.e(_t285);
             case 13:
               _context411.p = 13;
               _iterator149.f();
@@ -37661,7 +37679,7 @@ var TwilightPortableCore = function (exports) {
               });
             case 15:
               _context411.p = 15;
-              _t285 = _context411.v;
+              _t286 = _context411.v;
               return _context411.a(2, {
                 version: 1,
                 entries: {}
@@ -37922,7 +37940,7 @@ var TwilightPortableCore = function (exports) {
     }
     measured(stage, work) {
       return __async$2(this, null, /*#__PURE__*/_regenerator().m(function _callee415() {
-        var _a, _b, _c, start, result, _t286;
+        var _a, _b, _c, start, result, _t287;
         return _regenerator().w(function (_context415) {
           while (1) switch (_context415.p = _context415.n) {
             case 0:
@@ -37937,9 +37955,9 @@ var TwilightPortableCore = function (exports) {
               return _context415.a(2, result);
             case 3:
               _context415.p = 3;
-              _t286 = _context415.v;
-              this.record(stage, "failed", autoMixFailureReason(_t286, stage), ((_c = this.d.now) != null ? _c : Date.now)() - start);
-              throw _t286;
+              _t287 = _context415.v;
+              this.record(stage, "failed", autoMixFailureReason(_t287, stage), ((_c = this.d.now) != null ? _c : Date.now)() - start);
+              throw _t287;
             case 4:
               return _context415.a(2);
           }
@@ -37969,7 +37987,7 @@ var TwilightPortableCore = function (exports) {
     }
     run(c, revision2, signal) {
       return __async$2(this, null, /*#__PURE__*/_regenerator().m(function _callee416() {
-        var _a, _b, _c, reason, _t287;
+        var _a, _b, _c, reason, _t288;
         return _regenerator().w(function (_context416) {
           while (1) switch (_context416.p = _context416.n) {
             case 0:
@@ -37982,14 +38000,14 @@ var TwilightPortableCore = function (exports) {
               return _context416.a(2);
             case 3:
               _context416.p = 3;
-              _t287 = _context416.v;
+              _t288 = _context416.v;
               this.current(revision2, signal);
-              reason = autoMixFailureReason(_t287, this.stage);
+              reason = autoMixFailureReason(_t288, this.stage);
               if (!(this.attempt >= 2 || !TRANSIENT.has(reason))) {
                 _context416.n = 4;
                 break;
               }
-              throw _t287;
+              throw _t288;
             case 4:
               this.timeAvailable(c);
               this.record(this.stage, "retry", reason, 0);
@@ -38013,7 +38031,7 @@ var TwilightPortableCore = function (exports) {
     }
     runOnce(c, revision2, signal) {
       return __async$2(this, null, /*#__PURE__*/_regenerator().m(function _callee423() {
-        var _a, _b, _c, _d, _e, _f, selection, ranges, files, hashes, revisions, verifySources, window, features, request, material, backgroundAbort, background, _t295;
+        var _a, _b, _c, _d, _e, _f, selection, ranges, files, hashes, revisions, verifySources, window, features, request, material, backgroundAbort, background, _t296;
         return _regenerator().w(function (_context423) {
           while (1) switch (_context423.p = _context423.n) {
             case 0:
@@ -38041,7 +38059,7 @@ var TwilightPortableCore = function (exports) {
               };
               _context423.n = 3;
               return this.measured("source", () => __async$2(this, null, /*#__PURE__*/_regenerator().m(function _callee417() {
-                var _a2, _b2, _c2, _d2, _e2, _i58, _arr14, item, source, _t288;
+                var _a2, _b2, _c2, _d2, _e2, _i58, _arr14, item, source, _t289;
                 return _regenerator().w(function (_context417) {
                   while (1) switch (_context417.n) {
                     case 0:
@@ -38068,11 +38086,11 @@ var TwilightPortableCore = function (exports) {
                       this.sources.add(source);
                       files.push(source);
                       revisions.push((_e2 = (_d2 = (_c2 = this.d).sourceRevision) == null ? void 0 : _d2.call(_c2, source)) != null ? _e2 : "");
-                      _t288 = hashes;
+                      _t289 = hashes;
                       _context417.n = 4;
                       return this.d.identify(source, signal);
                     case 4:
-                      _t288.push.call(_t288, _context417.v);
+                      _t289.push.call(_t289, _context417.v);
                     case 5:
                       _i58++;
                       _context417.n = 1;
@@ -38084,7 +38102,7 @@ var TwilightPortableCore = function (exports) {
               })));
             case 3:
               window = (_0, _1, _2, ..._3) => __async$2(this, [_0, _1, _2, ..._3], /*#__PURE__*/_regenerator().m(function _callee418(deck, start, priority, activeSignal = signal) {
-                var duration, identity, memoryKey, reused, cached, result, _t289, _t290;
+                var duration, identity, memoryKey, reused, cached, result, _t290, _t291;
                 return _regenerator().w(function (_context418) {
                   while (1) switch (_context418.p = _context418.n) {
                     case 0:
@@ -38118,7 +38136,7 @@ var TwilightPortableCore = function (exports) {
                       break;
                     case 4:
                       _context418.p = 4;
-                      _t289 = _context418.v;
+                      _t290 = _context418.v;
                       this.record("cache", "fallback", "cache_read_failed", 0);
                     case 5:
                       verifySources(activeSignal);
@@ -38160,7 +38178,7 @@ var TwilightPortableCore = function (exports) {
                       break;
                     case 12:
                       _context418.p = 12;
-                      _t290 = _context418.v;
+                      _t291 = _context418.v;
                       this.record("cache", "fallback", "cache_write_failed", 0);
                     case 13:
                       return _context418.a(2, result);
@@ -38170,7 +38188,7 @@ var TwilightPortableCore = function (exports) {
               features = [[], []];
               _context423.n = 4;
               return this.measured("analysis", () => __async$2(this, null, /*#__PURE__*/_regenerator().m(function _callee419() {
-                var starts, deck, _deck, _iterator151, _step151, start, _t291, _t292, _t293;
+                var starts, deck, _deck, _iterator151, _step151, start, _t292, _t293, _t294;
                 return _regenerator().w(function (_context419) {
                   while (1) switch (_context419.p = _context419.n) {
                     case 0:
@@ -38181,11 +38199,11 @@ var TwilightPortableCore = function (exports) {
                         _context419.n = 4;
                         break;
                       }
-                      _t291 = features[deck];
+                      _t292 = features[deck];
                       _context419.n = 2;
                       return window(deck, starts[deck][0], "boundary");
                     case 2:
-                      _t291.push.call(_t291, _context419.v);
+                      _t292.push.call(_t292, _context419.v);
                     case 3:
                       deck++;
                       _context419.n = 1;
@@ -38210,11 +38228,11 @@ var TwilightPortableCore = function (exports) {
                         break;
                       }
                       start = _step151.value;
-                      _t292 = features[_deck];
+                      _t293 = features[_deck];
                       _context419.n = 8;
                       return window(_deck, start, "boundary");
                     case 8:
-                      _t292.push.call(_t292, _context419.v);
+                      _t293.push.call(_t293, _context419.v);
                     case 9:
                       _context419.n = 7;
                       break;
@@ -38223,8 +38241,8 @@ var TwilightPortableCore = function (exports) {
                       break;
                     case 11:
                       _context419.p = 11;
-                      _t293 = _context419.v;
-                      _iterator151.e(_t293);
+                      _t294 = _context419.v;
+                      _iterator151.e(_t294);
                     case 12:
                       _context419.p = 12;
                       _iterator151.f();
@@ -38286,9 +38304,9 @@ var TwilightPortableCore = function (exports) {
               break;
             case 9:
               _context423.p = 9;
-              _t295 = _context423.v;
+              _t296 = _context423.v;
               verifySources();
-              this.record("stems", "fallback", autoMixFailureReason(_t295, "stems"), 0);
+              this.record("stems", "fallback", autoMixFailureReason(_t296, "stems"), 0);
             case 10:
               _context423.n = 11;
               return this.measured("prepare", () => __async$2(this, null, /*#__PURE__*/_regenerator().m(function _callee421() {
@@ -38395,7 +38413,7 @@ var TwilightPortableCore = function (exports) {
               backgroundAbort = new AbortController();
               this.backgroundAbort = backgroundAbort;
               background = this.useSources(() => __async$2(this, null, /*#__PURE__*/_regenerator().m(function _callee422() {
-                var deck, duration, start, _t294;
+                var deck, duration, start, _t295;
                 return _regenerator().w(function (_context422) {
                   while (1) switch (_context422.p = _context422.n) {
                     case 0:
@@ -38421,7 +38439,7 @@ var TwilightPortableCore = function (exports) {
                       break;
                     case 5:
                       _context422.p = 5;
-                      _t294 = _context422.v;
+                      _t295 = _context422.v;
                       verifySources(backgroundAbort.signal);
                     case 6:
                       start += 30;
@@ -44215,7 +44233,7 @@ var TwilightPortableCore = function (exports) {
     }
     editQueue(id2, expectedRevision, edit2) {
       return __async$1(this, null, /*#__PURE__*/_regenerator().m(function _callee428() {
-        var _a, _b, _c, record2, reachedEnd, pushUndo, idx, nextIdx, targetOrder, newRows, _iterator184, _step184, item, snapshot, _iterator185, _step185, trackId, _snapshot2, insertAt, _idx, _idx2, selIdx, existingIds, missingEntryId, removeSet, currentSelected, previousIndex, fromIdx, beforeIdx, _record2$rows$splice, _record2$rows$splice2, moved, toIdx, _beforeIdx, _selIdx, last, _t296;
+        var _a, _b, _c, record2, reachedEnd, pushUndo, idx, nextIdx, targetOrder, newRows, _iterator184, _step184, item, snapshot, _iterator185, _step185, trackId, _snapshot2, insertAt, _idx, _idx2, selIdx, existingIds, missingEntryId, removeSet, currentSelected, previousIndex, fromIdx, beforeIdx, _record2$rows$splice, _record2$rows$splice2, moved, toIdx, _beforeIdx, _selIdx, last, _t297;
         return _regenerator().w(function (_context428) {
           while (1) switch (_context428.n) {
             case 0:
@@ -44246,8 +44264,8 @@ var TwilightPortableCore = function (exports) {
                 });
                 if (record2.undoStack.length > 10) record2.undoStack.shift();
               };
-              _t296 = edit2.kind;
-              _context428.n = _t296 === "select" ? 3 : _t296 === "step" ? 5 : _t296 === "mode" ? 7 : _t296 === "order" ? 8 : _t296 === "insert" ? 9 : _t296 === "remove" ? 10 : _t296 === "move" ? 13 : _t296 === "clear" ? 17 : _t296 === "undo" ? 18 : 20;
+              _t297 = edit2.kind;
+              _context428.n = _t297 === "select" ? 3 : _t297 === "step" ? 5 : _t297 === "mode" ? 7 : _t297 === "order" ? 8 : _t297 === "insert" ? 9 : _t297 === "remove" ? 10 : _t297 === "move" ? 13 : _t297 === "clear" ? 17 : _t297 === "undo" ? 18 : 20;
               break;
             case 3:
               idx = record2.rows.findIndex(r => r.queueEntryId === edit2.entryId);
@@ -45073,7 +45091,7 @@ var TwilightPortableCore = function (exports) {
      * fenced against a later transport command; unknown outcomes escape. */
     continueAfterPlaybackEnd(request) {
       return __async$1(this, null, /*#__PURE__*/_regenerator().m(function _callee442() {
-        var end, expected, loading, loadRevision, loadIntent, changingMode, modeRevision, modeIntent, playIntent, playing, playRevision, result, _t297;
+        var end, expected, loading, loadRevision, loadIntent, changingMode, modeRevision, modeIntent, playIntent, playing, playRevision, result, _t298;
         return _regenerator().w(function (_context442) {
           while (1) switch (_context442.p = _context442.n) {
             case 0:
@@ -45137,7 +45155,7 @@ var TwilightPortableCore = function (exports) {
               return _context442.a(2, true);
             case 11:
               _context442.p = 11;
-              _t297 = _context442.v;
+              _t298 = _context442.v;
               if (!(playRevision === this.transportRevision && playIntent === this.continuationIntent)) {
                 _context442.n = 12;
                 break;
@@ -45145,7 +45163,7 @@ var TwilightPortableCore = function (exports) {
               _context442.n = 12;
               return this.stop();
             case 12:
-              throw _t297;
+              throw _t298;
             case 13:
               return _context442.a(2);
           }
@@ -45543,7 +45561,7 @@ var TwilightPortableCore = function (exports) {
             return _context455.a(2, envelopeLoadPromise);
           case 2:
             envelopeLoadPromise = (() => __async$1(null, null, /*#__PURE__*/_regenerator().m(function _callee454() {
-              var _a2, _b2, stored, parsedNum, initialRev, parsed, known, _iterator189, _step189, legacy, at, _t298;
+              var _a2, _b2, stored, parsedNum, initialRev, parsed, known, _iterator189, _step189, legacy, at, _t299;
               return _regenerator().w(function (_context454) {
                 while (1) switch (_context454.p = _context454.n) {
                   case 0:
@@ -45619,8 +45637,8 @@ var TwilightPortableCore = function (exports) {
                     break;
                   case 8:
                     _context454.p = 8;
-                    _t298 = _context454.v;
-                    _iterator189.e(_t298);
+                    _t299 = _context454.v;
+                    _iterator189.e(_t299);
                   case 9:
                     _context454.p = 9;
                     _iterator189.f();
@@ -45649,21 +45667,30 @@ var TwilightPortableCore = function (exports) {
       }, _callee455);
     }));
     var persistChain = Promise.resolve();
-    var persistEnvelope = () => __async$1(null, null, /*#__PURE__*/_regenerator().m(function _callee457() {
+    var persistEnvelope = change => __async$1(null, null, /*#__PURE__*/_regenerator().m(function _callee457() {
       var work;
       return _regenerator().w(function (_context457) {
         while (1) switch (_context457.n) {
           case 0:
             work = persistChain.catch(() => void 0).then(() => __async$1(null, null, /*#__PURE__*/_regenerator().m(function _callee456() {
-              var exported, envelope, res;
+              var session, exported, envelope, res;
               return _regenerator().w(function (_context456) {
                 while (1) switch (_context456.n) {
                   case 0:
-                    exported = queueStore.exportState(currentSessionData);
+                    if (!(change && change.expectedRevision !== sessionDataRevision)) {
+                      _context456.n = 1;
+                      break;
+                    }
+                    throw Object.assign(new Error("Session store revision conflict"), {
+                      code: "STALE_REVISION"
+                    });
+                  case 1:
+                    session = change ? change.session : currentSessionData;
+                    exported = queueStore.exportState(session);
                     envelope = __spreadProps(__spreadValues({
                       schema: PORTABLE_ENVELOPE_SCHEMA,
-                      session: currentSessionData
-                    }, !currentSessionData && sleepTimer.persisted() ? {
+                      session
+                    }, !session && sleepTimer.persisted() ? {
                       sleepTimer: sleepTimer.persisted()
                     } : {}), {
                       queues: exported.queues,
@@ -45674,21 +45701,25 @@ var TwilightPortableCore = function (exports) {
                       playlists: playlistsState,
                       eqConfig
                     });
-                    _context456.n = 1;
+                    _context456.n = 2;
                     return options.sessionStore.save(JSON.stringify(envelope), storeRevisionToken);
-                  case 1:
+                  case 2:
                     res = _context456.v;
                     if (res.ok) {
-                      _context456.n = 2;
+                      _context456.n = 3;
                       break;
                     }
                     throw Object.assign(new Error("Session store CAS conflict"), {
                       code: "STALE_REVISION"
                     });
-                  case 2:
-                    storeRevisionToken = res.revision;
-                    queueStore.retireReleasedQueues(envelope.session);
                   case 3:
+                    storeRevisionToken = res.revision;
+                    if (change) {
+                      currentSessionData = session;
+                      sessionDataRevision++;
+                    }
+                    queueStore.retireReleasedQueues(envelope.session);
+                  case 4:
                     return _context456.a(2);
                 }
               }, _callee456);
@@ -45721,26 +45752,19 @@ var TwilightPortableCore = function (exports) {
           }, _callee458);
         }));
       },
-      save(sessionData, expectedRevision) {
+      save(session, expectedRevision) {
         return __async$1(this, null, /*#__PURE__*/_regenerator().m(function _callee459() {
           return _regenerator().w(function (_context459) {
             while (1) switch (_context459.n) {
               case 0:
-                if (!(expectedRevision !== sessionDataRevision)) {
-                  _context459.n = 1;
-                  break;
-                }
-                throw Object.assign(new Error("Session store revision conflict"), {
-                  code: "STALE_REVISION"
+                _context459.n = 1;
+                return persistEnvelope({
+                  session,
+                  expectedRevision
                 });
               case 1:
-                currentSessionData = sessionData;
-                sessionDataRevision++;
-                _context459.n = 2;
-                return persistEnvelope();
-              case 2:
                 return _context459.a(2, {
-                  revision: sessionDataRevision
+                  revision: expectedRevision + 1
                 });
             }
           }, _callee459);
@@ -45751,21 +45775,14 @@ var TwilightPortableCore = function (exports) {
           return _regenerator().w(function (_context460) {
             while (1) switch (_context460.n) {
               case 0:
-                if (!(expectedRevision !== sessionDataRevision)) {
-                  _context460.n = 1;
-                  break;
-                }
-                throw Object.assign(new Error("Session store revision conflict"), {
-                  code: "STALE_REVISION"
+                _context460.n = 1;
+                return persistEnvelope({
+                  session: null,
+                  expectedRevision
                 });
               case 1:
-                currentSessionData = null;
-                sessionDataRevision++;
-                _context460.n = 2;
-                return persistEnvelope();
-              case 2:
                 return _context460.a(2, {
-                  revision: sessionDataRevision
+                  revision: expectedRevision + 1
                 });
             }
           }, _callee460);
@@ -47627,7 +47644,7 @@ ${lrc}` : lrc,
     return {
       load() {
         return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee519() {
-          var stored, revision2, payloadJson, parsed, envelope, _t299;
+          var stored, revision2, payloadJson, parsed, envelope, _t300;
           return _regenerator().w(function (_context519) {
             while (1) switch (_context519.p = _context519.n) {
               case 0:
@@ -47649,8 +47666,8 @@ ${lrc}` : lrc,
                 break;
               case 4:
                 _context519.p = 4;
-                _t299 = _context519.v;
-                log("error", `Stored Core session is not valid JSON and was ignored: ${errorMessage(_t299)}`);
+                _t300 = _context519.v;
+                log("error", `Stored Core session is not valid JSON and was ignored: ${errorMessage(_t300)}`);
                 return _context519.a(2, {
                   revision: revision2,
                   payloadJson: emptyEnvelopeJson()
@@ -47725,7 +47742,7 @@ ${lrc}` : lrc,
     return {
       authorize(source) {
         return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee521() {
-          var wire, _t300;
+          var wire, _t301;
           return _regenerator().w(function (_context521) {
             while (1) switch (_context521.p = _context521.n) {
               case 0:
@@ -47739,13 +47756,13 @@ ${lrc}` : lrc,
                 return _context521.a(2, source);
               case 2:
                 _context521.p = 2;
-                _t300 = _context521.v;
-                wire = toWireError(rt, _t300);
+                _t301 = _context521.v;
+                wire = toWireError(rt, _t301);
                 rt.lastAuthFailure = {
                   code: wire.code,
                   message: wire.message
                 };
-                throw _t300;
+                throw _t301;
               case 3:
                 return _context521.a(2);
             }
@@ -47883,7 +47900,7 @@ ${lrc}` : lrc,
       autoMix: {
         setMode(mode) {
           return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee523() {
-            var _t301;
+            var _t302;
             return _regenerator().w(function (_context523) {
               while (1) switch (_context523.n) {
                 case 0:
@@ -47892,8 +47909,8 @@ ${lrc}` : lrc,
                     mode
                   });
                 case 1:
-                  _t301 = _context523.v;
-                  return _context523.a(2, _t301 === true);
+                  _t302 = _context523.v;
+                  return _context523.a(2, _t302 === true);
               }
             }, _callee523);
           }));
@@ -47962,7 +47979,7 @@ ${lrc}` : lrc,
         },
         prepare(requestJson) {
           return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee527() {
-            var _t302;
+            var _t303;
             return _regenerator().w(function (_context527) {
               while (1) switch (_context527.n) {
                 case 0:
@@ -47971,15 +47988,15 @@ ${lrc}` : lrc,
                     requestJson
                   });
                 case 1:
-                  _t302 = _context527.v;
-                  return _context527.a(2, _t302 === true);
+                  _t303 = _context527.v;
+                  return _context527.a(2, _t303 === true);
               }
             }, _callee527);
           }));
         },
         submit(planId) {
           return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee528() {
-            var _t303;
+            var _t304;
             return _regenerator().w(function (_context528) {
               while (1) switch (_context528.n) {
                 case 0:
@@ -47988,23 +48005,23 @@ ${lrc}` : lrc,
                     planId
                   });
                 case 1:
-                  _t303 = _context528.v;
-                  return _context528.a(2, _t303 === true);
+                  _t304 = _context528.v;
+                  return _context528.a(2, _t304 === true);
               }
             }, _callee528);
           }));
         },
         cancel() {
           return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee529() {
-            var _t304;
+            var _t305;
             return _regenerator().w(function (_context529) {
               while (1) switch (_context529.n) {
                 case 0:
                   _context529.n = 1;
                   return callPort(rt, "audioEngine", "cancelAutoMix");
                 case 1:
-                  _t304 = _context529.v;
-                  return _context529.a(2, _t304 === true);
+                  _t305 = _context529.v;
+                  return _context529.a(2, _t305 === true);
               }
             }, _callee529);
           }));
@@ -48085,7 +48102,7 @@ ${lrc}` : lrc,
       },
       setPauseAtTrackEnd(enabled) {
         return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee534() {
-          var _t305;
+          var _t306;
           return _regenerator().w(function (_context534) {
             while (1) switch (_context534.n) {
               case 0:
@@ -48094,8 +48111,8 @@ ${lrc}` : lrc,
                   enabled
                 });
               case 1:
-                _t305 = _context534.v;
-                return _context534.a(2, _t305 === true);
+                _t306 = _context534.v;
+                return _context534.a(2, _t306 === true);
             }
           }, _callee534);
         }));
@@ -48888,7 +48905,7 @@ ${lrc}` : lrc,
   }
   function editTrackLyrics(rt, wire, trackId, original, translation = null) {
     return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee545() {
-      var attempt, _t306;
+      var attempt, _t307;
       return _regenerator().w(function (_context545) {
         while (1) switch (_context545.p = _context545.n) {
           case 0:
@@ -48916,14 +48933,14 @@ ${lrc}` : lrc,
             return _context545.a(2);
           case 3:
             _context545.p = 3;
-            _t306 = _context545.v;
-            if (!(attempt === 0 && codeOf(_t306) === "STALE_REVISION")) {
+            _t307 = _context545.v;
+            if (!(attempt === 0 && codeOf(_t307) === "STALE_REVISION")) {
               _context545.n = 4;
               break;
             }
             return _context545.a(3, 5);
           case 4:
-            throw _t306;
+            throw _t307;
           case 5:
             attempt++;
             _context545.n = 1;
@@ -49392,7 +49409,7 @@ ${lrc}`);
   }
   function importPlaylistDocumentWire(rt, wire, payload) {
     return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee554() {
-      var _a, _b, _c, _d, _e, fileName, contents, parsed, requestedId, candidates, _iterator208, _step208, item, track, _iterator209, _step209, _track7, byPath, byFileName, bySuffix, _iterator210, _step210, _track8, _iterator212, _step212, path, _iterator213, _step213, _path, base, paths, relativeName, name2, list, matched, unresolvedEntries, _loop16, _iterator211, _step211, entry, name, targetId, _t307, _t308, _t309, _t310, _t311, _t312;
+      var _a, _b, _c, _d, _e, fileName, contents, parsed, requestedId, candidates, _iterator208, _step208, item, track, _iterator209, _step209, _track7, byPath, byFileName, bySuffix, _iterator210, _step210, _track8, _iterator212, _step212, path, _iterator213, _step213, _path, base, paths, relativeName, name2, list, matched, unresolvedEntries, _loop16, _iterator211, _step211, entry, name, targetId, _t308, _t309, _t310, _t311, _t312, _t313;
       return _regenerator().w(function (_context554) {
         while (1) switch (_context554.p = _context554.n) {
           case 0:
@@ -49410,8 +49427,8 @@ ${lrc}`);
             break;
           case 2:
             _context554.p = 2;
-            _t307 = _context554.v;
-            throw wireFailure("INVALID_REQUEST", errorMessage(_t307), false);
+            _t308 = _context554.v;
+            throw wireFailure("INVALID_REQUEST", errorMessage(_t308), false);
           case 3:
             requestedId = optStr(payload.playlistId);
             if (!(!requestedId && !parsed.entries.length)) {
@@ -49502,8 +49519,8 @@ ${lrc}`);
             break;
           case 12:
             _context554.p = 12;
-            _t308 = _context554.v;
-            _iterator213.e(_t308);
+            _t309 = _context554.v;
+            _iterator213.e(_t309);
           case 13:
             _context554.p = 13;
             _iterator213.f();
@@ -49524,8 +49541,8 @@ ${lrc}`);
             break;
           case 17:
             _context554.p = 17;
-            _t309 = _context554.v;
-            _iterator210.e(_t309);
+            _t310 = _context554.v;
+            _iterator210.e(_t310);
           case 18:
             _context554.p = 18;
             _iterator210.f();
@@ -49577,8 +49594,8 @@ ${lrc}`);
             break;
           case 24:
             _context554.p = 24;
-            _t310 = _context554.v;
-            _iterator211.e(_t310);
+            _t311 = _context554.v;
+            _iterator211.e(_t311);
           case 25:
             _context554.p = 25;
             _iterator211.f();
@@ -49589,20 +49606,20 @@ ${lrc}`);
               _context554.n = 27;
               break;
             }
-            _t311 = requirePlaylist(rt, requestedId).id;
+            _t312 = requirePlaylist(rt, requestedId).id;
             _context554.n = 29;
             break;
           case 27:
-            _t312 = optStr;
+            _t313 = optStr;
             _context554.n = 28;
             return playlistEdit(rt, wire, {
               kind: "create",
               name
             });
           case 28:
-            _t311 = _t312(_context554.v.result);
+            _t312 = _t313(_context554.v.result);
           case 29:
-            targetId = _t311;
+            targetId = _t312;
             if (targetId) {
               _context554.n = 30;
               break;
@@ -49752,7 +49769,7 @@ ${lrc}`);
   }
   function setEq(rt, payload) {
     return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee559() {
-      var patch, _t313;
+      var patch, _t314;
       return _regenerator().w(function (_context559) {
         while (1) switch (_context559.p = _context559.n) {
           case 0:
@@ -49763,8 +49780,8 @@ ${lrc}`);
             break;
           case 2:
             _context559.p = 2;
-            _t313 = _context559.v;
-            throw wireFailure("INVALID_REQUEST", errorMessage(_t313), false);
+            _t314 = _context559.v;
+            throw wireFailure("INVALID_REQUEST", errorMessage(_t314), false);
           case 3:
             _context559.n = 4;
             return rt.host.setEqConfig(patch);
@@ -49780,7 +49797,7 @@ ${lrc}`);
   }
   function editSettings(rt, wire, payload) {
     return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee560() {
-      var patch, state, _t314;
+      var patch, state, _t315;
       return _regenerator().w(function (_context560) {
         while (1) switch (_context560.p = _context560.n) {
           case 0:
@@ -49797,7 +49814,7 @@ ${lrc}`);
             break;
           case 2:
             _context560.p = 2;
-            _t314 = _context560.v;
+            _t315 = _context560.v;
             throw wireFailure("INVALID_REQUEST", `Setting ${payload.key} has an invalid value`, false);
           case 3:
             if (patch) {
@@ -49823,13 +49840,13 @@ ${lrc}`);
   }
   function execute(rt, wire, kind, name, payload) {
     return __async(this, null, /*#__PURE__*/_regenerator().m(function _callee561() {
-      var _a, _b, _c, _d, command, route, view, _view, mode, playlist, nextName, _playlist2, tracks2, _playlist3, _t315, _t316;
+      var _a, _b, _c, _d, command, route, view, _view, mode, playlist, nextName, _playlist2, tracks2, _playlist3, _t316, _t317;
       return _regenerator().w(function (_context561) {
         while (1) switch (_context561.n) {
           case 0:
             command = (coreName, corePayload = {}) => coreRequest(rt, "command", coreName, corePayload, wire);
-            _t315 = name;
-            _context561.n = _t315 === "sleep.state" ? 1 : _t315 === "core.getSnapshot" ? 2 : _t315 === "state.snapshot" ? 2 : _t315 === "playback.getQueueWindow" ? 3 : _t315 === "queue.page" ? 3 : _t315 === "search.songs" ? 4 : _t315 === "library.collections" ? 5 : _t315 === "playlists.list" ? 6 : _t315 === "playlists.export" ? 7 : _t315 === "audio.getEq" ? 8 : _t315 === "audioDevice.getRoute" ? 9 : _t315 === "audioDevice.listDevices" ? 11 : _t315 === "lyrics.current" ? 12 : _t315 === "lyrics.fetchOnline" ? 13 : _t315 === "lyrics.importLrc" ? 15 : 17;
+            _t316 = name;
+            _context561.n = _t316 === "sleep.state" ? 1 : _t316 === "core.getSnapshot" ? 2 : _t316 === "state.snapshot" ? 2 : _t316 === "playback.getQueueWindow" ? 3 : _t316 === "queue.page" ? 3 : _t316 === "search.songs" ? 4 : _t316 === "library.collections" ? 5 : _t316 === "playlists.list" ? 6 : _t316 === "playlists.export" ? 7 : _t316 === "audio.getEq" ? 8 : _t316 === "audioDevice.getRoute" ? 9 : _t316 === "audioDevice.listDevices" ? 11 : _t316 === "lyrics.current" ? 12 : _t316 === "lyrics.fetchOnline" ? 13 : _t316 === "lyrics.importLrc" ? 15 : 17;
             break;
           case 1:
             return _context561.a(2, coreRequest(rt, "query", "sleep.state", payload, wire));
@@ -49893,8 +49910,8 @@ ${lrc}`);
               snapshot: projectSnapshot(rt)
             });
           case 20:
-            _t316 = name;
-            _context561.n = _t316 === "playback.play" ? 21 : _t316 === "playback.pause" ? 23 : _t316 === "playback.stop" ? 23 : _t316 === "playback.next" ? 23 : _t316 === "playback.previous" ? 23 : _t316 === "playback.seek" ? 25 : _t316 === "playback.setVolume" ? 27 : _t316 === "playback.volume" ? 27 : _t316 === "playback.setPlayMode" ? 29 : _t316 === "playback.mode" ? 29 : _t316 === "playback.selectQueueIndex" ? 32 : _t316 === "queue.select" ? 32 : _t316 === "playback.replaceQueue" ? 34 : _t316 === "queue.edit" ? 36 : _t316 === "playback.refresh" ? 39 : _t316 === "queue.refresh" ? 39 : _t316 === "playback.platformInterruption" ? 41 : _t316 === "library.syncTracks" ? 43 : _t316 === "playlists.toggleFavorite" ? 44 : _t316 === "playlists.create" ? 46 : _t316 === "playlists.rename" ? 48 : _t316 === "playlists.delete" ? 51 : _t316 === "playlists.addTracks" ? 53 : _t316 === "playlists.importDocument" ? 55 : _t316 === "playlists.removeTrack" ? 56 : _t316 === "bookmarks.add" ? 58 : _t316 === "bookmarks.remove" ? 60 : _t316 === "audio.setEq" ? 62 : _t316 === "sleep.configure" ? 64 : _t316 === "sleep.cancel" ? 64 : _t316 === "settings.edit" ? 66 : 68;
+            _t317 = name;
+            _context561.n = _t317 === "playback.play" ? 21 : _t317 === "playback.pause" ? 23 : _t317 === "playback.stop" ? 23 : _t317 === "playback.next" ? 23 : _t317 === "playback.previous" ? 23 : _t317 === "playback.seek" ? 25 : _t317 === "playback.setVolume" ? 27 : _t317 === "playback.volume" ? 27 : _t317 === "playback.setPlayMode" ? 29 : _t317 === "playback.mode" ? 29 : _t317 === "playback.selectQueueIndex" ? 32 : _t317 === "queue.select" ? 32 : _t317 === "playback.replaceQueue" ? 34 : _t317 === "queue.edit" ? 36 : _t317 === "playback.refresh" ? 39 : _t317 === "queue.refresh" ? 39 : _t317 === "playback.platformInterruption" ? 41 : _t317 === "library.syncTracks" ? 43 : _t317 === "playlists.toggleFavorite" ? 44 : _t317 === "playlists.create" ? 46 : _t317 === "playlists.rename" ? 48 : _t317 === "playlists.delete" ? 51 : _t317 === "playlists.addTracks" ? 53 : _t317 === "playlists.importDocument" ? 55 : _t317 === "playlists.removeTrack" ? 56 : _t317 === "bookmarks.add" ? 58 : _t317 === "bookmarks.remove" ? 60 : _t317 === "audio.setEq" ? 62 : _t317 === "sleep.configure" ? 64 : _t317 === "sleep.cancel" ? 64 : _t317 === "settings.edit" ? 66 : 68;
             break;
           case 21:
             _context561.n = 22;
@@ -50242,7 +50259,7 @@ ${lrc}`);
     });
     current = rt;
     void (() => __async(null, null, /*#__PURE__*/_regenerator().m(function _callee562() {
-      var raw, route, _t317, _t318, _t319, _t320;
+      var raw, route, _t318, _t319, _t320, _t321;
       return _regenerator().w(function (_context562) {
         while (1) switch (_context562.p = _context562.n) {
           case 0:
@@ -50260,8 +50277,8 @@ ${lrc}`);
             break;
           case 3:
             _context562.p = 3;
-            _t317 = _context562.v;
-            log("warn", `Initial audio snapshot failed: ${errorMessage(_t317)}`);
+            _t318 = _context562.v;
+            log("warn", `Initial audio snapshot failed: ${errorMessage(_t318)}`);
           case 4:
             _context562.p = 4;
             _context562.n = 5;
@@ -50273,8 +50290,8 @@ ${lrc}`);
             break;
           case 6:
             _context562.p = 6;
-            _t318 = _context562.v;
-            log("warn", `Initial audio route failed: ${errorMessage(_t318)}`);
+            _t319 = _context562.v;
+            log("warn", `Initial audio route failed: ${errorMessage(_t319)}`);
           case 7:
             _context562.p = 7;
             _context562.n = 8;
@@ -50286,8 +50303,8 @@ ${lrc}`);
             break;
           case 9:
             _context562.p = 9;
-            _t319 = _context562.v;
-            rt.restoreError = errorMessage(_t319) || "Audio settings restore failed";
+            _t320 = _context562.v;
+            rt.restoreError = errorMessage(_t320) || "Audio settings restore failed";
           case 10:
             if (!rt.retired) {
               _context562.n = 11;
@@ -50306,14 +50323,14 @@ ${lrc}`);
             break;
           case 12:
             _context562.p = 12;
-            _t320 = _context562.v;
+            _t321 = _context562.v;
             if (!rt.retired) {
               _context562.n = 13;
               break;
             }
             return _context562.a(2);
           case 13:
-            rt.bootError = errorMessage(_t320) || "Core boot failed";
+            rt.bootError = errorMessage(_t321) || "Core boot failed";
             markDirty(rt);
             push(rt, {
               type: "boot",
