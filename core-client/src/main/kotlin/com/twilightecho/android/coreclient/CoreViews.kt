@@ -241,6 +241,18 @@ data class CoreLyricsView(
     val lines: List<CoreLyricLine> = emptyList()
 )
 
+/** Upper bound also handles several original/translated lines sharing a timestamp. */
+fun List<CoreLyricLine>.lyricIndexAt(positionMs: Long, offsetMs: Long = 0L): Int {
+    val time = positionMs + offsetMs
+    var low = 0
+    var high = size
+    while (low < high) {
+        val mid = (low + high) ushr 1
+        if (this[mid].timeMs <= time) low = mid + 1 else high = mid
+    }
+    return low - 1
+}
+
 @Serializable
 data class CoreBookmarkView(
     val id: String,

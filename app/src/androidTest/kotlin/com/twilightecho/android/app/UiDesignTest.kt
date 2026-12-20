@@ -71,6 +71,7 @@ class UiDesignTest {
         ui = mutableStateOf(initial(sampleState()))
         val actions = PlayerActions(
             selectTab = { ui.value = ui.value.copy(activeMainTab = it) },
+            selectHomeProvider = { ui.value = ui.value.copy(activeHomePluginId = it) },
             selectLibraryTab = { ui.value = ui.value.copy(activeLibraryTab = it) },
             setPlayerOpen = { ui.value = ui.value.copy(isImmersivePlayerOpen = it) },
             setLyricsMode = { ui.value = ui.value.copy(isLyricsMode = it) },
@@ -174,6 +175,34 @@ class UiDesignTest {
         rule.onNodeWithText("系统硬件格式").assertDoesNotExist()
     }
 
+    @Test fun homeLeadsWithTheCoverAndPicksItsSourceFromASheet() {
+        val names = listOf("网易云音乐" to "#E5393E", "QQ 音乐" to "#31C27C", "酷狗音乐" to "#2CA2F9")
+        start { it.copy(activeMainTab = MainDestinationTab.HOME, isPlaying = true,
+            activeHomePluginId = "source-0",
+            homeProviders = names.mapIndexed { i, (name, color) -> HomeProviderOption("source-$i", "s$i", name, color) }) }
+        rule.onNodeWithTag("echoStage").assertIsDisplayed()
+        rule.onNodeWithText("QQ 音乐").assertDoesNotExist()
+        shot("home-cover-stage")
+        rule.onNodeWithTag("home-source").assertTextContains("网易云音乐").performClick()
+        rule.onNodeWithTag("home-provider-source-0").assertIsSelected()
+        shot("home-source-sheet")
+        rule.onNodeWithTag("home-provider-source-1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("home-source-sheet").assertDoesNotExist()
+        rule.onNodeWithTag("home-source").assertTextContains("QQ 音乐")
+        rule.runOnIdle { fontScale = 1.5f }
+        rule.onNodeWithTag("stagePlayPause").assertIsDisplayed()
+        shot("home-cover-large-text")
+        rule.runOnIdle { fontScale = 1f
+            ui.value = ui.value.copy(currentTrack = CoreTrackView("bare", title = "没有封面的歌", artist = "北岸"), isPlaying = false) }
+        shot("home-no-cover")
+        rule.runOnIdle { ui.value = ui.value.copy(currentTrack = null, homeProviders = ui.value.homeProviders.take(1)) }
+        rule.onNodeWithTag("home-source").assertDoesNotExist()
+        shot("home-nothing-playing")
+        rule.runOnIdle { ui.value = ui.value.copy(currentTrack = ui.value.libraryTracks[2],
+            preferences = ui.value.preferences.copy(appearance = ui.value.preferences.appearance.copy(themeMode = ThemeMode.LIGHT))) }
+        shot("home-cover-light")
+    }
     @Test fun p0IdleAudioPathOffersOneClearAction() {
         start { it.copy(homeAvailable = false, activeMainTab = MainDestinationTab.SETTINGS,
             currentTrack = null, diagnostics = AudioDiagnosticsUiModel()) }

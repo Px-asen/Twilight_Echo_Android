@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.twilightecho.android.coreclient.CoreLyricLine
+import com.twilightecho.android.coreclient.lyricIndexAt
 import com.twilightecho.android.coreclient.CoreLyricWord
 import com.twilightecho.android.coreclient.CoreLyricsView
 import com.twilightecho.android.coreclient.CoreOperatingMode
@@ -290,17 +291,7 @@ internal fun computeEffectiveLyricIndex(
     positionMs: Long,
     offsetMs: Long
 ): Int {
-    if (lines.isEmpty()) return -1
-    val effectiveMs = positionMs + offsetMs
-    var active = -1
-    for (i in lines.indices) {
-        if (lines[i].timeMs <= effectiveMs) {
-            active = i
-        } else {
-            break
-        }
-    }
-    return active
+    return lines.lyricIndexAt(positionMs, offsetMs)
 }
 
 internal fun adjustLyricOffsetMs(currentMs: Long, deltaMs: Long): Long =
@@ -423,7 +414,7 @@ internal fun LyricsStage(
     onPreferencesChange: (((LyricsPreferences) -> LyricsPreferences) -> Unit)? = null,
     positionSeconds: (() -> Double)? = null,
     activeIndexIncludesOffset: Boolean = false,
-    showRomanizationControl: Boolean = true,
+    showControls: Boolean = true,
     viewportModifier: Modifier = Modifier
 ) {
     val lines = lyrics?.lines.orEmpty()
@@ -561,17 +552,20 @@ internal fun LyricsStage(
                 ResumeLyricsPill(follow::resume)
             }
         }
-        LyricsControlsBar(
-            preferences = effectivePrefs,
-            onToggleTranslation = onToggleTranslation,
-            showRomanizationControl = showRomanizationControl,
-            onToggleRomanization = {
-                updatePrefs { it.copy(showRomanization = !it.showRomanization) }
-            },
-            onAdjustOffset = { deltaMs ->
-                updatePrefs { it.copy(lyricOffsetMs = adjustLyricOffsetMs(it.lyricOffsetMs, deltaMs)) }
-            }
-        )
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showControls,
+            enter = TwilightMotion.sectionExpand(motionEnabled),
+            exit = TwilightMotion.sectionCollapse(motionEnabled)
+        ) {
+            LyricsControlsBar(
+                preferences = effectivePrefs,
+                onToggleTranslation = onToggleTranslation,
+                onToggleRomanization = { updatePrefs { it.copy(showRomanization = !it.showRomanization) } },
+                onAdjustOffset = { deltaMs ->
+                    updatePrefs { it.copy(lyricOffsetMs = adjustLyricOffsetMs(it.lyricOffsetMs, deltaMs)) }
+                }
+            )
+        }
     }
 }
 
@@ -579,7 +573,6 @@ internal fun LyricsStage(
 private fun LyricsControlsBar(
     preferences: LyricsPreferences,
     onToggleTranslation: () -> Unit,
-    showRomanizationControl: Boolean,
     onToggleRomanization: () -> Unit,
     onAdjustOffset: (Long) -> Unit,
     modifier: Modifier = Modifier
@@ -601,14 +594,12 @@ private fun LyricsControlsBar(
             onToggle = onToggleTranslation,
             modifier = Modifier.testTag("lyricTranslationToggle").semantics { contentDescription = "译文" }
         )
-        if (showRomanizationControl) {
-            LyricsTogglePill(
-                label = "罗马音",
-                checked = preferences.showRomanization,
-                onToggle = onToggleRomanization,
-                modifier = Modifier.testTag("lyricRomanizationToggle")
-            )
-        }
+        LyricsTogglePill(
+            label = "罗马音",
+            checked = preferences.showRomanization,
+            onToggle = onToggleRomanization,
+            modifier = Modifier.testTag("lyricRomanizationToggle")
+        )
         Row(
             modifier = Modifier
                 .heightIn(min = 36.dp)

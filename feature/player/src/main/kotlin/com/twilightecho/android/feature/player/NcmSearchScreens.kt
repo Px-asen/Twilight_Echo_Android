@@ -2,7 +2,18 @@ package com.twilightecho.android.feature.player
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.text.font.FontWeight
+import com.twilightecho.android.ui.theme.LocalEchoTone
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -19,6 +30,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,37 +48,53 @@ internal fun rememberSearchCategoriesVisible(query: String, completed: Boolean, 
     return query.isNotBlank() && (visible || completed)
 }
 
+/**
+ * Typographic tabs: the chosen word in ink, the rest quiet, and a short accent bar beneath that runs to
+ * the new word on a spring, stretching as it goes, so the choice reads as one motion rather than two states.
+ */
 @Composable
 internal fun <T> SearchTabs(options: List<T>, selected: T, label: (T) -> String,
     onSelect: (T) -> Unit, modifier: Modifier = Modifier, tag: (T) -> String) {
     val motionEnabled = rememberMotionEnabled()
-    Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { option ->
+    val tone = LocalEchoTone.current
+    // Each tab's centre in the row, measured as it is placed.
+    val centres = remember { mutableStateMapOf<Int, Float>() }
+    val index = options.indexOf(selected).coerceAtLeast(0)
+    val lead = remember { Animatable(Float.NaN) }
+    val trail = remember { Animatable(Float.NaN) }
+    val target = centres[index]
+    LaunchedEffect(target, motionEnabled) {
+        if (target == null) return@LaunchedEffect
+        if (lead.value.isNaN() || !motionEnabled) { lead.snapTo(target); trail.snapTo(target); return@LaunchedEffect }
+        launch { lead.animateTo(target, spring(dampingRatio = 0.74f, stiffness = 760f)) }
+        launch { trail.animateTo(target, spring(dampingRatio = 0.86f, stiffness = 240f)) }
+    }
+    Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)
+        .drawBehind {
+            if (lead.value.isNaN()) return@drawBehind
+            val h = 4.dp.toPx(); val half = 9.dp.toPx()
+            val left = minOf(lead.value, trail.value) - half
+            val right = maxOf(lead.value, trail.value) + half
+            drawRoundRect(tone.accent, Offset(left, size.height - h - 4.dp.toPx()), Size(right - left, h), CornerRadius(h / 2))
+        }) {
+        options.forEachIndexed { i, option ->
             val isSelected = option == selected
             val interaction = remember { MutableInteractionSource() }
-            val containerColor by animateColorAsState(
-                if (isSelected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
-                tween(if (motionEnabled) 180 else 0),
-                label = "searchTabBg"
-            )
-            val textColor by animateColorAsState(
-                if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                tween(if (motionEnabled) 180 else 0),
-                label = "searchTabInk"
-            )
-            Text(label(option), style = MaterialTheme.typography.titleMedium, maxLines = 1,
+            val textColor by animateColorAsState(if (isSelected) tone.ink else tone.mute,
+                tween(if (motionEnabled) 200 else 0), label = "searchTabInk")
+            Text(label(option), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), maxLines = 1,
                 color = textColor,
-                modifier = Modifier.tactilePress(interaction, pressedScale = 0.94f)
-                    .clip(RoundedCornerShape(50))
-                    .background(containerColor)
+                modifier = Modifier
+                    .onPlaced { centres[i] = it.positionInParent().x + it.size.width / 2f }
+                    .tactilePress(interaction, pressedScale = 0.94f)
+                    .clip(EchoShapes.Pill)
                     .selectable(
                         selected = isSelected,
                         interactionSource = interaction,
-                        indication = LocalIndication.current,
+                        indication = null,
                         role = Role.Tab
                     ) { onSelect(option) }
-                    .testTag(tag(option)).heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 12.dp))
+                    .testTag(tag(option)).heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 12.dp))
         }
     }
 }
@@ -124,40 +153,43 @@ internal fun NcmSearchResults(state: PlayerUiState, actions: PlayerActions, modi
                 else -> {
                     itemsIndexed(search.tracks, key = { index, track -> "$index-${track.id}" }) { index, track ->
                         val current = state.currentTrack?.id == track.id
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        val tone = LocalEchoTone.current
+                        Row(Modifier.fillMaxWidth()
                             .songRowClickable(
                                 track = track,
                                 enabled = track.unavailableReason == null,
                                 onClick = { actions.streaming.play(search.tracks, track) }
                             )
-                            .testTag("ncm-search-track-$index").padding(horizontal = 20.dp, vertical = 10.dp),
+                            .testTag("ncm-search-track-$index").padding(horizontal = 20.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            TrackArt(track, Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)), ContentScale.Crop)
+                            TrackArt(track, Modifier.size(52.dp).clip(EchoShapes.CoverSmall), ContentScale.Crop)
                             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                                Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 2,
+                                Text(track.title, style = EchoType.RowTitle, maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                    color = if (current) tone.accent else tone.ink)
                                 Text(track.unavailableReason ?: listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" · "),
-                                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    Modifier.padding(top = 2.dp), style = EchoType.Support, color = tone.mute,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            if (current) Icon(TwilightIcons.SignalWave, "正在播放", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                            if (current) PlayingBars(state.isPlaying, tone.accent,
+                                Modifier.size(16.dp).semantics { contentDescription = "正在播放" })
                         }
                     }
                     itemsIndexed(search.collections, key = { index, item -> "$index-${item.kind}-${item.id}" }) { _, item ->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        val tone = LocalEchoTone.current
+                        Row(Modifier.fillMaxWidth()
                             .clickable(role = Role.Button) { actions.streaming.collection(item) }
-                            .testTag("ncm-search-${item.kind}-${item.id}").padding(horizontal = 20.dp, vertical = 10.dp),
+                            .testTag("ncm-search-${item.kind}-${item.id}").padding(horizontal = 20.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            StreamingArtwork(item, Modifier.size(64.dp).clip(if (item.kind == "artist") CircleShape else RoundedCornerShape(12.dp)))
+                            StreamingArtwork(item, Modifier.size(60.dp).clip(if (item.kind == "artist") CircleShape else EchoShapes.Cover))
                             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                                Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(item.title, style = EchoType.RowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 val subtitle = listOf(item.subtitle.takeIf { it.isNotBlank() },
                                     item.count.takeIf { it > 0 }?.let { "$it 首歌曲" }).filterNotNull().joinToString(" · ")
-                                if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (subtitle.isNotBlank()) Text(subtitle, Modifier.padding(top = 2.dp), style = EchoType.Support,
+                                    color = tone.mute, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
-                            Icon(TwilightIcons.ArrowRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            ForwardChevron(tone.mute)
                         }
                     }
                 }
@@ -165,11 +197,11 @@ internal fun NcmSearchResults(state: PlayerUiState, actions: PlayerActions, modi
             if (targetPhase == "results" && search.searched && (search.offset > 0 || search.hasNext)) item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp).testTag("ncmSearchPagination"),
                     verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { actions.searchPage((search.offset - NCM_SEARCH_PAGE_SIZE).coerceAtLeast(0)) },
+                    EchoTextButton(onClick = { actions.searchPage((search.offset - NCM_SEARCH_PAGE_SIZE).coerceAtLeast(0)) },
                         enabled = search.offset > 0) { Text("上一页", style = MaterialTheme.typography.bodyLarge) }
                     Text("第 ${search.offset / NCM_SEARCH_PAGE_SIZE + 1} 页", Modifier.weight(1f),
                         textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
-                    TextButton(onClick = { actions.searchPage(search.offset + NCM_SEARCH_PAGE_SIZE) },
+                    EchoTextButton(onClick = { actions.searchPage(search.offset + NCM_SEARCH_PAGE_SIZE) },
                         enabled = search.hasNext) { Text("下一页", style = MaterialTheme.typography.bodyLarge) }
                 }
             }

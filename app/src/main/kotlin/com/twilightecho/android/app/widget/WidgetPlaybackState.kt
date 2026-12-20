@@ -1,6 +1,7 @@
 package com.twilightecho.android.app.widget
 
 import com.twilightecho.android.coreclient.CoreSnapshot
+import com.twilightecho.android.plugins.isQqTrack
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,7 +30,7 @@ data class WidgetPlaybackState(
     companion object {
         fun fromSnapshot(
             snapshot: CoreSnapshot?,
-            ncmLikedOverride: Boolean? = null,
+            cloudLikedOverride: Boolean? = null,
             defaultTitle: String = "未在播放",
             defaultSubtitle: String = "点按打开 Twilight Echo"
         ): WidgetPlaybackState {
@@ -48,8 +49,10 @@ data class WidgetPlaybackState(
                 )
             }
             val isNcm = track.source?.startsWith("provider://ncm/") == true
-            val isFav = if (isNcm && ncmLikedOverride != null) {
-                ncmLikedOverride
+            val isFav = if (track.isQqTrack()) {
+                cloudLikedOverride == true
+            } else if (isNcm && cloudLikedOverride != null) {
+                cloudLikedOverride
             } else {
                 track.id in snapshot.favoriteTrackIds
             }

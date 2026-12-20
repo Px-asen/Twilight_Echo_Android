@@ -1,5 +1,7 @@
 package com.twilightecho.android.feature.player
 
+import com.twilightecho.android.ui.components.*
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -35,7 +37,7 @@ internal fun DesktopAudioSheet(state: PlayerUiState, actions: PlayerActions) {
     LaunchedEffect(state.desktopAudio?.zone?.zoneId) {
         pendingScene = null; confirmAutomaticScene = false; pendingHandoff = null
     }
-    ModalBottomSheet(onDismissRequest = { actions.desktopAudioOpen(false) }) {
+    EchoSheet(onDismissRequest = { actions.desktopAudioOpen(false) }) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f).verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("电脑输出与音频链", style = MaterialTheme.typography.headlineSmall)
@@ -47,7 +49,7 @@ internal fun DesktopAudioSheet(state: PlayerUiState, actions: PlayerActions) {
             if (state.desktopZoneSessions.size > 1) {
                 Text("独立播放会话", style = MaterialTheme.typography.titleMedium)
                 state.desktopZoneSessions.forEach { session ->
-                    OutlinedButton(onClick = { actions.desktopZone(session.id) }, enabled = !state.desktopAudioBusy,
+                    EchoQuietButton(onClick = { actions.desktopZone(session.id) }, enabled = !state.desktopAudioBusy,
                         modifier = Modifier.fillMaxWidth()) {
                         Text((if (audio?.zone?.zoneId == session.id) "✓ " else "") + session.name + (if (session.groupId != null) " · 同步组成员" else "") +
                             session.track?.title?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
@@ -58,9 +60,9 @@ internal fun DesktopAudioSheet(state: PlayerUiState, actions: PlayerActions) {
             }
             state.desktopZonesError?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
             DesktopSyncGroupsSection(state, actions)
-            if (audio == null && state.desktopAudioError == null) CircularProgressIndicator()
+            if (audio == null && state.desktopAudioError == null) EchoSpinner()
             if (audio != null) {
-                OutlinedButton({ actions.openDesktopDspLibrary(audio.zone.zoneId, audio.session?.name ?: "此电脑主会话") }, enabled = !state.desktopAudioBusy) {
+                EchoQuietButton({ actions.openDesktopDspLibrary(audio.zone.zoneId, audio.session?.name ?: "此电脑主会话") }, enabled = !state.desktopAudioBusy) {
                     Text("管理资料与插件")
                 }
                 val shared = audio.group
@@ -75,19 +77,19 @@ internal fun DesktopAudioSheet(state: PlayerUiState, actions: PlayerActions) {
                     Text("${session.playback?.state ?: "stopped"} · ${session.playback?.position?.toInt() ?: 0} 秒",
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { actions.desktopZoneTransport("play") }, enabled = !state.desktopAudioBusy && audio.zone.connected) { Text(if (shared != null) "一起播放" else "播放") }
-                        OutlinedButton(onClick = { actions.desktopZoneTransport("pause") }) { Text(if (shared != null) "全部暂停" else "暂停") }
-                        OutlinedButton(onClick = { actions.desktopZoneTransport("stop") }) { Text(if (shared != null) "全部停止" else "停止") }
+                        EchoButton(onClick = { actions.desktopZoneTransport("play") }, enabled = !state.desktopAudioBusy && audio.zone.connected) { Text(if (shared != null) "一起播放" else "播放") }
+                        EchoQuietButton(onClick = { actions.desktopZoneTransport("pause") }) { Text(if (shared != null) "全部暂停" else "暂停") }
+                        EchoQuietButton(onClick = { actions.desktopZoneTransport("stop") }) { Text(if (shared != null) "全部停止" else "停止") }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { actions.desktopZoneTransport("previous") }, enabled = !state.desktopAudioBusy && audio.zone.connected) { Text("上一首") }
-                        OutlinedButton(onClick = { actions.desktopZoneTransport("next") }, enabled = !state.desktopAudioBusy && audio.zone.connected) { Text("下一首") }
+                        EchoQuietButton(onClick = { actions.desktopZoneTransport("previous") }, enabled = !state.desktopAudioBusy && audio.zone.connected) { Text("上一首") }
+                        EchoQuietButton(onClick = { actions.desktopZoneTransport("next") }, enabled = !state.desktopAudioBusy && audio.zone.connected) { Text("下一首") }
                     }
                     var volume by remember(audio.zone.zoneId, session.playback?.volume) {
                         mutableFloatStateOf((session.playback?.volume ?: 0.5).toFloat().coerceIn(0f, 1f))
                     }
                     Text("${if (shared != null) "组" else "此 Zone"}音量 ${(volume * 100).roundToInt()}%")
-                    Slider(value = volume, onValueChange = { volume = it }, enabled = !state.desktopAudioBusy,
+                    EchoSlider(value = volume, onValueChange = { volume = it }, enabled = !state.desktopAudioBusy,
                         onValueChangeFinished = { actions.desktopZoneValue("volume", volume.toDouble()) })
                     val duration = session.playback?.duration?.takeIf { it.isFinite() && it > 0 }?.toFloat()
                     if (duration != null) {
@@ -97,7 +99,7 @@ internal fun DesktopAudioSheet(state: PlayerUiState, actions: PlayerActions) {
                             if (!seeking) position = (session.playback?.position ?: 0.0).toFloat().coerceIn(0f, duration)
                         }
                         Text("进度 ${position.toInt()} / ${duration.toInt()} 秒")
-                        Slider(value = position.coerceIn(0f, duration), valueRange = 0f..duration,
+                        EchoSlider(value = position.coerceIn(0f, duration), valueRange = 0f..duration,
                             enabled = !state.desktopAudioBusy && audio.zone.connected,
                             onValueChange = { seeking = true; position = it }, onValueChangeFinished = {
                                 actions.desktopZoneValue("seek", position.toDouble()); seeking = false
@@ -109,13 +111,13 @@ internal fun DesktopAudioSheet(state: PlayerUiState, actions: PlayerActions) {
                 if (source?.groupId == null && source?.queue?.occurrenceId != null && state.desktopZoneSessions.size > 1 && state.desktopZonesError == null) {
                     Text("会话接力", style = MaterialTheme.typography.titleMedium)
                     state.desktopZoneSessions.filter { it.id != source.id && it.groupId == null }.forEach { target ->
-                        OutlinedButton(onClick = { pendingHandoff = DesktopSessionHandoff(source, target, audio.targetGeneration) },
+                        EchoQuietButton(onClick = { pendingHandoff = DesktopSessionHandoff(source, target, audio.targetGeneration) },
                             enabled = !state.desktopAudioBusy, modifier = Modifier.fillMaxWidth()) { Text("接力到 ${target.name}") }
                     }
                 }
                 if (audio.zone.outputs.isNotEmpty()) Text("播放输出", style = MaterialTheme.typography.titleMedium)
                 audio.zone.outputs.forEach { output ->
-                    OutlinedButton(onClick = { actions.desktopOutput(output.id) },
+                    EchoQuietButton(onClick = { actions.desktopOutput(output.id) },
                         enabled = !state.desktopAudioBusy && output.available &&
                             (shared == null || output.id != "local") &&
                             (audio.zone.selectedOutputId != output.id || (output.id == "bridge" && !audio.zone.connected)),
@@ -125,19 +127,19 @@ internal fun DesktopAudioSheet(state: PlayerUiState, actions: PlayerActions) {
                     }
                 }
                 audio.zone.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                HorizontalDivider()
-                Text("Core DSP", style = MaterialTheme.typography.titleMedium)
+                EchoDivider()
+                Text("电脑端 DSP", style = MaterialTheme.typography.titleMedium)
                 val processing = audio.dsp.processing
                 listOf("dspEnabled" to "启用 DSP", "directMode" to "直通模式", "eqEnabled" to "启用均衡器").forEach { (key, label) ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(label, Modifier.weight(1f))
-                        Switch(checked = processing.audioFlag(key), enabled = !state.desktopAudioBusy,
+                        EchoSwitch(checked = processing.audioFlag(key), enabled = !state.desktopAudioBusy,
                             onCheckedChange = { actions.desktopDsp(buildJsonObject { put(key, it) }) })
                     }
                 }
                 var preamp by remember(audio.zone.zoneId, audio.dsp.revision) { mutableFloatStateOf(processing.number("eqPreamp").toFloat()) }
                 Text("均衡器前级 ${((preamp * 10).roundToInt() / 10.0)} dB")
-                Slider(value = preamp.coerceIn(-24f, 12f), onValueChange = { preamp = it }, valueRange = -24f..12f,
+                EchoSlider(value = preamp.coerceIn(-24f, 12f), onValueChange = { preamp = it }, valueRange = -24f..12f,
                     enabled = !state.desktopAudioBusy, onValueChangeFinished = {
                         actions.desktopDsp(buildJsonObject { put("eqPreamp", (preamp * 10).roundToInt() / 10.0) })
                     })
@@ -147,7 +149,7 @@ internal fun DesktopAudioSheet(state: PlayerUiState, actions: PlayerActions) {
                     var gain by remember(audio.zone.zoneId, audio.dsp.revision, index) { mutableFloatStateOf(band.number("gain").toFloat()) }
                     Text("${band.number("frequency").toInt()} Hz · ${((gain * 10).roundToInt() / 10.0)} dB",
                         style = MaterialTheme.typography.bodyMedium)
-                    Slider(value = gain.coerceIn(-24f, 24f), onValueChange = { gain = it }, valueRange = -24f..24f,
+                    EchoSlider(value = gain.coerceIn(-24f, 24f), onValueChange = { gain = it }, valueRange = -24f..24f,
                         enabled = !state.desktopAudioBusy, onValueChangeFinished = {
                             val edited = bands.mapIndexed { n, value -> if (n == index) JsonObject(band +
                                 ("gain" to JsonPrimitive((gain * 10).roundToInt() / 10.0))) else value }
@@ -157,19 +159,19 @@ internal fun DesktopAudioSheet(state: PlayerUiState, actions: PlayerActions) {
                 if (audio.dsp.scenes.isNotEmpty()) {
                     Text("电脑上的 DSP 场景", style = MaterialTheme.typography.titleSmall)
                     audio.dsp.scenes.forEach { scene ->
-                        TextButton(onClick = { pendingScene = scene }, enabled = scene.enabled && !state.desktopAudioBusy) {
+                        EchoTextButton(onClick = { pendingScene = scene }, enabled = scene.enabled && !state.desktopAudioBusy) {
                             Text((if (scene.id == audio.dsp.activeSceneId) "✓ " else "") + scene.name)
                         }
                     }
-                    TextButton(onClick = { confirmAutomaticScene = true }, enabled = !state.desktopAudioBusy) { Text("恢复自动场景") }
+                    EchoTextButton(onClick = { confirmAutomaticScene = true }, enabled = !state.desktopAudioBusy) { Text("恢复自动场景") }
                 }
-                HorizontalDivider()
+                EchoDivider()
                 Text("实际信号链", style = MaterialTheme.typography.titleMedium)
                 val path = audio.path
                 SignalRow("音源", path.obj("source").format())
                 SignalRow("Core 解码", path.obj("decoded").format())
                 val dsp = path.obj("dsp")
-                SignalRow("Core DSP 应用状态", dsp.text("applyState").ifBlank { "尚未确认" })
+                SignalRow("电脑端 DSP 应用状态", dsp.text("applyState").ifBlank { "尚未确认" })
                 (dsp["nodes"] as? JsonArray)?.forEach { value ->
                     val node = value as? JsonObject ?: return@forEach
                     SignalRow(node.text("type"), when { node.audioFlag("active") -> "实际运行"; node.audioFlag("bypassed") -> "旁路"; else -> "待命" })
@@ -201,7 +203,7 @@ internal fun DesktopAudioSheet(state: PlayerUiState, actions: PlayerActions) {
             }
         }
     }
-    pendingHandoff?.let { command -> AlertDialog(
+    pendingHandoff?.let { command -> EchoDialog(
         onDismissRequest = { pendingHandoff = null },
         title = { Text("接力到 ${command.target.name}？") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -209,26 +211,26 @@ internal fun DesktopAudioSheet(state: PlayerUiState, actions: PlayerActions) {
             if (command.target.queue != null) {
                 Text("目标现有：${command.target.track?.title ?: "播放队列"}")
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = command.replace, onCheckedChange = { pendingHandoff = command.copy(replace = it) })
+                    EchoCheckbox(checked = command.replace, onCheckedChange = { pendingHandoff = command.copy(replace = it) })
                     Text("确认替换目标队列", Modifier.weight(1f))
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = command.resume, onCheckedChange = { pendingHandoff = command.copy(resume = it) })
+                EchoCheckbox(checked = command.resume, onCheckedChange = { pendingHandoff = command.copy(resume = it) })
                 Text("在目标输出继续播放", Modifier.weight(1f))
             }
         } },
-        confirmButton = { TextButton(enabled = !state.desktopAudioBusy && (command.target.queue == null || command.replace),
+        confirmButton = { EchoTextButton(enabled = !state.desktopAudioBusy && (command.target.queue == null || command.replace),
             onClick = { actions.desktopHandoff(command); pendingHandoff = null }) { Text(if (command.resume) "接力并播放" else "接力并暂停") } },
-        dismissButton = { TextButton(onClick = { pendingHandoff = null }) { Text("取消") } }) }
-    if (pendingScene != null || confirmAutomaticScene) AlertDialog(
+        dismissButton = { EchoTextButton(onClick = { pendingHandoff = null }) { Text("取消") } }) }
+    if (pendingScene != null || confirmAutomaticScene) EchoDialog(
         onDismissRequest = { pendingScene = null; confirmAutomaticScene = false },
         title = { Text(pendingScene?.let { "应用 ${it.name}？" } ?: "恢复自动场景？") },
         text = { Text("由电脑 Core 处理；若 DSD 与此场景不兼容，允许转换为 PCM。") },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { EchoTextButton(onClick = {
             actions.desktopScene(pendingScene?.id); pendingScene = null; confirmAutomaticScene = false
         }) { Text("应用并允许 PCM") } },
-        dismissButton = { TextButton(onClick = { pendingScene = null; confirmAutomaticScene = false }) { Text("取消") } })
+        dismissButton = { EchoTextButton(onClick = { pendingScene = null; confirmAutomaticScene = false }) { Text("取消") } })
 }
 
 @Composable

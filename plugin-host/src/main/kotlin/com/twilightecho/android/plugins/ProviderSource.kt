@@ -93,8 +93,22 @@ private val LRC_TIME = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
  * A provider's `getLyrics` result as `[mm:ss.xxx]text` lines in time order; null when it has no timed lines.
  * Lines with several timestamps repeat; tags such as `[ar:...]` and untimed text are dropped.
  */
-fun providerLrc(result: JsonElement?): String? {
-    val text = ((result as? JsonObject)?.get("lyrics") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+fun providerLrc(result: JsonElement?): String? =
+    normalizeProviderLrc((result as? JsonObject)?.get("lyrics"))
+
+data class ProviderLyrics(val original: String, val translation: String?)
+
+/** ABI v2 shares the desktop result shape. An invalid or absent translation leaves the original usable. */
+fun providerLyricsResult(result: JsonElement?): ProviderLyrics? {
+    val value = result as? JsonObject ?: return null
+    val original = providerLrc(value) ?: return null
+    val translation = normalizeProviderLrc(value["translatedLyrics"])
+        ?.takeUnless { it == original }
+    return ProviderLyrics(original, translation)
+}
+
+private fun normalizeProviderLrc(value: JsonElement?): String? {
+    val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
     val lines = mutableListOf<Pair<Long, String>>()
     for (line in text.lineSequence()) {
         var rest = line.trim(); val times = mutableListOf<Long>()
@@ -108,7 +122,7 @@ fun providerLrc(result: JsonElement?): String? {
         }
         times.forEach { lines += it to rest.trim() }
     }
-    if (lines.isEmpty()) return null
+    if (lines.none { it.second.isNotEmpty() }) return null
     return lines.sortedBy { it.first }.joinToString("\n") { (time, words) ->
         String.format(Locale.ROOT, "[%02d:%02d.%03d]%s", time / 60_000, time / 1000 % 60, time % 1000, words)
     }

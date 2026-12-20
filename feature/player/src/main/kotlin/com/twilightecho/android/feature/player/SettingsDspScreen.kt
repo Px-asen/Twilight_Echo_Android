@@ -14,6 +14,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -25,10 +31,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.twilightecho.android.coreclient.CoreOperatingMode
 import com.twilightecho.android.coreclient.LibrarySource
 import com.twilightecho.android.ui.components.*
+import com.twilightecho.android.ui.theme.LocalEchoTone
 import com.twilightecho.android.ui.theme.LocalTwilightAccents
 import com.twilightecho.android.ui.theme.TwilightTokens
 import java.util.Locale
@@ -52,55 +60,71 @@ internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
             onStopOrDispose { actions.monitorAudio(false) }
         }
     }
-    LazyColumn(Modifier.fillMaxSize().testTag("settings-${destination.name}"),
-        contentPadding = PaddingValues(bottom = 24.dp + LocalDockInset.current)) {
+    val pageTitle = when (destination) {
+        SettingsDestination.OVERVIEW -> "设置"
+        SettingsDestination.AUDIO -> "音频与 DSP"
+        SettingsDestination.LIBRARY -> "本地音乐"
+        SettingsDestination.REMOTE -> "连接电脑"
+        SettingsDestination.APPEARANCE -> "外观"
+        SettingsDestination.LYRICS -> "歌词"
+        SettingsDestination.STREAMING -> "网易云音质"
+    }
+    val listState = remember(destination) { androidx.compose.foundation.lazy.LazyListState() }
+    val headingGone by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 48 }
+    }
+    Column(Modifier.fillMaxSize()) {
+    // Sub-pages keep their way back pinned: the bar stays put and the big heading, once it scrolls away,
+    // hands its title to the bar.
+    if (destination != SettingsDestination.OVERVIEW) EchoTopBar({ navigate(SettingsDestination.OVERVIEW) }, "返回设置",
+        title = pageTitle, titleShown = headingGone)
+    val edgeFade = if (destination == SettingsDestination.OVERVIEW) Modifier else Modifier
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            // Rows slip softly under the pinned bar instead of being sheared off at its edge.
+            drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = 18.dp.toPx()),
+                size = androidx.compose.ui.geometry.Size(size.width, 18.dp.toPx()), blendMode = BlendMode.DstIn)
+        }
+    LazyColumn(Modifier.fillMaxSize().then(edgeFade).testTag("settings-${destination.name}"), state = listState,
+        contentPadding = PaddingValues(bottom = 32.dp + LocalDockInset.current)) {
         item {
-            if (destination != SettingsDestination.OVERVIEW) {
-                Row(Modifier.padding(start = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    QuietIconButton(TwilightIcons.ArrowBack, "返回设置", { navigate(SettingsDestination.OVERVIEW) })
-                    Text("设置", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            val (title, subtitle) = when (destination) {
-                SettingsDestination.OVERVIEW -> "设置" to null
-                SettingsDestination.AUDIO -> "音频与 DSP" to null
-                SettingsDestination.LIBRARY -> "本地音乐" to null
-                SettingsDestination.REMOTE -> "连接电脑" to null
-                SettingsDestination.APPEARANCE -> "外观" to null
-                SettingsDestination.LYRICS -> "歌词" to null
-                SettingsDestination.STREAMING -> "网易云音质" to null
-            }
+            val title = pageTitle
+            val subtitle: String? = null
             PageHeading(title, subtitle, Modifier.padding(horizontal = 20.dp)
                 .padding(top = if (destination == SettingsDestination.OVERVIEW) 12.dp else 0.dp))
         }
         when (destination) {
             SettingsDestination.OVERVIEW -> item {
                 Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                    SettingsGroup(title = "个性化") {
-                        SettingsItem(TwilightIcons.Sparkles, "外观", onClick = { navigate(SettingsDestination.APPEARANCE) },
-                            modifier = Modifier.testTag("openAppearance"))
-                        GroupDivider()
-                        SettingsItem(TwilightIcons.MusicNote, "歌词", onClick = { navigate(SettingsDestination.LYRICS) },
-                            modifier = Modifier.testTag("openLyricsSettings"))
-                        GroupDivider()
+                    // The two pages that change how the app looks, as the cover's own colour fields.
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        EchoFieldTile("外观", "配色与背景\n界面缩放", TwilightIcons.Sparkles, 0,
+                            { navigate(SettingsDestination.APPEARANCE) }, Modifier.weight(1f).testTag("openAppearance"), minHeight = 112.dp)
+                        EchoFieldTile("歌词", "字号与模糊\n桌面歌词", TwilightIcons.Lyrics, 1,
+                            { navigate(SettingsDestination.LYRICS) }, Modifier.weight(1f).testTag("openLyricsSettings"), minHeight = 112.dp)
+                    }
+                    // Each row carries its own swatch, so a long list is read by colour before words.
+                    SettingsGroup(title = "在线音乐") {
                         SettingsItem(TwilightIcons.SignalWave, "网易云音质", onClick = { navigate(SettingsDestination.STREAMING) },
-                            modifier = Modifier.testTag("openStreamingSettings"),
-                            trailing = { Text(state.preferences.ncmQuality.label, style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant) })
+                            modifier = Modifier.testTag("openStreamingSettings"), iconColor = swatch(EchoSwatch.Rose),
+                            trailing = { SettingsValue(state.preferences.ncmQuality.label) })
                     }
                     SettingsGroup(title = "聆听方式") {
                         SettingsItem(TwilightIcons.MusicNote, "播放通知", "通知与锁屏显示", onClick = {
                             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-                        }, modifier = Modifier.testTag("openNotificationSettings"))
+                        }, modifier = Modifier.testTag("openNotificationSettings"), iconColor = swatch(EchoSwatch.Coral))
                         GroupDivider()
-                        SettingsItem(TwilightIcons.SignalWave, "插件与音源", "插件仓库、网易云音乐与账号", onClick = actions.openPlugins)
+                        SettingsItem(TwilightIcons.SignalWave, "插件与音源", "插件仓库、网易云音乐与账号", onClick = actions.openPlugins,
+                            iconColor = swatch(EchoSwatch.Violet))
                         GroupDivider()
                         SettingsItem(TwilightIcons.Sleep, "睡眠与定时", sleepTimerLabel(state.sleepTimer.timer),
-                            onClick = { actions.sleepTimerOpen(true) }, modifier = Modifier.testTag("openSleepTimerSettings"))
+                            onClick = { actions.sleepTimerOpen(true) }, modifier = Modifier.testTag("openSleepTimerSettings"),
+                            iconColor = swatch(EchoSwatch.Indigo))
                         GroupDivider()
                         SettingsItem(TwilightIcons.Equalizer, "音频与 DSP", "输出、参数均衡器、DSP 处理链与场景",
-                            onClick = { navigate(SettingsDestination.AUDIO) })
+                            onClick = { navigate(SettingsDestination.AUDIO) }, iconColor = swatch(EchoSwatch.Teal))
                         GroupDivider()
                         val librarySubtitle = if (state.musicFolders.isEmpty()) {
                             "未选择音乐文件夹"
@@ -109,19 +133,19 @@ internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
                         }
                         SettingsItem(TwilightIcons.Library, "本地音乐", librarySubtitle,
                             onClick = { navigate(SettingsDestination.LIBRARY) },
-                            modifier = Modifier.testTag("openLibrarySettings"))
+                            modifier = Modifier.testTag("openLibrarySettings"), iconColor = swatch(EchoSwatch.Amber))
                     }
                     SettingsGroup(title = "电脑") {
                         SettingsItem(TwilightIcons.Computer, "连接电脑",
                             if (state.librarySource is LibrarySource.Desktop)
                                 "${state.librarySource.hostLabel} · ${if (state.librarySource.connected) "已连接" else "未连接"}"
-                            else "未连接", onClick = { navigate(SettingsDestination.REMOTE) })
+                            else "未连接", onClick = { navigate(SettingsDestination.REMOTE) }, iconColor = swatch(EchoSwatch.Sky))
                     }
                     SettingsGroup(title = "关于") {
                         val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
-                        SettingsItem(TwilightIcons.Sparkles, "Twilight Echo", "版本 $version")
+                        SettingsItem(TwilightIcons.Sparkles, "Twilight Echo", "版本 $version", iconColor = swatch(EchoSwatch.Slate))
                         GroupDivider()
-                        SettingsItem(TwilightIcons.Info, "崩溃记录", onClick = { showReport = true })
+                        SettingsItem(TwilightIcons.Info, "崩溃记录", onClick = { showReport = true }, iconColor = swatch(EchoSwatch.Slate))
                     }
                 }
             }
@@ -159,7 +183,7 @@ internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
                                 enter = TwilightMotion.sectionExpand(motionEnabled),
                                 exit = TwilightMotion.sectionCollapse(motionEnabled)
                             ) {
-                                LinearProgressIndicator(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)),
+                                EchoProgressLine(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)),
                                     color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                             }
                             if (state.musicFolders.isEmpty()) {
@@ -194,7 +218,7 @@ internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
                             state.scanStatusMessage?.let { SupportingText(it, Modifier.testTag("scanStatus")) }
                             if (state.scanDetails.isNotEmpty()) {
                                 var detailsOpen by remember(state.scanDetails) { mutableStateOf(false) }
-                                TextButton(onClick = { detailsOpen = !detailsOpen }, Modifier.testTag("scanDetailsToggle")) {
+                                EchoTextButton(onClick = { detailsOpen = !detailsOpen }, Modifier.testTag("scanDetailsToggle")) {
                                     Text(if (detailsOpen) "收起详情" else "详情（${state.scanDetails.size}）")
                                 }
                                 AnimatedVisibility(
@@ -267,7 +291,7 @@ internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
                         }
                     }
                     if (confirmResetLibrary) {
-                        AlertDialog(
+                        EchoDialog(
                             onDismissRequest = { confirmResetLibrary = false },
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             shape = RoundedCornerShape(28.dp),
@@ -282,13 +306,13 @@ internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
                                         Row(
                                             Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(12.dp))
+                                                .clip(EchoShapes.Field)
                                                 .clickable { clearMusicFoldersOnReset = !clearMusicFoldersOnReset }
                                                 .padding(vertical = 4.dp)
                                                 .testTag("resetClearFoldersToggle"),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Checkbox(
+                                            EchoCheckbox(
                                                 checked = clearMusicFoldersOnReset,
                                                 onCheckedChange = { clearMusicFoldersOnReset = it }
                                             )
@@ -302,7 +326,7 @@ internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
                                 }
                             },
                             confirmButton = {
-                                TextButton(
+                                EchoTextButton(
                                     onClick = {
                                         val clearFolders = clearMusicFoldersOnReset && state.musicFolders.isNotEmpty()
                                         confirmResetLibrary = false
@@ -314,7 +338,7 @@ internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
                                 }
                             },
                             dismissButton = {
-                                TextButton(onClick = { confirmResetLibrary = false }) {
+                                EchoTextButton(onClick = { confirmResetLibrary = false }) {
                                     Text("取消")
                                 }
                             }
@@ -340,7 +364,7 @@ internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
                         enter = TwilightMotion.sectionExpand(motionEnabled),
                         exit = TwilightMotion.sectionCollapse(motionEnabled)
                     ) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)),
+                        EchoProgressLine(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)),
                             color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                     }
                     if (state.desktopDiscovery.devices.isEmpty()) GlassCard(Modifier.fillMaxWidth()) {
@@ -364,18 +388,18 @@ internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
                             var editing by remember(device.id) { mutableStateOf(false) }
                             var address by remember(device.id, external) { mutableStateOf(external) }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton({ editing = true }, enabled = !state.isConnectingRemoteCore) { Text("外网地址") }
-                                if (external.isNotBlank()) TextButton({ actions.connectExternalDesktop(device) }, enabled = !state.isConnectingRemoteCore,
+                                EchoTextButton({ editing = true }, enabled = !state.isConnectingRemoteCore) { Text("外网地址") }
+                                if (external.isNotBlank()) EchoTextButton({ actions.connectExternalDesktop(device) }, enabled = !state.isConnectingRemoteCore,
                                     modifier = Modifier.testTag("externalConnect-${device.id}")) { Text("通过外网连接") }
                             }
-                            if (editing) AlertDialog(onDismissRequest = { editing = false }, title = { Text("${device.name}的外网地址") },
+                            if (editing) EchoDialog(onDismissRequest = { editing = false }, title = { Text("${device.name}的外网地址") },
                                 text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("填写可访问此 Server 的 VPN 地址或 HTTPS 主机和端口。连接会继续核对原配对证书。")
-                                    OutlinedTextField(address, { address = it }, label = { Text("外网地址") }, singleLine = true,
+                                    EchoTextField(address, { address = it }, label = { Text("外网地址") }, singleLine = true,
                                         placeholder = { Text("https://music.example.com:18492") }, modifier = Modifier.testTag("externalAddress"))
                                     Text("留空可移除。", style = MaterialTheme.typography.bodySmall)
-                                } }, confirmButton = { TextButton({ actions.desktopExternalUrl(device.id, address); editing = false }) { Text("保存") } },
-                                dismissButton = { TextButton({ editing = false }) { Text("取消") } })
+                                } }, confirmButton = { EchoTextButton({ actions.desktopExternalUrl(device.id, address); editing = false }) { Text("保存") } },
+                                dismissButton = { EchoTextButton({ editing = false }) { Text("取消") } })
                         }
                     }
                     state.remoteStatusMessage?.let {
@@ -403,7 +427,7 @@ internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
                     }
                     if (remote != null) PillButton("切回本机音乐", actions.useLocal, Modifier.fillMaxWidth(), TwilightIcons.Phone,
                         enabled = !state.isConnectingRemoteCore, tonal = true)
-                    TextButton(onClick = { manualConnection = !manualConnection }, modifier = Modifier.testTag("manualDesktopConnection")) {
+                    EchoTextButton(onClick = { manualConnection = !manualConnection }, modifier = Modifier.testTag("manualDesktopConnection")) {
                         Text(if (manualConnection) "收起手动连接" else "找不到电脑？手动连接", color = MaterialTheme.colorScheme.primary)
                     }
                     AnimatedVisibility(
@@ -415,15 +439,15 @@ internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
                             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("手动连接", style = MaterialTheme.typography.titleMedium)
                                 SupportingText("适用于旧版电脑或网络屏蔽了自动发现的情况。")
-                                OutlinedTextField(state.remoteHostInput, actions.remoteHost, label = { Text("电脑地址") },
+                                EchoTextField(state.remoteHostInput, actions.remoteHost, label = { Text("电脑地址") },
                                     placeholder = { Text("192.168.1.100:18492") }, singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), shape = RoundedCornerShape(16.dp),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), shape = EchoShapes.Field,
                                     colors = twilightFieldColors(), enabled = !state.isConnectingRemoteCore,
                                     modifier = Modifier.fillMaxWidth().testTag("remoteHost"))
-                                OutlinedTextField(state.remotePinInput, actions.remotePin, label = { Text("六位配对码") },
+                                EchoTextField(state.remotePinInput, actions.remotePin, label = { Text("六位配对码") },
                                     supportingText = { Text("已配对的电脑可留空") }, singleLine = true,
                                     visualTransformation = PasswordVisualTransformation(),
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), shape = RoundedCornerShape(16.dp),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), shape = EchoShapes.Field,
                                     colors = twilightFieldColors(), enabled = !state.isConnectingRemoteCore,
                                     modifier = Modifier.fillMaxWidth().testTag("remotePin"))
                                 PillButton(if (state.isConnectingRemoteCore) "正在连接…" else "连接电脑 Core", actions.connectRemote,
@@ -436,11 +460,21 @@ internal fun SettingsTabScreen(state: PlayerUiState, actions: PlayerActions,
             }
         }
     }
+    }
 }
 
 @Composable
-private fun GroupDivider() = HorizontalDivider(Modifier.padding(start = 70.dp, end = 16.dp), thickness = 0.5.dp,
-    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+private fun GroupDivider() = EchoDivider(Modifier.padding(start = 66.dp, end = 16.dp), thickness = 0.5.dp)
+
+/** A row's current value, quiet, with the chevron that says it opens. */
+@Composable
+private fun SettingsValue(value: String) {
+    val tone = LocalEchoTone.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(value, style = MaterialTheme.typography.bodyLarge, color = tone.mute, maxLines = 1)
+        ForwardChevron(tone.mute, Modifier.padding(start = 6.dp))
+    }
+}
 
 @Composable
 internal fun twilightFieldColors() = OutlinedTextFieldDefaults.colors(
@@ -455,11 +489,18 @@ internal fun twilightFieldColors() = OutlinedTextFieldDefaults.colors(
 
 @Composable
 private fun LibraryStatsHero(state: PlayerUiState) {
-    val shape = RoundedCornerShape(14.dp)
-    Column(Modifier.fillMaxWidth().clip(shape)
-        .background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp)) {
-        Text("${state.phoneTrackCount} 首歌曲", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
-        SupportingText("保存在这部手机上", Modifier.padding(top = 4.dp))
+    val tone = LocalEchoTone.current
+    val field = tone.field
+    // The count, set large on the cover's own colour, with the echo leaving the far corner.
+    Box(Modifier.fillMaxWidth().clip(EchoShapes.Card).background(field.bg)
+        .drawBehind {
+            drawEchoRings(Offset(size.width, size.height), size.height * 0.28f,
+                size.height * 0.2f, 4, field.text.copy(alpha = 0.16f), 1.2.dp.toPx())
+        }.padding(20.dp)) {
+        Column {
+            Text("${state.phoneTrackCount} 首歌曲", style = EchoType.PageTitle.copy(fontSize = 26.sp), color = field.text)
+            Text("保存在这部手机上", Modifier.padding(top = 4.dp), style = EchoType.Support, color = field.soft)
+        }
     }
 }
 
@@ -470,7 +511,7 @@ internal fun AudioSignalSummary(diagnostics: AudioDiagnosticsUiModel, modifier: 
     var expanded by remember { mutableStateOf(false) }
     val hasOutput = diagnostics.actualSampleRateHz > 0
     val hasSource = diagnostics.codec.isNotBlank() || diagnostics.sourceSampleRateHz > 0
-    GlassCard(modifier.fillMaxWidth().testTag("audioSignalSummary"), RoundedCornerShape(20.dp)) {
+    GlassCard(modifier.fillMaxWidth().testTag("audioSignalSummary"), EchoShapes.Card) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text("音频链路", style = MaterialTheme.typography.headlineSmall)
             if (!hasSource && !hasOutput) {
@@ -489,7 +530,7 @@ internal fun AudioSignalSummary(diagnostics: AudioDiagnosticsUiModel, modifier: 
                     if (diagnostics.isDsd) SignalStage("DSD 路径", dsdOutputStatus(diagnostics))
                     if (diagnostics.outputPerfect) Text("逐位输出", style = MaterialTheme.typography.bodyLarge)
                     val motionEnabled = rememberMotionEnabled()
-                    TextButton(onClick = { expanded = !expanded }, modifier = Modifier
+                    EchoTextButton(onClick = { expanded = !expanded }, modifier = Modifier
                         .heightIn(min = 48.dp).testTag("audioOutputDetails"), contentPadding = PaddingValues(0.dp)) {
                         Text(if (expanded) "收起输出详情" else "输出详情", style = MaterialTheme.typography.titleMedium)
                     }
@@ -565,7 +606,7 @@ internal fun SettingsSwitch(title: String, subtitle: String, checked: Boolean, t
             Text(title, style = MaterialTheme.typography.titleMedium)
             if (subtitle.isNotBlank()) SupportingText(subtitle, Modifier.padding(top = 2.dp))
         }
-        Switch(checked, { toggle() }, modifier = Modifier.heightIn(min = 48.dp)
+        EchoSwitch(checked, { toggle() }, modifier = Modifier.heightIn(min = 48.dp)
             .semantics { contentDescription = title }, colors = twilightSwitchColors())
     }
 }
@@ -592,7 +633,7 @@ internal fun EqSlider(label: String, value: Double, onCommit: (Double) -> Unit, 
             Text(String.format(Locale.US, "%+.1f dB", draft), style = MaterialTheme.typography.labelLarge,
                 color = if (draft == 0f) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
         }
-        Slider(draft, { draft = it }, valueRange = -12f..12f, onValueChangeFinished = { onCommit(draft.toDouble()) },
+        EchoSlider(draft, { draft = it }, valueRange = -12f..12f, onValueChangeFinished = { onCommit(draft.toDouble()) },
             colors = twilightSliderColors(), modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag(tag))
     }
 }

@@ -1,5 +1,7 @@
 package com.twilightecho.android.feature.player
 
+import com.twilightecho.android.ui.components.*
+
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,7 +39,7 @@ fun RecoveryScreen(resume: (Boolean) -> Unit) {
                 Spacer(Modifier.height(4.dp))
                 PillButton("安全启动", { resume(true) }, Modifier.fillMaxWidth())
                 PillButton("按原设置重试", { resume(false) }, Modifier.fillMaxWidth(), tonal = true)
-                TextButton({ showReport = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("查看崩溃记录") }
+                EchoTextButton({ showReport = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("查看崩溃记录") }
             }
         }
     }
@@ -57,9 +59,9 @@ internal fun CrashReportDialog(close: () -> Unit) {
             Toast.makeText(context, if (saved) "崩溃记录已导出" else "无法写入，请选择其他位置", Toast.LENGTH_SHORT).show()
         }
     }
-    AlertDialog(onDismissRequest = close, title = { Text("最近一次崩溃") }, text = {
+    EchoDialog(onDismissRequest = close, title = { Text("最近一次崩溃") }, text = {
         Text(report ?: "本机暂无崩溃记录。", Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodyMedium)
     }, confirmButton = {
-        if (report != null) TextButton({ export.launch("TwilightEcho-crash.txt") }) { Text("导出记录") }
-    }, dismissButton = { TextButton(close) { Text("关闭") } })
+        if (report != null) EchoTextButton({ export.launch("TwilightEcho-crash.txt") }) { Text("导出记录") }
+    }, dismissButton = { EchoTextButton(close) { Text("关闭") } })
 }

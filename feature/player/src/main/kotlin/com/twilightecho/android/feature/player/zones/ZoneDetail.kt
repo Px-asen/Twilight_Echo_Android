@@ -1,5 +1,7 @@
 package com.twilightecho.android.feature.player.zones
 
+import com.twilightecho.android.ui.components.*
+
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -257,7 +259,7 @@ private fun VolumeRow(volume: Double?, enabled: Boolean, label: String, tag: Str
     val shown = draft ?: held ?: (volume ?: 0.0).toFloat().coerceIn(0f, 1f)
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(TwilightIcons.Speaker, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
-        Slider(shown, { draft = it }, Modifier.weight(1f).padding(horizontal = 12.dp).heightIn(min = 44.dp).testTag(tag)
+        EchoSlider(shown, { draft = it }, Modifier.weight(1f).padding(horizontal = 12.dp).heightIn(min = 44.dp).testTag(tag)
             .semantics { contentDescription = label }, enabled = enabled && volume != null,
             onValueChangeFinished = { draft?.let { held = it; onCommit(it.toDouble()) }; draft = null },
             colors = twilightSliderColors())
@@ -294,7 +296,7 @@ private fun DetailRow(label: String, value: String, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun CardDivider() = HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp,
+private fun CardDivider() = EchoDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp,
     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
 
 /** Output facts as Core and the receiver reported them; nothing is inferred on the phone. */

@@ -2,6 +2,9 @@ package com.twilightecho.android.plugins
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import com.twilightecho.android.coreclient.CoreTrackView
 import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
@@ -18,8 +21,25 @@ data class StreamingCacheEntry(
     val etag: String? = null,
     val totalLength: Long,
     val byteSize: Long,
-    val lastAccessedMs: Long
+    val lastAccessedMs: Long,
+    val song: CachedSong? = null
 )
+
+/** No CDN addresses, request headers, plugin payloads or account credentials in the cache index. */
+@Serializable
+data class CachedSong(
+    val pluginId: String, val accountScope: String, val provider: String, val quality: String,
+    val trackId: String, val title: String = "", val artist: String = "", val album: String = "",
+    val duration: Double = 0.0, val format: String? = null
+) {
+    fun describedBy(track: CoreTrackView) = copy(trackId = track.id, title = track.title, artist = track.artist,
+        album = track.album, duration = track.duration, format = track.format)
+
+    fun track(key: String) = CoreTrackView(id = trackId, title = title, artist = artist, album = album,
+        duration = duration, format = format, source = CACHE_SOURCE_PREFIX + key)
+
+    companion object { const val CACHE_SOURCE_PREFIX = "provider://~cache/" }
+}
 
 data class StreamingCacheHit(
     val entry: StreamingCacheEntry,
@@ -41,6 +61,8 @@ class StreamingMediaCache(
     private val lock = Any()
     private val indexFile = File(cacheDirectory, "index.json")
     private val entries = LinkedHashMap<String, StreamingCacheEntry>()
+    private val mutableEntries = MutableStateFlow<List<StreamingCacheEntry>>(emptyList())
+    val completeEntries = mutableEntries.asStateFlow()
     private val pins = HashMap<String, Int>()
     private val pendingDeletes = HashSet<String>()
     @Volatile private var initialized = false
@@ -71,8 +93,7 @@ class StreamingMediaCache(
             }
         }
         initialized = true
-        if (dirty) persistLocked()
-        evictLocked(reserveBytes = 0L)
+        if (evictLocked(reserveBytes = 0L) || dirty) persistLocked() else publishLocked()
     }
 
     fun setLimitBytes(newLimitBytes: Long) {
@@ -93,6 +114,47 @@ class StreamingMediaCache(
         entries.values.toList()
     }
 
+    fun describe(key: String, song: CachedSong) = synchronized(lock) {
+        val entry = entries[key] ?: return@synchronized
+        if (entry.song != song && song.title.isNotBlank()) {
+            entries[key] = entry.copy(song = song)
+            persistLocked()
+        }
+    }
+
+    /** Old keys carry no owner. Reuse bytes only after a fresh, authorized response proves identity. */
+    internal fun adoptValidated(key: String, trackKey: String, song: CachedSong, etag: String, length: Long): File? = synchronized(lock) {
+        ensureInitializedLocked()
+        val oldKey = keyFor(trackKey, song.quality)
+        val old = entries[oldKey] ?: return null
+        if (old.song != null || old.trackKey != trackKey || old.etag != etag || old.totalLength != length ||
+            oldKey in pins || key in pins || key in entries || key in pendingDeletes || length > limit) return null
+        val file = mediaFile(oldKey)
+        val dest = mediaFile(key)
+        if (file.length() != length || !file.renameTo(dest)) return null
+        entries.remove(oldKey)
+        entries[key] = old.copy(key = key, song = song, lastAccessedMs = System.currentTimeMillis())
+        pin(key)
+        persistLocked()
+        dest
+    }
+
+    fun pruneMissing() = synchronized(lock) {
+        ensureInitializedLocked()
+        if (entries.values.removeAll { mediaFile(it.key).length() != it.totalLength }) persistLocked()
+    }
+
+    fun removeSongs(predicate: (StreamingCacheEntry) -> Boolean) = synchronized(lock) {
+        ensureInitializedLocked()
+        val removed = entries.values.filter { it.song != null && predicate(it) }
+        for (entry in removed) {
+            entries.remove(entry.key)
+            val file = mediaFile(entry.key)
+            if ((pins[entry.key] ?: 0) > 0 || (file.exists() && !file.delete())) pendingDeletes += entry.key
+        }
+        if (removed.isNotEmpty()) persistLocked()
+    }
+
     fun pin(key: String) {
         synchronized(lock) {
             ensureInitializedLocked()
@@ -108,6 +170,7 @@ class StreamingMediaCache(
                 if (pendingDeletes.remove(key)) {
                     mediaFile(key).delete()
                 }
+                if (evictLocked(0)) persistLocked()
             } else {
                 pins[key] = count - 1
             }
@@ -115,6 +178,10 @@ class StreamingMediaCache(
     }
 
     /** Looks up a complete cached track and updates its LRU access timestamp. */
+    fun acquireComplete(key: String): StreamingCacheHit? = synchronized(lock) {
+        lookupComplete(key)?.also { pin(key) }
+    }
+
     fun lookupComplete(key: String): StreamingCacheHit? = synchronized(lock) {
         ensureInitializedLocked()
         if (key in pendingDeletes) return null
@@ -177,10 +244,11 @@ class StreamingMediaCache(
         etag: String?,
         totalLength: Long,
         sourceFile: File,
-        deleteSourceOnPromote: Boolean = true
+        deleteSourceOnPromote: Boolean = true,
+        song: CachedSong? = null
     ): File? = synchronized(lock) {
         ensureInitializedLocked()
-        if (totalLength <= 0L || limit <= 0L || totalLength > limit) {
+        if (totalLength <= 0L || limit <= 0L || totalLength > limit || (pins[key] ?: 0) > 0) {
             if (deleteSourceOnPromote) sourceFile.delete()
             return null
         }
@@ -240,7 +308,7 @@ class StreamingMediaCache(
             etag = etag,
             totalLength = totalLength,
             byteSize = totalLength,
-            lastAccessedMs = System.currentTimeMillis()
+            lastAccessedMs = System.currentTimeMillis(), song = song
         )
         persistLocked()
         dest
@@ -297,8 +365,19 @@ class StreamingMediaCache(
             ranges.size == 1 && ranges[0].first == 0L && ranges[0].last == totalLength - 1
         }
 
+        fun missingRanges(): List<LongRange> = synchronized(stagingLock) {
+            buildList {
+                var next = 0L
+                for (range in ranges) {
+                    if (next < range.first) add(next until range.first)
+                    next = range.last + 1
+                }
+                if (next < totalLength) add(next until totalLength)
+            }
+        }
+
         /** Promotes the completed staging file into the LRU cache and pins [key] until caller unpins. */
-        fun promote(etag: String?): File? {
+        fun promote(etag: String?, song: CachedSong? = null): File? {
             synchronized(stagingLock) {
                 if (closed || promoted || !isComplete()) return null
                 runCatching { raf?.fd?.sync() }
@@ -306,9 +385,9 @@ class StreamingMediaCache(
                 raf = null
                 promoted = true
             }
-            val committed = commitFile(key, trackKey, etag, totalLength, partFile, deleteSourceOnPromote = true)
-            if (committed != null) pin(key)
-            return committed
+            return synchronized(lock) {
+                commitFile(key, trackKey, etag, totalLength, partFile, song = song)?.also { pin(key) }
+            }
         }
 
         private fun addRangeLocked(start: Long, end: Long) {
@@ -385,7 +464,15 @@ class StreamingMediaCache(
         return emptyList<StreamingCacheEntry>() to false
     }
 
+    private fun publishLocked() { mutableEntries.value = entries.values.sortedByDescending { it.lastAccessedMs } }
+
     private fun persistLocked() {
+        publishLocked()
+        // Index writes are best-effort: a full disk must not prevent reads or stop playback observers.
+        try { writeIndexLocked() } catch (_: IOException) { /* Retry on the next index update. */ }
+    }
+
+    private fun writeIndexLocked() {
         cacheDirectory.mkdirs()
         val tmp = File(cacheDirectory, "index.json.tmp")
         val bak = File(cacheDirectory, "index.json.bak")

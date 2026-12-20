@@ -15,8 +15,8 @@ class BuildConfigAndWidgetStateTest {
     @Test
     fun buildConfigExposesDynamicAppVersionAndId() {
         assertEquals("com.twilightecho.android", BuildConfig.APPLICATION_ID)
-        assertEquals("1.0.1", BuildConfig.VERSION_NAME)
-        assertEquals(3, BuildConfig.VERSION_CODE)
+        assertEquals("1.0.6", BuildConfig.VERSION_NAME)
+        assertEquals(8, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -81,11 +81,22 @@ class BuildConfigAndWidgetStateTest {
             playback = CorePlaybackView(state = "paused"),
             favoriteTrackIds = emptyList()
         )
-        val ncmState = WidgetPlaybackState.fromSnapshot(ncmSnap, ncmLikedOverride = true)
+        val ncmState = WidgetPlaybackState.fromSnapshot(ncmSnap, cloudLikedOverride = true)
         assertTrue(ncmState.hasTrack)
         assertFalse(ncmState.isPlaying)
         assertTrue(ncmState.isNcmTrack)
         assertTrue(ncmState.isFavorite)
+    }
+
+    @Test fun widgetStateUsesOnlyQqAccountLikesEvenForCachedSongs() {
+        val id = "provider://qq/qq%3Ademo"
+        for (source in listOf(id, "provider://~cache/demo")) {
+            val snapshot = CoreSnapshot(epoch = "qq", sequence = 1L,
+                track = CoreTrackView(id, title = "测试", source = source), favoriteTrackIds = listOf(id))
+            assertFalse(WidgetPlaybackState.fromSnapshot(snapshot).isFavorite)
+            assertFalse(WidgetPlaybackState.fromSnapshot(snapshot, cloudLikedOverride = false).isFavorite)
+            assertTrue(WidgetPlaybackState.fromSnapshot(snapshot.copy(favoriteTrackIds = emptyList()), cloudLikedOverride = true).isFavorite)
+        }
     }
 
     @Test
@@ -105,7 +116,7 @@ class BuildConfigAndWidgetStateTest {
         )
         val overriddenFalse = WidgetPlaybackState.fromSnapshot(
             snapshot = ncmFallbackSnap,
-            ncmLikedOverride = false,
+            cloudLikedOverride = false,
             defaultTitle = "No Track",
             defaultSubtitle = "Open App"
         )
@@ -117,7 +128,7 @@ class BuildConfigAndWidgetStateTest {
 
         val fallbackToSnapshotFavorites = WidgetPlaybackState.fromSnapshot(
             snapshot = ncmFallbackSnap,
-            ncmLikedOverride = null
+            cloudLikedOverride = null
         )
         assertTrue(fallbackToSnapshotFavorites.isFavorite)
 
@@ -133,7 +144,7 @@ class BuildConfigAndWidgetStateTest {
             playback = CorePlaybackView(state = "loading"),
             favoriteTrackIds = listOf("sub-99")
         )
-        val subsonicState = WidgetPlaybackState.fromSnapshot(subsonicSnap, ncmLikedOverride = false)
+        val subsonicState = WidgetPlaybackState.fromSnapshot(subsonicSnap, cloudLikedOverride = false)
         assertFalse(subsonicState.isNcmTrack)
         assertFalse(subsonicState.isPlaying)
         assertTrue(subsonicState.isFavorite)

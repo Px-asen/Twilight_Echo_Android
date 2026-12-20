@@ -1,5 +1,7 @@
 package com.twilightecho.android.feature.player.zones
 
+import com.twilightecho.android.ui.components.*
+
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
@@ -148,7 +150,7 @@ internal fun CommandTracker.send(state: PlayerUiState, command: () -> Unit) {
 @Composable
 internal fun ZoneSheet(tag: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.statusBarsPadding().padding(top = 8.dp),
+    EchoSheet(onDismissRequest = onDismiss, modifier = Modifier.statusBarsPadding().padding(top = 8.dp),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceContainer.copy(alpha = 1f), contentColor = colors.onSurface) {
         SheetSystemBars()
@@ -201,7 +203,7 @@ internal fun SheetGroup(modifier: Modifier = Modifier, content: @Composable Colu
 }
 
 @Composable
-internal fun SheetDivider() = HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp,
+internal fun SheetDivider() = EchoDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp,
     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
 
 @Composable
@@ -223,7 +225,7 @@ private fun SheetConfirm(label: String, tracker: CommandTracker, enabled: Boolea
     Box(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         PillButton(if (tracker.sending) "正在发送…" else label, onClick, Modifier.fillMaxWidth().testTag(tag),
             enabled = enabled && !tracker.sending)
-        if (tracker.sending) CircularProgressIndicator(Modifier.align(Alignment.CenterEnd).padding(end = 18.dp).size(18.dp),
+        if (tracker.sending) EchoSpinner(Modifier.align(Alignment.CenterEnd).padding(end = 18.dp).size(18.dp),
             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f), strokeWidth = 2.dp)
     }
 }
@@ -273,7 +275,7 @@ internal fun HandoffSheet(state: PlayerUiState, actions: PlayerActions, sourceId
                         Text(option.reason ?: handoffTargetLine(option.zone), style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    RadioButton(selected, onClick = null, enabled = option.enabled,
+                    EchoRadio(selected, onClick = null, enabled = option.enabled,
                         colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary))
                 }
             }
@@ -283,7 +285,7 @@ internal fun HandoffSheet(state: PlayerUiState, actions: PlayerActions, sourceId
                 Row(Modifier.fillMaxWidth().toggleable(replace, enabled = !tracker.sending, role = Role.Checkbox) { replace = it }
                     .padding(horizontal = 14.dp, vertical = 12.dp).testTag("handoffReplace"),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Checkbox(replace, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary))
+                    EchoCheckbox(replace, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary))
                     Column(Modifier.weight(1f)) {
                         Text("替换 ${target.name} 当前的队列", style = MaterialTheme.typography.titleSmall)
                         target.track?.title?.takeIf { it.isNotBlank() }?.let {
@@ -303,7 +305,7 @@ internal fun HandoffSheet(state: PlayerUiState, actions: PlayerActions, sourceId
                         color = if (blocked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                     if (blocked) SupportingText(HANDOFF_RESUME_BLOCKED_HINT, Modifier.padding(top = 2.dp))
                 }
-                Switch(resume && !blocked, onCheckedChange = null, enabled = !blocked, colors = twilightSwitchColors())
+                EchoSwitch(resume && !blocked, onCheckedChange = null, enabled = !blocked, colors = twilightSwitchColors())
             }
         }
         SheetFailure(tracker)
@@ -341,7 +343,7 @@ internal fun GroupCreateSheet(state: PlayerUiState, actions: PlayerActions, onDi
     val tracker = rememberCommandTracker(state, onDismiss)
     ZoneSheet("groupCreateSheet", onDismiss) {
         SheetTitle("建立同步组", "选择 2–4 个声区，采用其中一份队列。编组后暂停待播，各自原队列保留。")
-        OutlinedTextField(name, { name = it.take(MAX_GROUP_NAME_LENGTH) }, Modifier.fillMaxWidth().testTag("groupName"),
+        EchoTextField(name, { name = it.take(MAX_GROUP_NAME_LENGTH) }, Modifier.fillMaxWidth().testTag("groupName"),
             label = { Text("组名") }, singleLine = true, enabled = !tracker.sending, colors = twilightFieldColors(),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), shape = RoundedCornerShape(14.dp))
         SheetSection("成员 · 已选 ${selected.size}/$MAX_GROUP_MEMBERS")
@@ -356,7 +358,7 @@ internal fun GroupCreateSheet(state: PlayerUiState, actions: PlayerActions, onDi
                             selected = next.selected; sourceId = next.sourceId
                         }.heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp).testTag("groupMember-${zone.id}"),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Checkbox(checked, onCheckedChange = null, enabled = !full,
+                        EchoCheckbox(checked, onCheckedChange = null, enabled = !full,
                             colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary))
                         ZoneThumb(zone)
                         // The readiness chip shares the name's line so the output keeps the full width.
@@ -391,7 +393,7 @@ internal fun GroupCreateSheet(state: PlayerUiState, actions: PlayerActions, onDi
                 Row(Modifier.fillMaxWidth().selectable(chosen, enabled = !tracker.sending, role = Role.RadioButton) { sourceId = zone.id }
                     .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp).testTag("groupSource-${zone.id}"),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RadioButton(chosen, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary))
+                    EchoRadio(chosen, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary))
                     Column(Modifier.weight(1f)) {
                         Text("${zone.name} 的队列", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         zone.track?.title?.takeIf { it.isNotBlank() }?.let {
@@ -426,7 +428,7 @@ private fun DelaySlider(value: Double, enabled: Boolean, tag: String, onChange: 
             Text(formatDelayMs(value), style = MaterialTheme.typography.labelLarge,
                 color = if (value > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Slider(value.toFloat(), { onChange(it.toDouble()) }, Modifier.fillMaxWidth().heightIn(min = 40.dp).testTag(tag)
+        EchoSlider(value.toFloat(), { onChange(it.toDouble()) }, Modifier.fillMaxWidth().heightIn(min = 40.dp).testTag(tag)
             .semantics { contentDescription = "下游延迟" }, enabled = enabled,
             valueRange = 0f..MAX_DOWNSTREAM_DELAY_MS.toFloat(), colors = twilightSliderColors())
     }
@@ -439,7 +441,7 @@ private fun DelaySlider(value: Double, enabled: Boolean, tag: String, onChange: 
 internal fun UngroupDialog(state: PlayerUiState, group: DesktopSyncGroup, actions: PlayerActions, onDismiss: () -> Unit,
     onDone: () -> Unit) {
     val tracker = rememberCommandTracker(state, onDone)
-    AlertDialog(onDismissRequest = { if (!tracker.sending) onDismiss() },
+    EchoDialog(onDismissRequest = { if (!tracker.sending) onDismiss() },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(28.dp),
         modifier = Modifier.testTag("ungroupDialog"),
         title = { Text("解除 ${group.name}？") },
@@ -450,13 +452,13 @@ internal fun UngroupDialog(state: PlayerUiState, group: DesktopSyncGroup, action
             }
         },
         confirmButton = {
-            TextButton(onClick = { tracker.send(state) { actions.desktopRemoveGroup(group) } },
+            EchoTextButton(onClick = { tracker.send(state) { actions.desktopRemoveGroup(group) } },
                 enabled = !tracker.sending && !state.desktopAudioBusy && state.desktopAudio != null,
                 modifier = Modifier.testTag("ungroupConfirm")) {
                 Text(if (tracker.sending) "正在解除…" else "停止并解除", color = MaterialTheme.colorScheme.error)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !tracker.sending) { Text("取消") } })
+        dismissButton = { EchoTextButton(onClick = onDismiss, enabled = !tracker.sending) { Text("取消") } })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -480,7 +482,7 @@ internal fun ZoneDspSheet(state: PlayerUiState, actions: PlayerActions, zoneId: 
             return@ZoneSheet
         }
         val processing = audio.dsp.processing
-        TextButton({ actions.openDesktopDspLibrary(zoneId, subject) }, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("openDspLibrary")) {
+        EchoTextButton({ actions.openDesktopDspLibrary(zoneId, subject) }, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("openDspLibrary")) {
             Text("管理资料与插件")
         }
         val direct = processing.processingFlag("directMode")
@@ -533,7 +535,7 @@ internal fun ZoneDspSheet(state: PlayerUiState, actions: PlayerActions, zoneId: 
                             pendingScene = scene
                         }.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp).testTag("dspScene-${scene.id}"),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        RadioButton(active, onClick = null, enabled = scene.enabled,
+                        EchoRadio(active, onClick = null, enabled = scene.enabled,
                             colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary))
                         Text(scene.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -543,23 +545,23 @@ internal fun ZoneDspSheet(state: PlayerUiState, actions: PlayerActions, zoneId: 
                     }
                 }
             }
-            TextButton(onClick = { automaticScene = true }, enabled = !busy, modifier = Modifier.testTag("dspSceneAuto")) {
+            EchoTextButton(onClick = { automaticScene = true }, enabled = !busy, modifier = Modifier.testTag("dspSceneAuto")) {
                 Text("恢复自动场景")
             }
         }
         state.desktopAudioError?.let { ZoneErrorNote(it) }
     }
-    if (pendingScene != null || automaticScene) AlertDialog(
+    if (pendingScene != null || automaticScene) EchoDialog(
         onDismissRequest = { pendingScene = null; automaticScene = false },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(28.dp),
         modifier = Modifier.testTag("dspSceneDialog"),
         title = { Text(pendingScene?.let { "应用 ${it.name}？" } ?: "恢复自动场景？") },
         text = { Text("由电脑 Core 处理；若 DSD 与此场景不兼容，允许转换为 PCM。", style = MaterialTheme.typography.bodyLarge) },
         confirmButton = {
-            TextButton(onClick = { actions.desktopScene(pendingScene?.id); pendingScene = null; automaticScene = false },
+            EchoTextButton(onClick = { actions.desktopScene(pendingScene?.id); pendingScene = null; automaticScene = false },
                 enabled = !busy) { Text("应用并允许 PCM") }
         },
-        dismissButton = { TextButton(onClick = { pendingScene = null; automaticScene = false }) { Text("取消") } })
+        dismissButton = { EchoTextButton(onClick = { pendingScene = null; automaticScene = false }) { Text("取消") } })
 }
 
 private fun frequencyLabel(hz: Double): String = when {
@@ -578,7 +580,7 @@ private fun DspSwitch(title: String, subtitle: String, checked: Boolean, enabled
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             SupportingText(subtitle, Modifier.padding(top = 2.dp), maxLines = 2)
         }
-        Switch(checked, onCheckedChange = null, enabled = enabled, colors = twilightSwitchColors())
+        EchoSwitch(checked, onCheckedChange = null, enabled = enabled, colors = twilightSwitchColors())
     }
 }
 
@@ -593,7 +595,7 @@ private fun DbSlider(label: String, value: Double, range: ClosedFloatingPointRan
             Text(String.format(Locale.ROOT, "%+.1f dB", draft), style = MaterialTheme.typography.labelLarge,
                 color = if (draft == 0f) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
         }
-        Slider(draft, { draft = it }, Modifier.fillMaxWidth().heightIn(min = 40.dp).testTag(tag)
+        EchoSlider(draft, { draft = it }, Modifier.fillMaxWidth().heightIn(min = 40.dp).testTag(tag)
             .semantics { contentDescription = label }, enabled = enabled, valueRange = range,
             onValueChangeFinished = { onCommit((draft * 10).roundToInt() / 10.0) }, colors = twilightSliderColors())
     }
@@ -603,7 +605,7 @@ private fun DbSlider(label: String, value: Double, range: ClosedFloatingPointRan
 internal fun LoadingRow(label: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary,
+        EchoSpinner(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary,
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
         SupportingText(label)
     }

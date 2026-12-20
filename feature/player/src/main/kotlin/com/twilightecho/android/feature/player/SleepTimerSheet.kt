@@ -1,5 +1,7 @@
 package com.twilightecho.android.feature.player
 
+import com.twilightecho.android.ui.components.*
+
 import android.app.AlarmManager
 import android.app.TimePickerDialog
 import android.content.Intent
@@ -73,7 +75,7 @@ internal fun SleepTimerSheet(state: PlayerUiState, actions: PlayerActions) {
     val now = ZonedDateTime.now()
     val end = nextSleepTime(hour, minute, now)
     val endLabel = (if (end.toLocalDate() == now.toLocalDate()) "今天 " else "明天 ") + end.format(DateTimeFormatter.ofPattern("HH:mm"))
-    ModalBottomSheet(onDismissRequest = { actions.sleepTimerOpen(false) },
+    EchoSheet(onDismissRequest = { actions.sleepTimerOpen(false) },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 1f),
         contentColor = MaterialTheme.colorScheme.onSurface) {
@@ -93,7 +95,7 @@ internal fun SleepTimerSheet(state: PlayerUiState, actions: PlayerActions) {
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(sleepTimerLabel(timer), Modifier.weight(1f).testTag("sleepTimerStatus"), style = MaterialTheme.typography.titleMedium)
-                        TextButton(actions.cancelSleepTimer, enabled = !state.sleepTimerBusy, modifier = Modifier.testTag("cancelSleepTimer")) { Text("取消") }
+                        EchoTextButton(actions.cancelSleepTimer, enabled = !state.sleepTimerBusy, modifier = Modifier.testTag("cancelSleepTimer")) { Text("取消") }
                     }
                 }
             }
@@ -104,16 +106,16 @@ internal fun SleepTimerSheet(state: PlayerUiState, actions: PlayerActions) {
             if (!atTime) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(15, 30, 45, 60, 90).forEach { value ->
-                        FilterChip(minutes == value.toString(), { minutes = value.toString() },
+                        EchoFilterChip(minutes == value.toString(), { minutes = value.toString() },
                             label = { Text("$value 分钟") }, modifier = Modifier.testTag("sleepPreset$value"))
                     }
                 }
-                OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(3) }, label = { Text("自定义时长") },
+                EchoTextField(minutes, { minutes = it.filter(Char::isDigit).take(3) }, label = { Text("自定义时长") },
                     suffix = { Text("分钟") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true, isError = validMinutes == null,
                     supportingText = { Text("1–720 分钟") }, modifier = Modifier.fillMaxWidth().testTag("sleepMinutes"))
             } else {
-                OutlinedButton({ TimePickerDialog(context, { _, h, m -> hour = h; minute = m }, hour, minute, true).show() },
+                EchoQuietButton({ TimePickerDialog(context, { _, h, m -> hour = h; minute = m }, hour, minute, true).show() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).testTag("sleepTimePicker")) {
                     Text(endLabel, style = MaterialTheme.typography.headlineSmall)
                 }
@@ -123,12 +125,12 @@ internal fun SleepTimerSheet(state: PlayerUiState, actions: PlayerActions) {
                     Text("播完本曲再暂停", style = MaterialTheme.typography.titleMedium)
                     Text("到时等待正在播放的歌曲结束", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(finishTrack, { finishTrack = it }, modifier = Modifier.testTag("sleepFinishTrack"))
+                EchoSwitch(finishTrack, { finishTrack = it }, modifier = Modifier.testTag("sleepFinishTrack"))
             }
             if (!exactAllowed) Text("开启“闹钟与提醒”后，锁屏也能准时暂停。", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             state.sleepTimerError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("sleepTimerError")) }
-            Button(onClick = {
+            EchoButton(onClick = {
                 if (!allowed() && Build.VERSION.SDK_INT >= 31) {
                     context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")))
                 } else if (atTime) actions.startSleepAtTime(hour, minute, finishTrack)

@@ -6,6 +6,10 @@ import com.twilightecho.android.coreclient.CoreLyricLine
 import com.twilightecho.android.coreclient.CoreLyricsView
 import com.twilightecho.android.coreclient.CoreResult
 import com.twilightecho.android.coreclient.CoreTrackView
+import com.twilightecho.android.plugins.ProviderLyrics
+import com.twilightecho.android.playbackhost.canImportOver
+import com.twilightecho.android.playbackhost.ncmLyricsForImport
+import com.twilightecho.android.playbackhost.serializeLyricsViewToLrc
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
@@ -171,5 +175,17 @@ class PlayerProgressTest {
         }
         val originalOnly = Json.parseToJsonElement("""{"mobileLrc":"$original","translatedLyrics":null}""")
         assertNull(ncmLyricsForImport(originalOnly, cached))
+    }
+
+    @Test fun providerTranslationsBackfillOnlyMatchingOriginalOnlyLyrics() {
+        val line = CoreLyricLine(1250L, "First line")
+        val cached = CoreLyricsView("provider://qqmusic/song", source = "imported", lines = listOf(line))
+        val lyrics = ProviderLyrics("[00:01.250]First line", "[00:01.250]第一句")
+        assertTrue(lyrics.canImportOver(null))
+        assertTrue(lyrics.canImportOver(cached))
+        assertFalse(lyrics.canImportOver(cached.copy(lines = listOf(line.copy(text = "Custom lyrics")))))
+        assertFalse(lyrics.canImportOver(cached.copy(lines = listOf(line.copy(timeMs = 1300L)))))
+        assertFalse(lyrics.canImportOver(cached.copy(lines = listOf(line.copy(translation = "User translation")))))
+        assertFalse(lyrics.copy(translation = null).canImportOver(cached))
     }
 }

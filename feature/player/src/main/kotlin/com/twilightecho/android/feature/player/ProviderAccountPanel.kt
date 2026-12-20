@@ -72,12 +72,12 @@ internal fun ProviderAccountPanel(state: ProviderPageState, presenter: PluginPre
                                 onConfirm = { startQr -> presenter.acceptDisclaimer(startQr = startQr) }
                             )
                         } else if (authType == "settings" && "loginWithServer" in provider.methods) {
-                            OutlinedTextField(address, { address = it }, label = { Text("服务器地址") }, placeholder = { Text("http://192.168.1.2:4533") },
+                            EchoTextField(address, { address = it }, label = { Text("服务器地址") }, placeholder = { Text("http://192.168.1.2:4533") },
                                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                                 shape = RoundedCornerShape(16.dp), colors = twilightFieldColors(), modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(username, { username = it }, label = { Text("用户名") }, singleLine = true,
+                            EchoTextField(username, { username = it }, label = { Text("用户名") }, singleLine = true,
                                 shape = RoundedCornerShape(16.dp), colors = twilightFieldColors(), modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(password, { password = it }, label = { Text("密码") }, singleLine = true,
+                            EchoTextField(password, { password = it }, label = { Text("密码") }, singleLine = true,
                                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                 shape = RoundedCornerShape(16.dp), colors = twilightFieldColors(), modifier = Modifier.fillMaxWidth())
                             SupportingText("插件只获准访问这台服务器，局域网和 HTTP 地址也可以。")
@@ -134,7 +134,7 @@ private fun ProviderDisclaimerStep(
                 .testTag("providerDisclaimerAgree"),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Checkbox(checked = agreed, onCheckedChange = null, enabled = !busy)
+            EchoCheckbox(checked = agreed, onCheckedChange = null, enabled = !busy)
             Text(
                 disclaimer.acceptLabel,
                 Modifier.padding(start = 10.dp),
@@ -149,7 +149,7 @@ private fun ProviderDisclaimerStep(
             enabled = agreed && !busy
         )
         if (showSkipQr) {
-            TextButton(
+            EchoTextButton(
                 onClick = { onConfirm(false) },
                 enabled = agreed && !busy,
                 modifier = Modifier.align(Alignment.CenterHorizontally).testTag("providerDisclaimerOnly")
@@ -199,7 +199,7 @@ private fun ProviderPanelCard(panel: ProviderPanel, open: ProviderPanelState?, b
                     Text(panel.title.ifBlank { "插件设置" }, style = MaterialTheme.typography.titleMedium)
                     panel.description?.takeIf { it.isNotBlank() }?.let { SupportingText(it, Modifier.padding(top = 2.dp), maxLines = 3) }
                 }
-                if (open != null) TextButton(onClick = { presenter.closePanel() }) { Text("收起") }
+                if (open != null) EchoTextButton(onClick = { presenter.closePanel() }) { Text("收起") }
                 else Icon(TwilightIcons.ArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             AnimatedVisibility(
@@ -235,20 +235,20 @@ private fun ProviderFormField(field: ProviderField, value: String, enabled: Bool
     when (field.type) {
         "toggle" -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(value == "true", { onChange(it.toString()) }, enabled = enabled && !field.readonly)
+            EchoSwitch(value == "true", { onChange(it.toString()) }, enabled = enabled && !field.readonly)
         }
         "select" -> Box(Modifier.fillMaxWidth()) {
             var menu by remember { mutableStateOf(false) }
-            OutlinedTextField(field.options.firstOrNull { it.second == value }?.first ?: "请选择", {}, readOnly = true, label = { Text(label) },
+            EchoTextField(field.options.firstOrNull { it.second == value }?.first ?: "请选择", {}, readOnly = true, label = { Text(label) },
                 trailingIcon = { Icon(TwilightIcons.ChevronDown, null) }, singleLine = true, shape = RoundedCornerShape(16.dp),
                 colors = twilightFieldColors(), modifier = Modifier.fillMaxWidth())
             // A read-only text field still takes the tap; this layer opens the choices instead.
             Box(Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)).clickable(enabled = enabled && !field.readonly) { menu = true })
-            DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            EchoMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 field.options.forEach { (text, choice) -> DropdownMenuItem(text = { Text(text) }, onClick = { onChange(choice); menu = false }) }
             }
         }
-        else -> OutlinedTextField(value, onChange, label = { Text(label) }, placeholder = if (field.placeholder.isBlank()) null else ({ Text(field.placeholder) }),
+        else -> EchoTextField(value, onChange, label = { Text(label) }, placeholder = if (field.placeholder.isBlank()) null else ({ Text(field.placeholder) }),
             singleLine = true, readOnly = field.readonly, enabled = enabled || field.readonly,
             visualTransformation = if (field.type == "password") PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(keyboardType = when (field.type) { "password" -> KeyboardType.Password; "url" -> KeyboardType.Uri; else -> KeyboardType.Text }),

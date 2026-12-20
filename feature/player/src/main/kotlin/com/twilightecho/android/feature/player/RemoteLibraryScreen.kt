@@ -92,7 +92,7 @@ internal fun LibraryPlaybackHeader(state: PlayerUiState, actions: PlayerActions)
         }
     }
     if (target != null) {
-        TextButton(onClick = { actions.desktopAudioOpen(true) }, enabled = target.connected,
+        EchoTextButton(onClick = { actions.desktopAudioOpen(true) }, enabled = target.connected,
             modifier = Modifier.padding(horizontal = 12.dp).testTag("desktopAudio")) {
             Text("电脑输出 · DSP · 信号链")
         }
@@ -126,11 +126,11 @@ internal fun LibraryPageControls(offset: Int, count: Int, total: Int, busy: Bool
     page: (Int) -> Unit) {
     if (offset == 0 && count >= total) return
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { page((offset - 100).coerceAtLeast(0)) }, enabled = offset > 0 && !busy) { Text("上一页") }
+        EchoTextButton(onClick = { page((offset - 100).coerceAtLeast(0)) }, enabled = offset > 0 && !busy) { Text("上一页") }
         Text("${if (count == 0) 0 else offset + 1}–${offset + count} / $total", Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        TextButton(onClick = { page(offset + count) }, enabled = count > 0 && offset + count < total && !busy) { Text("下一页") }
+        EchoTextButton(onClick = { page(offset + count) }, enabled = count > 0 && offset + count < total && !busy) { Text("下一页") }
     }
 }
 
@@ -155,7 +155,7 @@ internal fun RemoteCatalogScreen(state: PlayerUiState, actions: PlayerActions, m
             page?.let { item { LibraryPageControls(it.offset, it.items.size, it.total, data.loading, actions.catalogPage) } }
         }
     }
-    if (data.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+    if (data.loading) EchoProgressLine(Modifier.fillMaxWidth().align(Alignment.TopCenter))
     }
 }
 
@@ -199,7 +199,7 @@ private fun RemoteEntityScreen(state: PlayerUiState, actions: PlayerActions, mod
     val listState = rememberLazyListState()
     LaunchedEffect(entity.id, data.sources?.offset ?: 0) { listState.scrollToItem(0) }
     // Each artist or album page recolors itself from its own portrait or cover.
-    TwilightEchoTheme(seed = artwork.seedColor ?: LocalTwilightAccents.current.seed) {
+    CoverTheme(artwork) {
     AmbientBackground(modifier) {
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().testTag("desktopEntity"), state = listState,
@@ -217,12 +217,12 @@ private fun RemoteEntityScreen(state: PlayerUiState, actions: PlayerActions, mod
         }
         item {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                FilledTonalButton(onClick = { actions.entityEditor.open(entity) },
+                EchoTonalButton(onClick = { actions.entityEditor.open(entity) },
                     enabled = (state.librarySource as? LibrarySource.Desktop)?.connected == true,
                     modifier = Modifier.testTag("desktopEntityManage")) { Text("整理资料与个人偏好") }
                 data.detailError?.let {
                     Text(it, color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = { actions.openEntity(entity) }) { Text("重新读取资料") }
+                    EchoTextButton(onClick = { actions.openEntity(entity) }) { Text("重新读取资料") }
                 }
                 val intro = metadata?.introduction
                 if (!artist && intro != null) IntroductionCard("关于这张专辑", intro)
@@ -265,7 +265,7 @@ private fun RemoteEntityScreen(state: PlayerUiState, actions: PlayerActions, mod
         }
         item { data.sources?.let { LibraryPageControls(it.offset, it.items.size, it.total, data.detailLoading, actions.sourcePage) } }
     }
-    if (data.detailLoading || data.albumsLoading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+    if (data.detailLoading || data.albumsLoading) EchoProgressLine(Modifier.fillMaxWidth().align(Alignment.TopCenter))
     }
     }
     }
@@ -281,28 +281,22 @@ private fun EntityHero(entity: CatalogEntity, name: String, facts: List<Metadata
         facts.firstOrNull { it.field == "firstReleaseDate" }?.value?.take(4)?.takeIf { it.length == 4 }
             ?.let { "$it 年" },
         facts.firstOrNull { it.field == "country" }?.value?.let(::countryLabel))
-    Column(Modifier.fillMaxWidth().padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            GlassIconButton(TwilightIcons.ArrowBack, "返回电脑曲库", onBack)
-        }
-        val artShape = RoundedCornerShape(18.dp)
-        val artModifier = Modifier.fillMaxWidth(0.62f).aspectRatio(1f)
-        ArtworkImage(artwork, Modifier.padding(top = 4.dp).then(artModifier)
-            .shadow(28.dp, artShape, ambientColor = Color.Black, spotColor = Color.Black).clip(artShape)
-            .testTag("desktopMetadataArtwork"), ContentScale.Crop, name)
-        Text(name, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-            textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 22.dp, bottom = 4.dp))
-        if (entity.artist.isNotBlank()) Text(entity.artist, style = MaterialTheme.typography.titleMedium,
-            color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+        EchoTopBar(onBack, "返回电脑曲库")
+        EchoCollectionStage(
+            kind = when (entity.kind) { "artist" -> "电脑上的艺人"; "recording" -> "电脑上的歌曲"; else -> "电脑上的专辑" },
+            title = name,
+            meta = (listOf(entity.artist) + details).filter { it.isNotBlank() }.joinToString(" · "),
+            artwork = artwork,
+            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp),
+            placeholderIcon = if (entity.kind == "artist") TwilightIcons.ArtistMic else TwilightIcons.AlbumDisc,
+            artworkTag = "desktopMetadataArtwork"
+        )
         description?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 32.dp, vertical = 2.dp)) }
-        if (details.isNotEmpty()) SupportingText(details.joinToString(" · "),
-            Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp), maxLines = 1)
+            maxLines = 3, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)) }
         artworkAttribution?.let { Text(attributionLine(it, "图片"), style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 10.dp, start = 24.dp, end = 24.dp)) }
+            color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, start = 24.dp, end = 24.dp)) }
     }
 }
 
@@ -323,7 +317,7 @@ private fun IntroductionCard(title: String, intro: MetadataIntroduction) {
             Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(intro.attribution?.let { attributionLine(it, "资料") }.orEmpty(), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                if (overflows || expanded) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "展开全文") }
+                if (overflows || expanded) EchoTextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "展开全文") }
             }
         }
     }
@@ -334,7 +328,7 @@ private fun FactTable(facts: List<MetadataFact>) {
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
             facts.forEachIndexed { index, fact ->
-                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                if (index > 0) EchoDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                     Text(factLabel(fact.field), style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(88.dp))
@@ -392,7 +386,7 @@ private fun SourceRow(number: Int, source: CatalogSource, revision: Long, enable
         var menuOpen by remember(source.id) { mutableStateOf(false) }
         Box {
             IconButton(onClick = { menuOpen = true }) { Icon(TwilightIcons.More, "整理 ${source.track.title}", Modifier.size(20.dp)) }
-            DropdownMenu(menuOpen, { menuOpen = false }) {
+            EchoMenu(menuOpen, { menuOpen = false }) {
                 DropdownMenuItem(text = { Text("播放到声区…") }, enabled = source.availability != "missing" && playTo != null,
                     onClick = { menuOpen = false; playTo?.invoke() })
                 DropdownMenuItem(text = { Text("整理这首歌曲") }, onClick = { menuOpen = false; manage() })

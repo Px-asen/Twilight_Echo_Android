@@ -251,7 +251,7 @@ class NativePlayerSmokeTest {
         rule.onNodeWithText("创建", substring = false).performClick()
         rule.waitUntil(10000) { host.primaryCoreClient.snapshot.value!!.playlists.any { it.name == playlistName } }
         rule.onNodeWithText(playlistName, substring = false).performClick()
-        rule.onNodeWithText("加入当前歌曲").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("加入当前歌曲").performClick()
         rule.waitUntil(10000) { host.primaryCoreClient.snapshot.value!!.playlists
             .first { it.name == playlistName }.trackIds == listOf(track.id) }
         rule.onNodeWithText("播放全部").performScrollTo().performClick()

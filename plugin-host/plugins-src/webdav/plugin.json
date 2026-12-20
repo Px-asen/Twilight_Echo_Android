@@ -1,8 +1,8 @@
 {
   "id": "com.twilightecho.provider.webdav",
   "name": "WebDAV",
-  "version": "1.0.0",
-  "description": "连接 WebDAV 服务器浏览音乐文件夹，支持目录浏览、搜索、无损串流与同目录 .lrc 歌词。",
+  "version": "1.0.1",
+  "description": "连接 WebDAV 服务器浏览音乐文件夹，支持搜索、无损串流及同目录 .lrc 原文与 .translated.lrc 译文。",
   "author": "Twilight Echo",
   "license": "Apache-2.0",
   "type": [

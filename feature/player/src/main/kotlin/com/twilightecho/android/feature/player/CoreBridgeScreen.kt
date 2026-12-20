@@ -170,12 +170,12 @@ internal fun DesktopDeviceCard(device: DesktopCoreDevice, connected: Boolean, bu
             SupportingText(status, Modifier.padding(top = 2.dp), maxLines = 1)
         }
         if (!connected) PillButton(if (device.trusted) "重连" else "连接", onConnect, enabled = !busy, tonal = device.trusted)
-        if (onForget != null) TextButton({ confirmForget = true }, enabled = !busy,
+        if (onForget != null) EchoTextButton({ confirmForget = true }, enabled = !busy,
             modifier = Modifier.testTag("forgetDesktop-${device.id}")) { Text("忘记") }
     }
-    if (confirmForget && onForget != null) AlertDialog(onDismissRequest = { confirmForget = false },
+    if (confirmForget && onForget != null) EchoDialog(onDismissRequest = { confirmForget = false },
         title = { Text("忘记 ${device.name}？") },
         text = { Text("手机将删除这台电脑的授权和已缓存的歌曲，并断开与它的连接。之后再次连接需要在电脑上重新确认。") },
-        confirmButton = { TextButton({ confirmForget = false; onForget() }, Modifier.testTag("confirmForgetDesktop")) { Text("忘记此电脑") } },
-        dismissButton = { TextButton({ confirmForget = false }) { Text("取消") } })
+        confirmButton = { EchoTextButton({ confirmForget = false; onForget() }, Modifier.testTag("confirmForgetDesktop")) { Text("忘记此电脑") } },
+        dismissButton = { EchoTextButton({ confirmForget = false }) { Text("取消") } })
 }

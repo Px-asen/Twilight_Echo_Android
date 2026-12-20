@@ -11,9 +11,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import kotlin.math.roundToInt
+
+/** Fractions of the upright image, independent of the preview's sampling factor. */
+data class ImageCrop(val left: Float, val top: Float, val width: Float, val height: Float) {
+    internal fun extract(source: Bitmap): Bitmap {
+        val w = (width * source.width).roundToInt().coerceIn(1, source.width)
+        val h = (height * source.height).roundToInt().coerceIn(1, source.height)
+        val x = (left * source.width).roundToInt().coerceIn(0, source.width - w)
+        val y = (top * source.height).roundToInt().coerceIn(0, source.height - h)
+        return Bitmap.createBitmap(source, x, y, w, h)
+    }
+}
+
+suspend fun ContentResolver.loadCropPreview(uri: String): Bitmap = withContext(Dispatchers.IO) {
+    readOrientedImage(Uri.parse(uri), 1280)
+}
 
 /** Backgrounds and personal library artwork share decoding, EXIF orientation and bitmap ownership. */
-internal fun ContentResolver.readOrientedImage(uri: Uri, decodeEdge: Int): Bitmap {
+internal fun ContentResolver.readOrientedImage(uri: Uri, decodeEdge: Int, crop: ImageCrop? = null): Bitmap {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     require(bounds.outWidth > 0 && bounds.outHeight > 0) { "请选择可读取的图片" }
@@ -41,14 +57,17 @@ internal fun ContentResolver.readOrientedImage(uri: Uri, decodeEdge: Int): Bitma
         }
         val upright = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         if (upright !== bitmap) bitmap.recycle()
-        return upright
+        if (crop == null) return upright
+        val result = crop.extract(upright)
+        if (result !== upright) upright.recycle()
+        return result
     } catch (error: Exception) { bitmap.recycle(); throw error }
 }
 
 /** User-selected artwork only; no provider images or local source files leave the phone. */
 class PersonalArtworkImporter(private val resolver: ContentResolver) {
-    suspend fun dataUrl(uri: String): String = withContext(Dispatchers.IO) {
-        var bitmap = resolver.readOrientedImage(Uri.parse(uri), 3072)
+    suspend fun dataUrl(uri: String, crop: ImageCrop? = null): String = withContext(Dispatchers.IO) {
+        var bitmap = resolver.readOrientedImage(Uri.parse(uri), 3072, crop)
         try {
             var edge = minOf(1536, maxOf(bitmap.width, bitmap.height))
             var bytes: ByteArray

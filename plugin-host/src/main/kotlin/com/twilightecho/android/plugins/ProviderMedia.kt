@@ -56,7 +56,7 @@ private val resolver = Executors.newFixedThreadPool(2) { task -> Thread(task, "T
  * Random access to a v2 provider's audio. A server that honours Range is read in 256 KiB windows and must keep its
  * length and strong ETag; one that ignores Range is copied once into a private spool file while playback reads it.
  * When [streamingCache] is provided, completed HTTP 206 and HTTP 200 streams promote into the bounded LRU cache
- * and subsequent opens validate strong ETag + length (serving directly from cache when offline or metered-blocked).
+ * and scoped platform hits play locally. Private server streams retain their ETag + length validation.
  * An expired signed URL (401/403/410) is resolved again, once per read.
  */
 internal class ProviderMediaReader(
@@ -66,7 +66,9 @@ internal class ProviderMediaReader(
     private val streamingCache: StreamingMediaCache? = null,
     private val cacheKey: String? = null,
     private val trackKey: String? = null,
-    private val authorize: () -> Unit = {}
+    private val authorize: () -> Unit = {},
+    private val online: OnlinePlayback? = null,
+    private val cacheOnly: Boolean = false
 ) : ProviderMediaHandle {
     private val closed = AtomicBoolean(false)
     private val call = AtomicReference<Call?>()
@@ -81,6 +83,20 @@ internal class ProviderMediaReader(
     private var cachedRaf: RandomAccessFile? = null
     private var pinnedKey: String? = null
     @Volatile private var spool: Spool? = null
+    private var cacheFailed = false
+    private var consistentVersion = true
+
+    init { online?.takePartial = ::detachPartial }
+
+    @Synchronized private fun detachPartial(): PartialAudio? {
+        val part = staging ?: return null
+        staging = null
+        cacheFailed = true
+        val version = etag
+        val target = playback
+        if (!consistentVersion || version == null || target == null) { part.close(); return null }
+        return PartialAudio(part, version) { range, observer -> open(target, range, observer) }
+    }
 
     /** -1 while a spooled stream without Content-Length is still downloading. */
     @Synchronized override fun size(): Long { started(); return spool?.size() ?: length }
@@ -130,21 +146,25 @@ internal class ProviderMediaReader(
         val diskCache = streamingCache
         val key = cacheKey
         if (diskCache != null && key != null) {
-            val hit = diskCache.lookupComplete(key)
+            if (online != null && !online.allowed()) throw IOException("音源账号已切换或插件已停用")
+            val hit = try { diskCache.acquireComplete(key) } catch (_: IOException) { null }
             if (hit != null) {
-                diskCache.pin(key)
                 pinnedKey = key
-                if (validateCachedHit(hit)) {
-                    cachedFile = hit.file
-                    cachedRaf = RandomAccessFile(hit.file, "r")
-                    length = hit.entry.totalLength
-                    etag = hit.entry.etag
-                    return
+                if (cacheOnly || online != null || validateCachedHit(hit)) {
+                    val local = try { RandomAccessFile(hit.file, "r") } catch (_: IOException) { null }
+                    if (local != null) {
+                        cachedFile = hit.file
+                        cachedRaf = local
+                        length = hit.entry.totalLength
+                        etag = hit.entry.etag
+                        return
+                    }
                 }
                 unpinCache()
                 diskCache.invalidate(key)
             }
         }
+        if (cacheOnly) throw IOException("缓存已清理，请重新在线播放")
         fetch(0)
     }
 
@@ -231,6 +251,7 @@ internal class ProviderMediaReader(
         if (length >= 0 && total != length) throw IOException("音频文件已变化，请重新播放")
         // Weak validators and Last-Modified differ between CDN edges; a strong ETag names the bytes.
         val tag = response.header("ETag")?.takeUnless { it.startsWith("W/") }
+        if (tag.isNullOrBlank()) consistentVersion = false
         if (etag != null && tag != null && tag != etag) throw IOException("音频文件版本已变化，请重新播放")
         val bytes = ByteArray(minOf(last - first + 1, WINDOW.toLong()).toInt()); var read = 0
         response.body!!.byteStream().use { stream ->
@@ -243,20 +264,34 @@ internal class ProviderMediaReader(
         length = total; etag = etag ?: tag; cacheStart = position; cache = bytes
         val diskCache = streamingCache
         val key = cacheKey
-        if (diskCache != null && key != null && total > 0L) {
+        if (diskCache != null && key != null && total > 0L && !cacheFailed && online?.allowed() != false) try {
+            if (online != null && trackKey != null && position == 0L && staging == null && !tag.isNullOrBlank()) {
+                diskCache.adoptValidated(key, trackKey, online.song, tag, total)?.let { file ->
+                    pinnedKey = key
+                    cachedRaf = RandomAccessFile(file, "r")
+                    cachedFile = file
+                    return
+                }
+            }
             val activeStaging = staging ?: diskCache.openStaging(key, trackKey ?: key, total)?.also { staging = it }
             if (activeStaging != null) {
                 activeStaging.writeRange(position, bytes)
                 if (activeStaging.isComplete()) {
                     staging = null
-                    val promoted = activeStaging.promote(etag)
+                    val promoted = activeStaging.promote(etag, online?.song)
                     if (promoted != null) {
                         pinnedKey = key
-                        cachedFile = promoted
                         cachedRaf = RandomAccessFile(promoted, "r")
+                        cachedFile = promoted
                     }
                 }
             }
+        } catch (_: IOException) {
+            // A full disk must not turn a successfully received playback window into a stream failure.
+            runCatching { staging?.close() }
+            staging = null
+            cacheFailed = true
+            unpinCache()
         }
     }
 
@@ -278,7 +313,10 @@ internal class ProviderMediaReader(
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         resolving.getAndSet(null)?.cancel(true); call.getAndSet(null)?.cancel(); spool?.close()
-        runCatching { staging?.close() }; staging = null
+        val handoff = online?.onClose
+        if (handoff != null) handoff(online) else {
+            runCatching { staging?.close() }; staging = null
+        }
         runCatching { cachedRaf?.close() }; cachedRaf = null; cachedFile = null
         unpinCache()
     }
@@ -295,7 +333,7 @@ internal class ProviderMediaReader(
     /** A body downloaded in the background; reads wait for the bytes they need. */
     private inner class Spool(private val response: Response) {
         private val file = File.createTempFile("stream-", ".spool", spoolDirectory.apply { mkdirs() })
-        private var data = RandomAccessFile(file, "rw")
+        private val data = RandomAccessFile(file, "rw")
         private val declared = response.body!!.contentLength()
         private val responseEtag = response.header("ETag")?.takeUnless { it.startsWith("W/") }
         private val lock = ReentrantLock()
@@ -303,7 +341,6 @@ internal class ProviderMediaReader(
         private var written = 0L
         private var done = false
         private var released = false
-        private var promotedFile: File? = null
         private var failure: IOException? = null
 
         init {
@@ -332,25 +369,22 @@ internal class ProviderMediaReader(
                         if (error == null && !released && written > 0L) {
                             val diskCache = streamingCache
                             val key = cacheKey
-                            if (diskCache != null && key != null && written <= diskCache.limitBytes) {
+                            if (diskCache != null && key != null && written <= diskCache.limitBytes && online?.allowed() != false) {
                                 runCatching { data.fd.sync() }
-                                runCatching { data.close() }
-                                val committed = diskCache.commitFile(
+                                val committed = runCatching { diskCache.commitFile(
                                     key = key,
                                     trackKey = trackKey ?: key,
                                     etag = responseEtag,
                                     totalLength = written,
                                     sourceFile = file,
-                                    deleteSourceOnPromote = false
-                                )
+                                    deleteSourceOnPromote = false,
+                                    song = online?.song
+                                ) }.getOrNull()
                                 if (committed != null) {
                                     diskCache.pin(key)
                                     pinnedKey = key
-                                    promotedFile = committed
-                                    data = RandomAccessFile(committed, "r")
+                                    // Keep the open spool readable even during eviction or manual cache clearing.
                                     file.delete()
-                                } else {
-                                    data = RandomAccessFile(file, "rw")
                                 }
                             }
                         }
@@ -379,7 +413,7 @@ internal class ProviderMediaReader(
         }
         private fun release() {
             runCatching { data.close() }
-            if (promotedFile == null) file.delete()
+            file.delete()
             unpinCache()
         }
     }

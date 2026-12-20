@@ -1,5 +1,7 @@
 package com.twilightecho.android.feature.player.zones
 
+import com.twilightecho.android.ui.components.*
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
@@ -336,7 +338,7 @@ internal fun MorphPlayButton(playing: Boolean, onClick: () -> Unit, modifier: Mo
                 SizeTransform(clip = false)
         }, label = "playGlyph") { shown ->
             when (shown) {
-                null -> CircularProgressIndicator(Modifier.size(size * 0.36f), color = ink, strokeWidth = 2.5.dp)
+                null -> EchoSpinner(Modifier.size(size * 0.36f), color = ink, strokeWidth = 2.5.dp)
                 true -> Icon(TwilightIcons.Pause, null, Modifier.size(size * 0.46f), tint = ink)
                 false -> Icon(TwilightIcons.Play, null, Modifier.size(size * 0.46f), tint = ink)
             }

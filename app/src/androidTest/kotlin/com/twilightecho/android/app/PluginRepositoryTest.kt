@@ -18,10 +18,11 @@ class PluginRepositoryTest {
         AndroidPluginRepository(context, disableOnStartup = true).use { repository ->
             repository.initialize()
             val entry = repository.state.value.entries.single { it.id == qq }
-            assertEquals("0.4.5", entry.version)
+            assertEquals("0.4.7", entry.version)
             if (entry.installedVersion != entry.version) repository.install(qq)
             repository.setEnabled(qq, true)
             assertEquals("qq", repository.provider(qq).id)
+            assertTrue(repository.provider(qq).methods.containsAll(listOf("isTrackLiked", "likeTrack")))
         }
         AndroidPluginRepository(context, disableOnStartup = true).use { safe ->
             safe.initialize()

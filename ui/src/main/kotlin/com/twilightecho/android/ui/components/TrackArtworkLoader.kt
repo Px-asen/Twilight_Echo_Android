@@ -262,7 +262,7 @@ fun FlowingCoverBackdrop(artwork: TrackArtworkVisual, modifier: Modifier = Modif
             }
         }
         // One even veil: darkening towards the bottom would turn the cover into a colour-to-black gradient.
-        if (lift > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (lift + 0.12f * strength).coerceAtMost(0.9f))))
+        BackgroundVeil(Color.Black.copy(alpha = (lift + 0.12f * strength).coerceAtMost(0.9f)), light = false)
     }
 }
 

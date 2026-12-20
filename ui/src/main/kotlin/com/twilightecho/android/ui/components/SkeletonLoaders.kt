@@ -77,12 +77,12 @@ fun SkeletonTrackRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        SkeletonPlaceholder(Modifier.size(48.dp), RoundedCornerShape(10.dp), brush)
+        SkeletonPlaceholder(Modifier.size(52.dp), EchoShapes.CoverSmall, brush)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SkeletonPlaceholder(Modifier.fillMaxWidth(0.68f).height(15.dp), RoundedCornerShape(6.dp), brush)
-            SkeletonPlaceholder(Modifier.fillMaxWidth(0.42f).height(12.dp), RoundedCornerShape(6.dp), brush)
+            SkeletonPlaceholder(Modifier.fillMaxWidth(0.68f).height(15.dp), EchoShapes.Pill, brush)
+            SkeletonPlaceholder(Modifier.fillMaxWidth(0.42f).height(12.dp), EchoShapes.Pill, brush)
         }
-        SkeletonPlaceholder(Modifier.size(width = 36.dp, height = 12.dp), RoundedCornerShape(6.dp), brush)
+        SkeletonPlaceholder(Modifier.size(width = 36.dp, height = 12.dp), EchoShapes.Pill, brush)
     }
 }
 
@@ -92,9 +92,9 @@ fun SkeletonArtworkTile(
     brush: Brush = rememberSkeletonBrush()
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SkeletonPlaceholder(Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(16.dp), brush)
-        SkeletonPlaceholder(Modifier.fillMaxWidth(0.75f).height(14.dp), RoundedCornerShape(6.dp), brush)
-        SkeletonPlaceholder(Modifier.fillMaxWidth(0.48f).height(12.dp), RoundedCornerShape(6.dp), brush)
+        SkeletonPlaceholder(Modifier.fillMaxWidth().aspectRatio(1f), EchoShapes.Cover, brush)
+        SkeletonPlaceholder(Modifier.fillMaxWidth(0.75f).height(14.dp), EchoShapes.Pill, brush)
+        SkeletonPlaceholder(Modifier.fillMaxWidth(0.48f).height(12.dp), EchoShapes.Pill, brush)
     }
 }
 
@@ -105,9 +105,9 @@ fun SkeletonCard(
 ) {
     GlassCard(modifier.fillMaxWidth().testTag("skeletonLoader")) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SkeletonPlaceholder(Modifier.fillMaxWidth(0.45f).height(16.dp), RoundedCornerShape(6.dp), brush)
-            SkeletonPlaceholder(Modifier.fillMaxWidth(0.88f).height(13.dp), RoundedCornerShape(6.dp), brush)
-            SkeletonPlaceholder(Modifier.fillMaxWidth(0.65f).height(13.dp), RoundedCornerShape(6.dp), brush)
+            SkeletonPlaceholder(Modifier.fillMaxWidth(0.45f).height(16.dp), EchoShapes.Pill, brush)
+            SkeletonPlaceholder(Modifier.fillMaxWidth(0.88f).height(13.dp), EchoShapes.Pill, brush)
+            SkeletonPlaceholder(Modifier.fillMaxWidth(0.65f).height(13.dp), EchoShapes.Pill, brush)
         }
     }
 }

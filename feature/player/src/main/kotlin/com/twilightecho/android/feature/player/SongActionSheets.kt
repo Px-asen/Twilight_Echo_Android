@@ -60,13 +60,17 @@ internal fun Modifier.songRowClickable(
     track: CoreTrackView,
     enabled: Boolean = true,
     onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    /** When given, the row draws its own press feedback and no ripple is shown. */
+    interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null
 ): Modifier {
     val openSongMenu = LocalSongMenuOpener.current
     val haptics = LocalHapticFeedback.current
     val triggerMenu = onLongClick ?: { openSongMenu(SongMenuRequest(track = track)) }
     return this
         .combinedClickable(
+            interactionSource = interactionSource,
+            indication = if (interactionSource != null) null else androidx.compose.foundation.LocalIndication.current,
             enabled = true,
             role = Role.Button,
             onClick = { if (enabled) onClick() },
@@ -179,7 +183,7 @@ internal fun SongActionOverlays(
     }
 
     confirmDeleteTrack?.let { track ->
-        AlertDialog(
+        EchoDialog(
             onDismissRequest = { confirmDeleteTrack = null },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(28.dp),
@@ -191,7 +195,7 @@ internal fun SongActionOverlays(
                 )
             },
             confirmButton = {
-                TextButton(
+                EchoTextButton(
                     onClick = {
                         val target = track
                         confirmDeleteTrack = null
@@ -203,7 +207,7 @@ internal fun SongActionOverlays(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDeleteTrack = null }) {
+                EchoTextButton(onClick = { confirmDeleteTrack = null }) {
                     Text("取消")
                 }
             }
@@ -242,7 +246,7 @@ private fun SongContextBottomSheet(
     val canAddPlaylist = isPhoneTrack || isNcmTrack
     val badge = remember(track) { formatTrackQuickBadge(track) }
 
-    ModalBottomSheet(
+    EchoSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceContainer.copy(alpha = 1f)
@@ -290,7 +294,7 @@ private fun SongContextBottomSheet(
                 }
             }
 
-            HorizontalDivider(
+            EchoDivider(
                 Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
                 color = colors.outlineVariant.copy(alpha = 0.5f)
             )
@@ -360,7 +364,7 @@ private fun SongContextBottomSheet(
             }
 
             if (onDeleteLocalTrack != null) {
-                HorizontalDivider(
+                EchoDivider(
                     Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
                     color = colors.outlineVariant.copy(alpha = 0.35f)
                 )
@@ -457,7 +461,7 @@ private fun SongPlaylistPickerHost(
         else -> Modifier.testTag("localPlaylistPicker")
     }
 
-    AlertDialog(
+    EchoDialog(
         onDismissRequest = {
             if (naming && destination == PlaylistDestinationKind.LOCAL) naming = false else onDismiss()
         },
@@ -510,7 +514,7 @@ private fun SongPlaylistPickerHost(
                     label = "songPlaylistPickerBody"
                 ) { (isNaming, targetDest) ->
                     if (isNaming) {
-                        OutlinedTextField(
+                        EchoTextField(
                             value = draftName,
                             onValueChange = { draftName = it.take(40) },
                             label = { Text("歌单名称") },
@@ -647,7 +651,7 @@ private fun SongPlaylistPickerHost(
         confirmButton = {
             if (naming) {
                 if (destination == PlaylistDestinationKind.NETEASE) {
-                    TextButton(
+                    EchoTextButton(
                         onClick = {
                             onDismiss()
                             actions.streaming.createPlaylist(draftName.trim(), listOf(track))
@@ -655,7 +659,7 @@ private fun SongPlaylistPickerHost(
                         enabled = draftName.isNotBlank()
                     ) { Text("创建") }
                 } else {
-                    TextButton(
+                    EchoTextButton(
                         onClick = {
                             onDismiss()
                             actions.createLocalPlaylistWithTracks(draftName.trim(), listOf(track))
@@ -668,9 +672,9 @@ private fun SongPlaylistPickerHost(
         },
         dismissButton = {
             if (naming && destination == PlaylistDestinationKind.LOCAL) {
-                TextButton(onClick = { naming = false }) { Text("返回") }
+                EchoTextButton(onClick = { naming = false }) { Text("返回") }
             } else {
-                TextButton(onClick = onDismiss) { Text("取消") }
+                EchoTextButton(onClick = onDismiss) { Text("取消") }
             }
         }
     )
@@ -690,7 +694,7 @@ internal fun TrackInfoBottomSheet(
     var copiedLabel by remember(track.id) { mutableStateOf<String?>(null) }
     val sections = remember(inspection) { buildTrackMetadataSections(inspection) }
 
-    ModalBottomSheet(
+    EchoSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceContainer.copy(alpha = 1f)
@@ -729,7 +733,7 @@ internal fun TrackInfoBottomSheet(
                 enter = TwilightMotion.sectionExpand(motionEnabled),
                 exit = TwilightMotion.sectionCollapse(motionEnabled)
             ) {
-                LinearProgressIndicator(
+                EchoProgressLine(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 22.dp),
@@ -790,7 +794,7 @@ internal fun TrackInfoBottomSheet(
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                                 section.fields.forEachIndexed { idx, field ->
                                     if (idx > 0) {
-                                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
+                                        EchoDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
                                     }
                                     Row(
                                         Modifier

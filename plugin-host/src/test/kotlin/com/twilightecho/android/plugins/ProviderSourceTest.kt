@@ -78,6 +78,28 @@ class ProviderSourceTest {
         assertNull(providerLrc(JsonPrimitive("[00:01.00]x")))
     }
 
+    @Test fun pluginTranslationsKeepTheirOwnTimestamps() {
+        val original = "[00:01.250]First line\n[00:05.000]Second line\n[00:09.000]Third line"
+        val translation = "[00:09.1]第三句\n[00:01.25]第一句"
+        val result = buildJsonObject {
+            put("lyrics", original)
+            put("translatedLyrics", translation)
+        }
+        assertEquals(ProviderLyrics(original, "[00:01.250]第一句\n[00:09.100]第三句"), providerLyricsResult(result))
+    }
+
+    @Test fun oldPluginsAndMalformedTranslationsStillProvideOriginalLyrics() {
+        val original = "[00:01.000]First line"
+        val legacy = buildJsonObject { put("lyrics", original) }
+        assertEquals(ProviderLyrics(original, null), providerLyricsResult(legacy))
+        for (translation in listOf(JsonNull, JsonObject(emptyMap()), JsonPrimitive("untimed"),
+            JsonPrimitive("[00:01.000] "), JsonPrimitive("[00:01]First line"))) {
+            assertEquals(ProviderLyrics(original, null),
+                providerLyricsResult(JsonObject(legacy + ("translatedLyrics" to translation))))
+        }
+        assertNull(providerLyricsResult(buildJsonObject { put("translatedLyrics", "[00:01.00]第一句") }))
+    }
+
     @Test fun playbackResultsKeepTheirHeaders() {
         val playback = providerPlayback(buildJsonObject {
             put("url", "https://ws.stream.qqmusic.qq.com/C400.m4a?vkey=1")

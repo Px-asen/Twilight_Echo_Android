@@ -164,7 +164,7 @@ class StreamingWorkspaceTest {
             total = 0, reportedTotal = 4, loading = false)
         start(PlayerUiState(activeMainTab = MainDestinationTab.LIBRARY, activeLibraryTab = LibrarySectionTab.STREAMING,
             streaming = StreamingUiState(access = StreamingAccess.READY, detail = detail)))
-        rule.onNodeWithText("4 首歌曲").assertIsDisplayed()
+        rule.onNodeWithText("歌单 · 4 首歌曲").assertIsDisplayed()
         rule.onNodeWithTag("streamingDetailList").performScrollToNode(hasText("暂无可读取的歌曲"))
         rule.onNodeWithText("暂无可读取的歌曲").assertIsDisplayed()
         rule.onNodeWithText("这里还没有音乐").assertDoesNotExist()

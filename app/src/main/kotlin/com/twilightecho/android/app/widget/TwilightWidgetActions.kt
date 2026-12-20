@@ -17,6 +17,7 @@ import com.twilightecho.android.mediasession.TwilightMediaSessionService
 import com.twilightecho.android.playbackhost.AndroidPlaybackHost
 import com.twilightecho.android.playbackhost.StartupRecovery
 import com.twilightecho.android.playbackhost.NcmFallbackUri
+import com.twilightecho.android.plugins.isQqTrack
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -128,7 +129,10 @@ class ToggleFavoriteAction : ActionCallback {
             val snapshot = host.mediaSessionCoreClient.snapshot.value
                 ?: host.mediaSessionCoreClient.reconcileState().getOrNull()
             val track = snapshot?.track ?: return@runCatchingNonCancellation
-            if (track.source?.startsWith("provider://ncm/") == true) {
+            if (track.isQqTrack()) {
+                val liked = host.plugins.qqFavorite(track)
+                host.plugins.qqFavorite(track, !liked)
+            } else if (track.source?.startsWith("provider://ncm/") == true) {
                 val ncmId = NcmFallbackUri.directSongId(track.source)
                     ?: track.ncmSongId?.takeIf { it.matches(NCM_DIGITS_REGEX) }
                     ?: NcmFallbackUri.parse(track.source)?.let { parsed ->

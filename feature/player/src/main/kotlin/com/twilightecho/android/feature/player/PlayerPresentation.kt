@@ -202,6 +202,8 @@ data class PlayerActions(
     val startSleepAtTime: (Int, Int, Boolean) -> Unit = { _, _, _ -> },
     val cancelSleepTimer: () -> Unit = {},
     val offlineDownloadsOpen: (Boolean) -> Unit = {},
+    val playCached: (String) -> Unit = {},
+    val removeCached: (String?) -> Unit = {},
     val downloadTrack: (CoreTrackView) -> Unit = {},
     val offlineDownloadAction: (String, String) -> Unit = { _, _ -> },
     val mobileNetworkPreferences: (com.twilightecho.android.coreclient.MobileNetworkPreferences) -> Unit = {},
@@ -319,7 +321,8 @@ data class PlayerActions(
     val useLocal: () -> Unit = {},
     val dismissError: () -> Unit = {},
     val editPreferences: ((com.twilightecho.android.coreclient.UserPreferences) -> com.twilightecho.android.coreclient.UserPreferences) -> Unit = {},
-    val pickBackground: () -> Unit = {},
+    val pickBackground: (landscape: Boolean) -> Unit = {},
+    val shareBackground: (landscape: Boolean) -> Unit = {},
     val usbHardwareVolume: UsbHardwareVolumeActions = UsbHardwareVolumeActions(),
     val commitAudioEdit: suspend ((CoreEqConfigView) -> CoreEqConfigView) -> Result<com.twilightecho.android.coreclient.CoreAudioEditReceipt> = {
         Result.failure(IllegalStateException("音频设置尚未连接"))

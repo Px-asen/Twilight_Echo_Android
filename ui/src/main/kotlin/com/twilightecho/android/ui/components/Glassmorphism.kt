@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
@@ -41,31 +40,23 @@ fun Modifier.twilightBackdropBlur(radius: Dp = 20.dp): Modifier = composed {
 }
 
 /**
- * Translucent glass surface backed by [LocalContentSurfaceOpacity] and a subtle specular hairline
- * border derived from `onSurface` so it adapts cleanly across Dark, AMOLED, and Light modes.
+ * A flat sheet backed by [LocalContentSurfaceOpacity]. Echo surfaces are print-flat: no gradient rim,
+ * no shadow; a hairline appears only when a caller asks for one with [borderAlpha].
  */
 fun Modifier.twilightGlass(
-    shape: Shape = RoundedCornerShape(16.dp),
+    shape: Shape = RoundedCornerShape(18.dp),
     containerColor: Color? = null,
     contentOpacity: Float? = null,
     applyAlpha: Boolean = true,
-    borderAlpha: Float = 0.10f
+    borderAlpha: Float = 0f
 ): Modifier = composed {
     val colors = MaterialTheme.colorScheme
     val opacity = sanitizeSurfaceOpacity(contentOpacity ?: LocalContentSurfaceOpacity.current)
     val base = containerColor ?: colors.surfaceContainerHigh
     val fill = if (applyAlpha) base.copy(alpha = opacity) else base
-    val borderBrush = Brush.verticalGradient(
-        listOf(
-            colors.onSurface.copy(alpha = borderAlpha),
-            colors.onSurface.copy(alpha = borderAlpha * 0.25f)
-        )
-    )
-    this.clip(shape)
-        .background(fill)
-        .border(0.75.dp, borderBrush, shape)
+    val clipped = this.clip(shape).background(fill)
+    if (borderAlpha > 0f) clipped.border(1.dp, colors.onSurface.copy(alpha = borderAlpha), shape) else clipped
 }
-
 /**
  * Layered glass container: renders an optional [backdrop] inside an API 31+ blurred background layer
  * beneath a crisp [twilightGlass] foreground surface, falling back gracefully to [contentOpacity]

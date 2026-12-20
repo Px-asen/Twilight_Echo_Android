@@ -41,8 +41,8 @@
     {
       "id": "com.twilightecho.provider.webdav",
       "name": "WebDAV",
-      "version": "1.0.0",
-      "description": "连接 WebDAV 服务器浏览音乐文件夹，支持目录浏览、搜索、无损串流与同目录 .lrc 歌词。",
+      "version": "1.0.1",
+      "description": "连接 WebDAV 服务器浏览音乐文件夹，支持搜索、无损串流及同目录 .lrc 原文与 .translated.lrc 译文。",
       "author": "Twilight Echo",
       "license": "Apache-2.0",
       "type": [
@@ -70,13 +70,13 @@
         "userServer": true
       },
       "sourceUrl": "asset:webdav.tep",
-      "checksumSha256": "f79e92142c4a9d8b2555e1fa808e80400dac213b5fb2503260f10fe1f53a6a65"
+      "checksumSha256": "2a6d763c174018defb64ca6e76f714d698bb6bb938c57f18de1547c02001f6d3"
     },
     {
       "id": "com.twilightecho.provider.subsonic",
       "name": "Subsonic / Navidrome",
-      "version": "1.0.0",
-      "description": "连接 Subsonic、OpenSubsonic 与 Navidrome 个人音乐服务器，支持曲库浏览、搜索、无损串流与歌词。",
+      "version": "1.0.1",
+      "description": "连接 Subsonic、OpenSubsonic 与 Navidrome 个人音乐服务器，支持曲库浏览、搜索、无损串流与歌词。服务器提供同步译轨时可显示双语歌词。",
       "author": "Twilight Echo",
       "license": "Apache-2.0",
       "type": [
@@ -104,7 +104,7 @@
         "userServer": true
       },
       "sourceUrl": "asset:subsonic.tep",
-      "checksumSha256": "bbc68f58e6a2ebd31fbfa69fb60ff846bf1ada67cd41d399bfa4072d8fb5c5f5"
+      "checksumSha256": "07f46e4ea4bc46a17edaaefb762653a3a7a33c1cab15570a2efd3f46e3e56709"
     },
     {
       "id": "com.twilightecho.provider.jellyfin",

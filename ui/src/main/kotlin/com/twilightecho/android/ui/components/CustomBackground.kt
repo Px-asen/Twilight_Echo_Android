@@ -10,27 +10,44 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-data class BackgroundVisuals(val useCover: Boolean = true, val imagePath: String? = null)
+data class BackgroundVisuals(val useCover: Boolean = true, val imagePath: String? = null,
+    val transparency: MutableIntState = mutableIntStateOf(50))
 val LocalBackgroundVisuals = staticCompositionLocalOf { BackgroundVisuals() }
+
+/** Vary only the backdrop veil. The midpoint is the original color; keep contrast at either extreme. */
+@Composable
+internal fun BackgroundVeil(normal: Color, light: Boolean) {
+    val delta = (LocalBackgroundVisuals.current.transparency.intValue - 50) / 50f
+    val target = when {
+        light && delta > 0 -> Color.White
+        light -> Color.White.copy(alpha = 0.5f)
+        delta < 0 -> Color.Black
+        normal.alpha > 0.48f -> Color.Black.copy(alpha = 0.48f)
+        else -> Color.White.copy(alpha = 0.1f)
+    }
+    val color = if (delta == 0f) normal else lerp(normal, target, kotlin.math.abs(delta))
+    if (color.alpha > 0f) Box(Modifier.fillMaxSize().background(color))
+}
 private object BackgroundImageCache {
-    private var entry: Pair<String, ImageBitmap>? = null
-    @Synchronized fun get(path: String?) = entry?.takeIf { it.first == path }?.second
-    @Synchronized fun put(path: String, image: ImageBitmap) { entry = path to image }
+    private val images = android.util.LruCache<String, ImageBitmap>(2)
+    fun get(path: String?) = path?.let(images::get)
+    fun put(path: String, image: ImageBitmap) { images.put(path, image) }
 }
 
 @Composable
 fun rememberBackgroundImage(path: String?): ImageBitmap? {
-    val image by produceState(BackgroundImageCache.get(path), path) {
+    val image by key(path) { produceState(BackgroundImageCache.get(path), path) {
         value = if (path == null) null else BackgroundImageCache.get(path) ?: withContext(Dispatchers.IO) {
             BitmapFactory.decodeFile(path)?.asImageBitmap()?.also { BackgroundImageCache.put(path, it) }
         }
-    }
+    } }
     return image
 }
 
@@ -45,7 +62,7 @@ fun CustomBackgroundBackdrop(modifier: Modifier = Modifier) {
             Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             val isLight = MaterialTheme.colorScheme.background.luminance() > 0.18f
             val veil = if (isLight) Color.White.copy(alpha = 0.72f) else Color.Black.copy(alpha = 0.64f)
-            Box(Modifier.fillMaxSize().background(veil))
+            BackgroundVeil(veil, isLight)
         }
     }
 }

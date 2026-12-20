@@ -12,7 +12,11 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.animation.core.Animatable
+import com.twilightecho.android.ui.R
+import com.twilightecho.android.ui.components.EchoEase
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,7 +43,26 @@ internal val LocalTwilightBackgroundColor = staticCompositionLocalOf<Color?> { n
 internal val LocalTwilightCustomAccent = staticCompositionLocalOf<Color?> { null }
 internal val LocalTwilightImageBackground = staticCompositionLocalOf { false }
 
-private val TwilightSans = FontFamily.SansSerif
+/**
+ * Inter, as on the desktop. Latin, figures and punctuation set in Inter; Chinese falls through to the
+ * system's CJK face (MiSans on Xiaomi, Noto elsewhere), the same pairing the desktop ships.
+ */
+val EchoInter = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+    Font(R.font.inter_extrabold, FontWeight.ExtraBold),
+    Font(R.font.inter_extrabold, FontWeight.Black)
+)
+
+private val TwilightSans = EchoInter
+
+/** The cover palette of the page being drawn; see [Echo.tone]. */
+val LocalEchoTone = staticCompositionLocalOf {
+    Echo.tone(Echo.hueSetFromSeed(null), AppleGrey.Base, AppleGrey.Label, dark = true)
+}
+internal val LocalEchoHues = staticCompositionLocalOf<List<FloatArray>?> { null }
 
 val TwilightTypography = Typography(
     displayLarge = TextStyle(fontFamily = TwilightSans, fontWeight = FontWeight.Black,
@@ -112,6 +135,8 @@ private val TwilightShapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small
 fun TwilightEchoTheme(
     darkTheme: Boolean = true,
     seed: Color = Monet.FallbackSeed,
+    /** Cover hues in OkLab (strongest first); null derives them from [seed] or the enclosing theme. */
+    hues: List<FloatArray>? = null,
     customAccent: Color? = null,
     backgroundColor: Color? = null,
     contentOpacity: Float? = null,
@@ -236,7 +261,32 @@ fun TwilightEchoTheme(
         glow = animated(accentsTarget.glow), glowSoft = animated(accentsTarget.glowSoft),
         companion = animated(accentsTarget.companion), deep = animated(accentsTarget.deep), seed = effectiveSeed
     )
+    val inherited = LocalEchoHues.current
+    val outerSeed = LocalTwilightAccents.current.seed
+    val hueTarget = hues?.takeIf { it.isNotEmpty() }?.let { Echo.hueSet(it) }
+        ?: if (inherited != null && customAccent == null && (seed == Monet.FallbackSeed || seed == outerSeed)) inherited
+        else Echo.hueSetFromSeed(effectiveSeed)
+    val liveHues = animatedHues(hueTarget, motionEnabled)
+    val tone = Echo.tone(liveHues, scheme.background.copy(alpha = 1f), scheme.onSurface, dark = !isLightTarget)
+        // Material controls and Echo marks share one accent.
+        .copy(accent = scheme.primary, onAccent = scheme.onPrimary)
+    // Sheets are paper from the same mill as the page: lifted a step and faintly tinted by the cover, so
+    // cards, groups and fields never read as grey stickers on a coloured page.
+    val paperScheme = if (resolvedDynamicColor || resolvedBackground != null || resolvedImageBg) scheme else {
+        val k = if (tone.dark) 0.07f else 0.05f
+        fun sheet(c: Color) = Echo.mix(c, tone.a, k).copy(alpha = c.alpha)
+        scheme.copy(
+            surfaceVariant = sheet(scheme.surfaceVariant),
+            surfaceContainerLow = sheet(scheme.surfaceContainerLow),
+            surfaceContainer = sheet(scheme.surfaceContainer),
+            surfaceContainerHigh = sheet(scheme.surfaceContainerHigh),
+            surfaceContainerHighest = sheet(scheme.surfaceContainerHighest),
+            outlineVariant = tone.hair
+        )
+    }
     CompositionLocalProvider(
+        LocalEchoHues provides hueTarget,
+        LocalEchoTone provides tone,
         LocalTwilightAccents provides accents,
         LocalContentSurfaceOpacity provides resolvedOpacity,
         LocalMotionEnabled provides motionEnabled,
@@ -246,7 +296,7 @@ fun TwilightEchoTheme(
         LocalTwilightCustomAccent provides resolvedCustomAccent,
         LocalTwilightImageBackground provides resolvedImageBg
     ) {
-        MaterialTheme(colorScheme = scheme, typography = TwilightTypography, shapes = TwilightShapes) {
+        MaterialTheme(colorScheme = paperScheme, typography = TwilightTypography, shapes = TwilightShapes) {
             // Pages draw on AmbientBackground rather than a Surface, so set the default text color here.
             CompositionLocalProvider(LocalContentColor provides scheme.onSurface, content = content)
         }
@@ -275,3 +325,21 @@ private fun animateScheme(target: ColorScheme): ColorScheme = target.copy(
     surfaceContainerHigh = animated(target.surfaceContainerHigh),
     surfaceContainerHighest = animated(target.surfaceContainerHighest)
 )
+
+/** Crossfades a hue set around the hue circle, like the desktop's tone fade (1.1 s, cubic in-out). */
+@Composable
+private fun animatedHues(target: List<FloatArray>, motionEnabled: Boolean): List<FloatArray> {
+    val key = target.joinToString("|") { v -> v.joinToString(",") { "%.3f".format(it) } }
+    var from by remember { mutableStateOf(target) }
+    var to by remember { mutableStateOf(target) }
+    val k = remember { Animatable(1f) }
+    LaunchedEffect(key, motionEnabled) {
+        if (to.zip(target).all { (a, b) -> Echo.near(a, b) }) return@LaunchedEffect
+        from = Echo.blendHues(from, to, EchoEase.cubicInOut(k.value))
+        to = target
+        if (!motionEnabled) { k.snapTo(1f); return@LaunchedEffect }
+        k.snapTo(0f)
+        k.animateTo(1f, tween(1100, easing = androidx.compose.animation.core.LinearEasing))
+    }
+    return if (k.value >= 1f) to else Echo.blendHues(from, to, EchoEase.cubicInOut(k.value))
+}

@@ -89,7 +89,7 @@ internal fun LibraryArtistOverview(name: String, summary: String, profile: Libra
         profile?.loading == true -> SupportingText("正在载入歌手简介…", Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
         profile?.error != null -> Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             SupportingText("歌手简介未载入", Modifier.weight(1f))
-            TextButton(onClick = retry) { Text("重试") }
+            EchoTextButton(onClick = retry) { Text("重试") }
         }
         else -> SupportingText("暂无歌手简介", Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
     }
@@ -123,18 +123,18 @@ internal fun PlaylistBrowseControls(query: String, onQuery: (String) -> Unit, so
             Text(if (busy) "正在载入全部歌曲…" else if (query.isBlank()) "$total 首歌曲" else "找到 $count 首 · 共 $total 首",
                 Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             Box {
-                TextButton(onClick = { menu = true }, modifier = Modifier.testTag("playlistSort")) {
+                EchoTextButton(onClick = { menu = true }, modifier = Modifier.testTag("playlistSort")) {
                     Text(sortLabel(sort))
                     Icon(TwilightIcons.ChevronDown, null, Modifier.padding(start = 4.dp).size(18.dp))
                 }
-                DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp), containerColor = colors.surfaceContainerHigh) {
+                EchoMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp), containerColor = colors.surfaceContainerHigh) {
                     CollectionSortField.entries.forEach { field ->
                         DropdownMenuItem(text = { Text(sortFieldLabel(field)) },
                             trailingIcon = { if (sort.field == field) Text("✓", color = colors.primary) },
                             modifier = Modifier.testTag("playlistSort-$field"),
                             onClick = { menu = false; onSort(sort.copy(field = field)) })
                     }
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    EchoDivider(Modifier.padding(vertical = 4.dp))
                     listOf(false, true).forEach { descending ->
                         DropdownMenuItem(text = { Text(if (descending) "倒序" else "正序") },
                             trailingIcon = { if (sort.descending == descending) Text("✓", color = colors.primary) },
@@ -262,7 +262,7 @@ internal fun ArtistBiography(text: String, attribution: String? = null, tag: Str
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (!attribution.isNullOrBlank()) Text(attribution, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant) else Spacer(Modifier.weight(1f))
-            if (overflows || expanded) TextButton(onClick = { expanded = !expanded }, Modifier.testTag("artistBiographyToggle")) {
+            if (overflows || expanded) EchoTextButton(onClick = { expanded = !expanded }, Modifier.testTag("artistBiographyToggle")) {
                 Text(if (expanded) "收起" else "展开全文")
             }
         }

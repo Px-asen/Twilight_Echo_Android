@@ -105,7 +105,7 @@ internal fun AudioCard(title: String? = null, subtitle: String? = null,
 }
 
 @Composable
-internal fun CardDivider() = HorizontalDivider(Modifier.padding(horizontal = 18.dp, vertical = 6.dp), thickness = 0.5.dp,
+internal fun CardDivider() = EchoDivider(Modifier.padding(horizontal = 18.dp, vertical = 6.dp), thickness = 0.5.dp,
     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
 
 @Composable
@@ -590,7 +590,7 @@ private fun DspRackSettings(state: PlayerUiState, actions: PlayerActions) {
                             !status?.bypassReason.isNullOrBlank() -> "未生效"; else -> "已就绪"
                         }, Modifier.padding(top = 4.dp), highlighted = running)
                     }
-                    Switch(node.enabled, { enabled -> updateNode { it.copy(enabled = enabled) } },
+                    EchoSwitch(node.enabled, { enabled -> updateNode { it.copy(enabled = enabled) } },
                         enabled = node.type != "convolver" || !node.params["impulseResponsePath"]?.jsonPrimitive?.contentOrNull.isNullOrBlank(),
                         colors = twilightSwitchColors(), modifier = Modifier.testTag("dsp-toggle-${node.type}"))
                 }
@@ -621,13 +621,13 @@ private fun DspRackSettings(state: PlayerUiState, actions: PlayerActions) {
     if (dsp.nodes.isEmpty()) EmptyState("处理链是空的", "按需添加处理模块；所有处理都在共享音频引擎中执行。", TwilightIcons.Equalizer)
     PillButton("添加 DSP 模块", { adding = true }, Modifier.padding(20.dp).fillMaxWidth().testTag("dsp-add"), TwilightIcons.Plus,
         enabled = dsp.nodes.size < dspModules.size, tonal = true)
-    if (adding) AlertDialog(onDismissRequest = { adding = false }, title = { Text("添加处理模块") }, text = {
+    if (adding) EchoDialog(onDismissRequest = { adding = false }, title = { Text("添加处理模块") }, text = {
         androidx.compose.foundation.lazy.LazyColumn { dspModules.filter { spec -> dsp.nodes.none { it.type == spec.type } }.forEach { spec ->
-            item { TextButton(onClick = {
+            item { EchoTextButton(onClick = {
                 actions.editDsp { it.copy(nodes = it.nodes + spec.newNode()) }; expanded = "phone-${spec.type}"; adding = false
             }, Modifier.fillMaxWidth().testTag("dsp-add-${spec.type}")) { Text(spec.title, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurface) } }
         } }
-    }, confirmButton = { TextButton(onClick = { adding = false }) { Text("取消") } })
+    }, confirmButton = { EchoTextButton(onClick = { adding = false }) { Text("取消") } })
 }
 
 @Composable
@@ -755,11 +755,11 @@ private fun DspScenes(state: PlayerUiState, actions: PlayerActions) {
         ScenePackageTransfer(state.eqConfig, actions)
     }
     OutputPresetsCard(state, actions)
-    if (saving) AlertDialog(onDismissRequest = { saving = false }, title = { Text("保存场景") }, text = {
-        OutlinedTextField(name, { name = it.take(80) }, label = { Text("场景名称") }, singleLine = true, shape = RoundedCornerShape(16.dp),
+    if (saving) EchoDialog(onDismissRequest = { saving = false }, title = { Text("保存场景") }, text = {
+        EchoTextField(name, { name = it.take(80) }, label = { Text("场景名称") }, singleLine = true, shape = RoundedCornerShape(16.dp),
             colors = twilightFieldColors(), modifier = Modifier.testTag("dsp-scene-name"))
-    }, confirmButton = { TextButton(onClick = { actions.saveDspScene(name); name = ""; saving = false }, enabled = name.isNotBlank()) { Text("保存") } },
-        dismissButton = { TextButton(onClick = { saving = false }) { Text("取消") } })
+    }, confirmButton = { EchoTextButton(onClick = { actions.saveDspScene(name); name = ""; saving = false }, enabled = name.isNotBlank()) { Text("保存") } },
+        dismissButton = { EchoTextButton(onClick = { saving = false }) { Text("取消") } })
 }
 
 /** Small secondary action rendered as a quiet pill. */
@@ -855,17 +855,17 @@ internal fun AudioNumber(label: String, value: Double, min: Double, max: Double,
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
-        Slider(draft, { draft = it }, onValueChangeFinished = { onCommit(number(draft)) }, colors = twilightSliderColors(),
+        EchoSlider(draft, { draft = it }, onValueChangeFinished = { onCommit(number(draft)) }, colors = twilightSliderColors(),
             modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag(tag))
     }
     if (editing) {
         val parsed = text.toDoubleOrNull()
         val valid = parsed != null && parsed.isFinite() && parsed in min..max
-        AlertDialog(onDismissRequest = { editing = false }, title = { Text(label) }, text = {
-            OutlinedTextField(text, { text = it }, singleLine = true, label = { Text(unit.ifBlank { label }) },
+        EchoDialog(onDismissRequest = { editing = false }, title = { Text(label) }, text = {
+            EchoTextField(text, { text = it }, singleLine = true, label = { Text(unit.ifBlank { label }) },
                 supportingText = { Text("$min … $max") }, isError = !valid, shape = RoundedCornerShape(16.dp), colors = twilightFieldColors(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-        }, confirmButton = { TextButton(onClick = { onCommit(parsed!!); editing = false }, enabled = valid) { Text("应用") } },
-            dismissButton = { TextButton(onClick = { editing = false }) { Text("取消") } })
+        }, confirmButton = { EchoTextButton(onClick = { onCommit(parsed!!); editing = false }, enabled = valid) { Text("应用") } },
+            dismissButton = { EchoTextButton(onClick = { editing = false }) { Text("取消") } })
     }
 }

@@ -72,14 +72,11 @@ fun NowPlayingScreen(viewModel: PlayerViewModel, modifier: Modifier = Modifier) 
     val importLyrics = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) lyricsTrackId?.let { viewModel.onImportLyricsDocument(it, lyricsSource, uri.toString()) }
     }
-    val importBackground = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) viewModel.onImportBackground(uri.toString())
-    }
-    var artworkTicket by remember { mutableStateOf<DesktopEntityEditTicket?>(null) }
-    val importDesktopArtwork = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val ticket = artworkTicket
-        artworkTicket = null
-        if (uri != null && ticket != null) viewModel.onImportDesktopArtwork(ticket, uri.toString())
+    var imageTarget by rememberSaveable { mutableStateOf(ImageCropTarget.PORTRAIT) }
+    var cropUri by rememberSaveable { mutableStateOf<String?>(null) }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        cropUri = uri?.toString()
+        if (uri == null) viewModel.pendingArtworkTicket = null
     }
     // A picked folder is read at once, so its songs and CUE splits appear without another tap.
     val pickMusicFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -97,17 +94,23 @@ fun NowPlayingScreen(viewModel: PlayerViewModel, modifier: Modifier = Modifier) 
             desktopDspLibrary = viewModel.desktopDspLibraryActions, openDesktopDspLibrary = viewModel::onOpenDesktopDspLibrary,
             desktopPlugins = viewModel.desktopPluginsActions, openDesktopPlugins = viewModel::onOpenDesktopPlugins,
             offlineDownloadsOpen = viewModel::onOfflineDownloadsOpen, downloadTrack = viewModel::onDownloadTrack,
+            playCached = viewModel::onPlayCached, removeCached = viewModel::onRemoveCached,
             offlineDownloadAction = viewModel::onOfflineDownloadAction, mobileNetworkPreferences = viewModel::onMobileNetworkPreferences,
             desktopExternalUrl = viewModel::onDesktopExternalUrl, connectExternalDesktop = viewModel::onConnectExternalDesktop,
             desktopQueue = viewModel.desktopQueueActions, desktopLibraryQueue = viewModel.desktopLibraryQueueActions,
             openDesktopQueue = viewModel::onOpenDesktopQueue, playSourceTo = viewModel::onPlaySourceTo,
             desktopWorkspace = viewModel.desktopWorkspaceActions, openDesktopWorkspace = viewModel::onOpenDesktopWorkspace,
             entityEditor = viewModel.entityEditorActions.copy(pickArtwork = {
-                artworkTicket = it
-                importDesktopArtwork.launch(arrayOf("image/*"))
+                viewModel.pendingArtworkTicket = it
+                imageTarget = ImageCropTarget.ARTWORK
+                pickImage.launch(arrayOf("image/*"))
             }),
             editPreferences = viewModel::onEditPreferences,
-            pickBackground = { importBackground.launch(arrayOf("image/*")) },
+            pickBackground = {
+                imageTarget = if (it) ImageCropTarget.LANDSCAPE else ImageCropTarget.PORTRAIT
+                pickImage.launch(arrayOf("image/*"))
+            },
+            shareBackground = viewModel::onShareBackground,
             playbackTarget = viewModel::onSelectPlaybackTarget,
             desktopAudioOpen = viewModel::onDesktopAudioOpen,
             desktopOutput = viewModel::onDesktopOutput,
@@ -264,6 +267,20 @@ fun NowPlayingScreen(viewModel: PlayerViewModel, modifier: Modifier = Modifier) 
     val pluginsVisibility = remember { MutableTransitionState(false) }
     pluginsVisibility.targetState = pluginsOpen
     val motionEnabled = rememberMotionEnabled()
+    cropUri?.let { uri ->
+        val ticket = viewModel.pendingArtworkTicket
+        fun closeCrop() {
+            cropUri = null
+            viewModel.pendingArtworkTicket = null
+        }
+        if (imageTarget == ImageCropTarget.ARTWORK && (ticket == null || ticket != state.desktopEntityEditor.ticket)) {
+            LaunchedEffect(uri) { closeCrop() }
+        } else ImageCropDialog(uri, imageTarget, ::closeCrop) { crop ->
+            if (imageTarget == ImageCropTarget.ARTWORK) viewModel.onImportDesktopArtwork(checkNotNull(ticket), uri, crop)
+            else viewModel.onImportBackground(uri, imageTarget == ImageCropTarget.LANDSCAPE, crop)
+            closeCrop()
+        }
+    }
     Box(modifier) {
         PlayerAppContent(
             state = state,
@@ -331,7 +348,12 @@ private fun PlayerAppearance(
         request = requestArtwork)) {
         // Monet: the whole app takes its palette from the cover of what is playing.
         val artwork = rememberPlayerArtwork(state.currentTrack)
-        val target = if (state.currentTrack == null) Monet.FallbackSeed else artwork.seedColor ?: Monet.FallbackSeed
+        // The cover's print: three OkLab hues for the page palette; its strongest one seeds the accent.
+        val print = rememberEchoPrint(artwork.takeIf { state.currentTrack != null })
+        val printHues = print?.hues?.takeIf { it.isNotEmpty() }
+        val target = if (state.currentTrack == null) Monet.FallbackSeed
+            else printHues?.first()?.let { com.twilightecho.android.ui.theme.Echo.lab(it[0], it[1], it[2]) }
+                ?: artwork.seedColor ?: Monet.FallbackSeed
         var seed by remember { mutableStateOf(if (artwork.isRealEmbeddedArt) target else Monet.FallbackSeed) }
         LaunchedEffect(target, artwork.isRealEmbeddedArt) {
             // A generated placeholder shows while the real cover decodes or downloads; hold the current palette
@@ -340,13 +362,19 @@ private fun PlayerAppearance(
             seed = target
         }
         val appearance = state.preferences.appearance
+        val transparency = remember(appearance.backgroundTransparencyPercent) { mutableIntStateOf(appearance.backgroundTransparencyPercent) }
+        val brightnessPreview = remember { mutableStateOf<Int?>(null) }
         val density = LocalDensity.current
         CompositionLocalProvider(
             LocalDensity provides Density(density.density * appearance.densityScale, density.fontScale),
             LocalAmbientArtwork provides artwork.takeIf { state.currentTrack != null },
+            LocalPlayerBrightnessPreview provides brightnessPreview,
             LocalBackgroundVisuals provides BackgroundVisuals(useCover = appearance.backgroundStyle == BackgroundStyle.COVER,
-                imagePath = appearance.backgroundImagePath.takeIf { appearance.backgroundStyle == BackgroundStyle.IMAGE })) {
-            TwilightEchoTheme(seed = seed,
+                transparency = transparency,
+                imagePath = appearance.imageFor(LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+                    .takeIf { appearance.backgroundStyle == BackgroundStyle.IMAGE })) {
+            TwilightEchoTheme(seed = seed, hues = printHues.takeIf { seed == target },
+                themeMode = appearance.themeMode, useSystemDynamicColor = appearance.useSystemDynamicColor,
                 customAccent = appearance.accentArgb.takeIf { appearance.accentSource == AccentSource.CUSTOM }?.let(::Color),
                 backgroundColor = appearance.backgroundArgb.takeIf { appearance.backgroundStyle == BackgroundStyle.SOLID }?.let(::Color),
                 imageBackground = appearance.backgroundStyle == BackgroundStyle.IMAGE,
@@ -419,6 +447,7 @@ private fun PlayerAppSurface(state: PlayerUiState, actions: PlayerActions, modif
     val savedPages = rememberSaveableStateHolder()
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val playerOpen = state.isImmersivePlayerOpen && state.currentTrack != null
+    PlayerBrightnessEffect(playerOpen, state.preferences.appearance)
     val playerVisibility = remember { MutableTransitionState(false) }
     playerVisibility.targetState = playerOpen
     // Home is the streaming page: without a streaming provider the app starts in, and returns to, the library.
@@ -507,7 +536,8 @@ private fun PlayerAppSurface(state: PlayerUiState, actions: PlayerActions, modif
             play = actions.providerHome.play
         )
     }
-    val dockInset = if (imeVisible) 0.dp else if (state.currentTrack != null) 136.dp else 68.dp
+    // The floating dock: the mini player card (66 + 8) over the tab pill (64), with their margins.
+    val dockInset = if (imeVisible) 0.dp else if (state.currentTrack != null) 138.dp else 70.dp
     val ambientArtwork = state.currentTrack?.let { rememberPlayerArtwork(it) }
     val motionEnabled = rememberMotionEnabled()
     var activeSongMenu by remember { mutableStateOf<SongMenuRequest?>(null) }
@@ -548,7 +578,7 @@ private fun PlayerAppSurface(state: PlayerUiState, actions: PlayerActions, modif
         desktopEntityId = state.desktopLibrary.selected?.id?.takeIf { desktopDetailOpen },
         zoneDetail = zoneDetail.takeIf { zoneDetailOpen }
     )
-    CompositionLocalProvider(LocalSongMenuOpener provides openSongMenu) {
+    CompositionLocalProvider(LocalSongMenuOpener provides openSongMenu, LocalPlayingState provides state.isPlaying) {
         AmbientBackground(modifier.fillMaxSize(), ambientArtwork,
             showBackdrop = !playerVisibility.currentState || !playerVisibility.targetState) {
             Column(Modifier.fillMaxSize().appStatusBarPadding(state.preferences.appearance.immersiveMode).imePadding()
@@ -556,7 +586,7 @@ private fun PlayerAppSurface(state: PlayerUiState, actions: PlayerActions, modif
                 // Enter/exit transitions still draw the page until the player fully covers it.
                 .drawWithContent { if (!playerVisibility.currentState || !playerVisibility.targetState) drawContent() }
                 .then(if (playerOpen) Modifier.clearAndSetSemantics { } else Modifier)) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.weight(1f).fillMaxWidth().fadeBottomEdge(18.dp, enabled = !imeVisible)) {
                     // The tab bar sits below the pages in the layout, so pages only keep a small breathing space.
                     CompositionLocalProvider(LocalDockInset provides 0.dp) {
                         AnimatedContent(
@@ -713,7 +743,7 @@ private fun PlayerAppSurface(state: PlayerUiState, actions: PlayerActions, modif
 @Composable
 private fun DisconnectDialog(prompt: DisconnectPrompt, actions: PlayerActions) {
     val streamingReady = prompt.match != null && !prompt.searching
-    AlertDialog(onDismissRequest = actions.dismissDisconnect,
+    EchoDialog(onDismissRequest = actions.dismissDisconnect,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(28.dp),
         modifier = Modifier.testTag("disconnectPrompt"),
         title = { Text("电脑未连接") },
@@ -735,139 +765,9 @@ private fun DisconnectDialog(prompt: DisconnectPrompt, actions: PlayerActions) {
                 PillButton(if (prompt.reconnecting) "正在连接…" else "重新连接", actions.disconnectReconnect,
                     Modifier.fillMaxWidth().testTag("disconnectReconnect"), enabled = !prompt.reconnecting,
                     tonal = prompt.streamingFallback)
-                TextButton(onClick = actions.dismissDisconnect, modifier = Modifier.fillMaxWidth()) { Text("取消") }
+                EchoTextButton(onClick = actions.dismissDisconnect, modifier = Modifier.fillMaxWidth()) { Text("取消") }
             }
         })
-}
-
-/** Apple-style tab bar under the pages: a grey strip with a hairline, icon over label, only the current tab in the accent. */
-@Composable
-private fun FloatingDock(state: PlayerUiState, active: MainDestinationTab, actions: PlayerActions, modifier: Modifier,
-    select: (MainDestinationTab) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val motionEnabled = rememberMotionEnabled()
-    var lastTrack by remember { mutableStateOf(state.currentTrack) }
-    if (state.currentTrack != null) lastTrack = state.currentTrack
-    Column(modifier.fillMaxWidth()) {
-        AnimatedVisibility(
-            visible = state.currentTrack != null,
-            enter = TwilightMotion.sectionExpand(motionEnabled),
-            exit = TwilightMotion.sectionCollapse(motionEnabled)
-        ) {
-            val displayTrack = state.currentTrack ?: lastTrack
-            if (displayTrack != null) {
-                MiniPlayer(displayTrack, state, actions, Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp))
-            }
-        }
-        HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
-        Row(Modifier.fillMaxWidth().background(colors.background.copy(alpha = LocalContentSurfaceOpacity.current)).navigationBarsPadding()
-            .height(58.dp), verticalAlignment = Alignment.CenterVertically) {
-            MainDestinationTab.entries.filter {
-                (it != MainDestinationTab.HOME || state.homeAvailable == true) &&
-                    (it != MainDestinationTab.ZONES || zonesTabAvailable(state.operatingMode))
-            }.forEach { tab ->
-                val icon = when (tab) {
-                    MainDestinationTab.HOME -> TwilightIcons.Home
-                    MainDestinationTab.LIBRARY -> TwilightIcons.Library
-                    MainDestinationTab.SEARCH -> TwilightIcons.Search
-                    MainDestinationTab.ZONES -> TwilightIcons.Speaker
-                    MainDestinationTab.SETTINGS -> TwilightIcons.Settings
-                }
-                val selected = active == tab
-                val interaction = remember { MutableInteractionSource() }
-                val pressed by interaction.collectIsPressedAsState()
-                val fg by animateColorAsState(if (selected) colors.primary else colors.onSurfaceVariant, tween(200), label = "navFg")
-                val iconScale by animateFloatAsState(
-                    targetValue = when {
-                        pressed -> 0.86f
-                        selected -> 1.06f
-                        else -> 1f
-                    },
-                    animationSpec = if (motionEnabled) spring(dampingRatio = 0.52f, stiffness = 520f) else snap(),
-                    label = "navIconScale"
-                )
-                Column(Modifier.weight(1f).fillMaxHeight()
-                    .selectable(
-                        selected = selected,
-                        interactionSource = interaction,
-                        indication = null,
-                        role = Role.Tab
-                    ) { select(tab) }
-                    .testTag("nav-${tab.name}").semantics { contentDescription = tab.label },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(icon, null, Modifier.size(24.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale }, tint = fg)
-                    Text(tab.label, style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1,
-                        modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { })
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MiniPlayer(
-    track: com.twilightecho.android.coreclient.CoreTrackView,
-    state: PlayerUiState,
-    actions: PlayerActions,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(14.dp)
-    val motionEnabled = rememberMotionEnabled()
-    val interaction = remember { MutableInteractionSource() }
-    Row(modifier.fillMaxWidth().height(60.dp)
-        .tactilePress(interaction, pressedScale = 0.975f)
-        .clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = LocalContentSurfaceOpacity.current))
-        .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button) { actions.setPlayerOpen(true) }
-        .testTag("miniPlayer")
-        .padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Crossfade(
-            targetState = track,
-            animationSpec = tween(if (motionEnabled) 240 else 0),
-            label = "miniPlayerArt"
-        ) { currentTrack ->
-            TrackArt(currentTrack, Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)), androidx.compose.ui.layout.ContentScale.Crop)
-        }
-        AnimatedContent(
-            targetState = track,
-            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-            contentKey = { it.id },
-            transitionSpec = {
-                if (!motionEnabled) EnterTransition.None togetherWith ExitTransition.None
-                else ((slideInVertically(tween(220, easing = TwilightMotion.EmphasizedDecelerate)) { it / 3 } +
-                    fadeIn(tween(180))) togetherWith
-                    (slideOutVertically(tween(150, easing = TwilightMotion.EmphasizedAccelerate)) { -it / 3 } +
-                        fadeOut(tween(120)))) using SizeTransform(clip = false)
-            },
-            label = "miniPlayerMeta"
-        ) { currentTrack ->
-            Column(Modifier.fillMaxWidth()) {
-                Text(currentTrack.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface)
-                Text(currentTrack.artist.ifBlank { "未知艺术家" }, style = MaterialTheme.typography.bodySmall, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        IconButton(onClick = actions.togglePlayback, modifier = Modifier.size(48.dp)) {
-            AnimatedContent(
-                targetState = state.playbackButtonPlaying,
-                transitionSpec = {
-                    if (!motionEnabled) EnterTransition.None togetherWith ExitTransition.None
-                    else (scaleIn(spring(dampingRatio = 0.65f, stiffness = 500f), initialScale = 0.72f) + fadeIn(tween(130))) togetherWith
-                        (scaleOut(tween(110), targetScale = 0.72f) + fadeOut(tween(100)))
-                },
-                label = "miniPlayPause"
-            ) { playing ->
-                val isCurrentTarget = playing == state.playbackButtonPlaying
-                Icon(
-                    imageVector = if (playing) TwilightIcons.Pause else TwilightIcons.Play,
-                    contentDescription = if (isCurrentTarget) (if (playing) "暂停" else "播放") else null,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        }
-        QuietIconButton(TwilightIcons.SkipNext, "下一首", actions.next)
-    }
 }
 
 /** A light solid canvas also uses dark system icons. Image backgrounds carry their own dark scrim. */
@@ -889,7 +789,7 @@ private fun SystemBarAppearance() {
     }
 }
 
-private fun Context.activity(): Activity? = when (this) {
+internal fun Context.activity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.activity()
     else -> null

@@ -1,5 +1,7 @@
 package com.twilightecho.android.feature.player
 
+import com.twilightecho.android.ui.components.*
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -17,7 +19,7 @@ import com.twilightecho.android.ui.components.SettingsGroup
 @Composable
 internal fun DesktopGroupAutoMixSection(group: DesktopSyncGroup, enabled: Boolean, busy: Boolean,
     change: (String) -> Unit) {
-    SettingsGroup(Modifier.testTag("groupAutoMix"), title = "AutoMix") {
+    SettingsGroup(Modifier.testTag("groupAutoMix"), title = "自动混音") {
         Column(Modifier.selectableGroup()) {
             val playback = group.playback
             val status = when {
@@ -39,7 +41,7 @@ internal fun DesktopGroupAutoMixSection(group: DesktopSyncGroup, enabled: Boolea
                     if (!selected) change(mode)
                 }.padding(horizontal = 16.dp, vertical = 10.dp).testTag("groupAutoMix-$mode"),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RadioButton(selected, onClick = null, enabled = canChoose)
+                    EchoRadio(selected, onClick = null, enabled = canChoose)
                     Column(Modifier.weight(1f)) {
                         Text(label, style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (canChoose) 1f else 0.38f))

@@ -1,5 +1,7 @@
 package com.twilightecho.android.feature.player
 
+import com.twilightecho.android.ui.components.*
+
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -98,31 +100,31 @@ internal fun DesktopDspLibrarySheet(state: DesktopDspLibraryState, actions: Desk
             finally { preparing = false }
         }
     }
-    ModalBottomSheet(onDismissRequest = { if (!locked) actions.close() }, sheetState = sheet,
+    EchoSheet(onDismissRequest = { if (!locked) actions.close() }, sheetState = sheet,
         containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 1f), contentColor = MaterialTheme.colorScheme.onSurface) {
         com.twilightecho.android.feature.player.zones.SheetSystemBars()
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding().padding(horizontal = 20.dp).testTag("desktopDspLibrary")) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("资料与插件", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                TextButton(actions.close, enabled = !locked) { Text("关闭") }
+                EchoTextButton(actions.close, enabled = !locked) { Text("关闭") }
             }
             Text(state.subject, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            if (busy) EchoProgressLine(Modifier.fillMaxWidth().padding(vertical = 8.dp))
             state.progress?.let { Text("传输 ${(it * 100).toInt()}%", style = MaterialTheme.typography.labelMedium) }
             (fileError ?: state.error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             state.notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
                 listOf("资料", "场景", "插件", "配置包").forEachIndexed { index, label ->
-                    FilterChip(tab == index, { tab = index }, label = { Text(label) }, modifier = Modifier.padding(end = 8.dp))
+                    EchoFilterChip(tab == index, { tab = index }, label = { Text(label) }, modifier = Modifier.padding(end = 8.dp))
                 }
                 }
-                TextButton(actions.refresh, enabled = !busy) { Text("刷新") }
+                EchoTextButton(actions.refresh, enabled = !busy) { Text("刷新") }
             }
             if (library != null) LazyColumn(Modifier.weight(1f).testTag("dspLibraryItems"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (tab == 0) {
                     item {
-                        Button({ pickerTicket = state.sessionId; picker.launch(arrayOf("*/*")) }, enabled = editable, modifier = Modifier.fillMaxWidth().testTag("dspImport")) { Text("从手机导入资料") }
+                        EchoButton({ pickerTicket = state.sessionId; picker.launch(arrayOf("*/*")) }, enabled = editable, modifier = Modifier.fillMaxWidth().testTag("dspImport")) { Text("从手机导入资料") }
                         Text("IR · 校正 EQ · VST3 预设与状态，单个文件最多 ${library.maxUploadBytes / 1024 / 1024} MB。",
                             Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -133,33 +135,33 @@ internal fun DesktopDspLibrarySheet(state: DesktopDspLibraryState, actions: Desk
                             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             trailingContent = { Row {
                                 if (asset.kind == "impulseResponse" || asset.kind == "correctionProfile")
-                                    TextButton({ bind = asset }, enabled = editable) { Text("绑定") }
-                                TextButton({ confirmation = DspConfirmation("删除「${asset.name}」？", "仅删除此声区的资料副本。",
+                                    EchoTextButton({ bind = asset }, enabled = editable) { Text("绑定") }
+                                EchoTextButton({ confirmation = DspConfirmation("删除「${asset.name}」？", "仅删除此声区的资料副本。",
                                     dspEdit("removeAsset") { put("id", asset.id) }) }, enabled = editable && asset.referenceCount == 0) { Text("删除") }
                             } })
                     }
-                    if (library.assets.items.size < library.assets.total) item { TextButton(actions.moreAssets, enabled = !busy) { Text("更多资料") } }
+                    if (library.assets.items.size < library.assets.total) item { EchoTextButton(actions.moreAssets, enabled = !busy) { Text("更多资料") } }
                 }
                 if (tab == 1) {
-                    item { OutlinedButton({ creating = true }, enabled = editable, modifier = Modifier.fillMaxWidth()) { Text("新建场景") } }
+                    item { EchoQuietButton({ creating = true }, enabled = editable, modifier = Modifier.fillMaxWidth()) { Text("新建场景") } }
                     items(library.scenes.filter { it.id != "default" || it.nodes.any { node -> node.type == "vst3Plugin" } }, key = { it.id }) { row ->
                         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                             Text(row.name + if (row.active) " · 当前" else "", style = MaterialTheme.typography.titleMedium)
                             if (row.id != "default") Row {
-                                TextButton({ confirmation = DspConfirmation("应用「${row.name}」？", "在「${state.subject}」固定此场景，并开启所需的卷积／均衡器模块。若 DSD 不兼容，允许转为 PCM；DSP 总开关仍由处理面板控制。",
+                                EchoTextButton({ confirmation = DspConfirmation("应用「${row.name}」？", "在「${state.subject}」固定此场景，并开启所需的卷积／均衡器模块。若 DSD 不兼容，允许转为 PCM；DSP 总开关仍由处理面板控制。",
                                     dspEdit("applyScene") { put("sceneId", row.id); put("confirmDsdPcmFallback", true) }) }, enabled = editable) { Text("应用") }
-                                TextButton({ confirmation = DspConfirmation("删除「${row.name}」？", "此场景会移除；当前使用它时将重新匹配场景。",
+                                EchoTextButton({ confirmation = DspConfirmation("删除「${row.name}」？", "此场景会移除；当前使用它时将重新匹配场景。",
                                     dspEdit("removeScene") { put("sceneId", row.id) }) }, enabled = editable) { Text("删除场景") }
                             }
                             row.nodes.forEach { node ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(nodeLabel(node.type) + node.assetId?.let { id -> library.assets.items.find { it.id == id }?.name?.let { " · $it" } }.orEmpty(), Modifier.weight(1f))
-                                    if (node.type == "vst3Plugin") TextButton({ actions.parameters(row.id, node.id) }, enabled = editable) { Text("参数") }
-                                    TextButton({ confirmation = DspConfirmation("移除${nodeLabel(node.type)}？", "保存后解除此节点的资料引用。",
+                                    if (node.type == "vst3Plugin") EchoTextButton({ actions.parameters(row.id, node.id) }, enabled = editable) { Text("参数") }
+                                    EchoTextButton({ confirmation = DspConfirmation("移除${nodeLabel(node.type)}？", "保存后解除此节点的资料引用。",
                                         dspEdit("removeNode") { put("sceneId", row.id); put("nodeId", node.id) }) }, enabled = editable && row.id != "default") { Text("移除") }
                                 }
                             }
-                            HorizontalDivider()
+                            EchoDivider()
                         }
                     }
                     if (library.scenes.none { it.id != "default" }) item { Text("新建场景后，在资料或插件页绑定内容，再点应用。", Modifier.padding(vertical = 20.dp)) }
@@ -168,7 +170,7 @@ internal fun DesktopDspLibrarySheet(state: DesktopDspLibraryState, actions: Desk
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("启用 VST3", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            Switch(library.vst3Enabled, { confirmation = DspConfirmation(if (it) "启用 VST3？" else "旁路 VST3？", "影响此声区的插件处理。同步组会先暂停以重新协调。",
+                            EchoSwitch(library.vst3Enabled, { confirmation = DspConfirmation(if (it) "启用 VST3？" else "旁路 VST3？", "影响此声区的插件处理。同步组会先暂停以重新协调。",
                                 dspEdit("vst3Enabled") { put("enabled", it) }) }, enabled = editable && library.helpers.platformSupported)
                         }
                         Text("${library.searchRootCount} 个已授权扫描目录", style = MaterialTheme.typography.bodyMedium)
@@ -177,31 +179,31 @@ internal fun DesktopDspLibrarySheet(state: DesktopDspLibraryState, actions: Desk
                         if (library.searchRootCount == 0) Text("请在 Server 的 server.json 中设置 vst3Roots，并重启服务。", style = MaterialTheme.typography.bodyMedium)
                         if (library.scanning) Text("正在扫描，稍后刷新查看结果。同步组保持暂停。", color = MaterialTheme.colorScheme.primary)
                         if (library.scanFailed) Text("扫描未完成，请检查 Server 日志后重新扫描。", color = MaterialTheme.colorScheme.error)
-                        Button({ actions.edit(dspEdit("scan")) }, enabled = editable && library.vst3Enabled && library.searchRootCount > 0 && library.helpers.scannerPresent,
+                        EchoButton({ actions.edit(dspEdit("scan")) }, enabled = editable && library.vst3Enabled && library.searchRootCount > 0 && library.helpers.scannerPresent,
                             modifier = Modifier.fillMaxWidth().testTag("dspScan")) { Text("扫描已授权目录") }
                     }
                     items(library.plugins.items, key = { it.id }) { row ->
                         ListItem(headlineContent = { Text(row.name) }, supportingContent = { Text("${row.vendor} ${row.version} · ${pluginStatus(row.status)}") },
                             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             trailingContent = {
-                                if (row.status == "available") TextButton({ plugin = row; preset = null }, enabled = editable && library.vst3Enabled && library.helpers.hostPresent) { Text("添加") }
-                                if (row.status == "quarantined") TextButton({ confirmation = DspConfirmation("重新扫描「${row.name}」？", "解除崩溃隔离并重新检查插件。同步组保持暂停。",
+                                if (row.status == "available") EchoTextButton({ plugin = row; preset = null }, enabled = editable && library.vst3Enabled && library.helpers.hostPresent) { Text("添加") }
+                                if (row.status == "quarantined") EchoTextButton({ confirmation = DspConfirmation("重新扫描「${row.name}」？", "解除崩溃隔离并重新检查插件。同步组保持暂停。",
                                     dspEdit("clearQuarantine") { put("id", row.id) }) }, enabled = editable) { Text("重扫") }
                             })
                     }
-                    if (library.plugins.items.size < library.plugins.total) item { TextButton(actions.morePlugins, enabled = !busy) { Text("更多插件") } }
+                    if (library.plugins.items.size < library.plugins.total) item { EchoTextButton(actions.morePlugins, enabled = !busy) { Text("更多插件") } }
                 }
                 if (tab == 3) item {
                     Text("保存或迁入整个声区的 DSP 场景和资料。", Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
-                    Button({ pickerTicket = state.sessionId; picker.launch(arrayOf("*/*")) }, enabled = editable,
+                    EchoButton({ pickerTicket = state.sessionId; picker.launch(arrayOf("*/*")) }, enabled = editable,
                         modifier = Modifier.fillMaxWidth().testTag("dspProfileImport")) { Text("导入 .tedsp 配置包") }
                     Text("导入前预览内容；确认后新增场景，应用时再改变声音。", Modifier.padding(vertical = 12.dp),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton({ actions.exportProfile(context.cacheDir) }, enabled = editable && state.exportedFile == null,
+                    EchoQuietButton({ actions.exportProfile(context.cacheDir) }, enabled = editable && state.exportedFile == null,
                         modifier = Modifier.fillMaxWidth().testTag("dspProfileExport")) { Text("导出此声区配置包") }
                     state.exportedFile?.let { file ->
                         Text("${state.exportName} · ${fileSize(file.length())}", Modifier.padding(vertical = 12.dp))
-                        Button({ saveTicket = state.sessionId to file; savePackage.launch(state.exportName) }, enabled = !busy,
+                        EchoButton({ saveTicket = state.sessionId to file; savePackage.launch(state.exportName) }, enabled = !busy,
                             modifier = Modifier.fillMaxWidth().testTag("dspProfileSave")) { Text("保存到文件…") }
                     }
                 }
@@ -209,36 +211,36 @@ internal fun DesktopDspLibrarySheet(state: DesktopDspLibraryState, actions: Desk
             }
         }
     }
-    if (creating) AlertDialog(onDismissRequest = { creating = false }, title = { Text("新建 DSP 场景") },
-        text = { OutlinedTextField(sceneName, { sceneName = it.take(80) }, singleLine = true, label = { Text("场景名称") }, modifier = Modifier.testTag("dspSceneName")) },
-        confirmButton = { TextButton({ actions.edit(dspEdit("createScene") { put("name", sceneName.trim()) }); creating = false; sceneName = "" }, enabled = editable && sceneName.isNotBlank()) { Text("创建") } },
-        dismissButton = { TextButton({ creating = false }) { Text("取消") } })
-    if (bind != null || plugin != null) AlertDialog(onDismissRequest = { bind = null; plugin = null }, title = { Text(bind?.name ?: plugin!!.name) }, text = {
+    if (creating) EchoDialog(onDismissRequest = { creating = false }, title = { Text("新建 DSP 场景") },
+        text = { EchoTextField(sceneName, { sceneName = it.take(80) }, singleLine = true, label = { Text("场景名称") }, modifier = Modifier.testTag("dspSceneName")) },
+        confirmButton = { EchoTextButton({ actions.edit(dspEdit("createScene") { put("name", sceneName.trim()) }); creating = false; sceneName = "" }, enabled = editable && sceneName.isNotBlank()) { Text("创建") } },
+        dismissButton = { EchoTextButton({ creating = false }) { Text("取消") } })
+    if (bind != null || plugin != null) EchoDialog(onDismissRequest = { bind = null; plugin = null }, title = { Text(bind?.name ?: plugin!!.name) }, text = {
         Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
             Text("选择「${state.subject}」的场景")
-            library?.scenes?.filter { it.id != "default" }?.forEach { row -> TextButton({ selectedScene = row.id }) { Text((if (selectedScene == row.id) "✓ " else "") + row.name) } }
+            library?.scenes?.filter { it.id != "default" }?.forEach { row -> EchoTextButton({ selectedScene = row.id }) { Text((if (selectedScene == row.id) "✓ " else "") + row.name) } }
             if (library?.scenes?.none { it.id != "default" } != false) Text("请先在场景页新建场景。")
             if (plugin != null) {
                 Text("插件预设／状态")
-                TextButton({ preset = null }) { Text((if (preset == null) "✓ " else "") + "默认参数") }
+                EchoTextButton({ preset = null }) { Text((if (preset == null) "✓ " else "") + "默认参数") }
                 library?.assets?.items?.filter { it.kind == "vst3Preset" || it.kind == "vst3State" }?.forEach { asset ->
-                    TextButton({ preset = asset.id }) { Text((if (preset == asset.id) "✓ " else "") + asset.name) }
+                    EchoTextButton({ preset = asset.id }) { Text((if (preset == asset.id) "✓ " else "") + asset.name) }
                 }
             }
         }
-    }, confirmButton = { TextButton({
-        val target = scene ?: return@TextButton
+    }, confirmButton = { EchoTextButton({
+        val target = scene ?: return@EchoTextButton
         val asset = bind
         val edit = if (asset != null) dspEdit(if (asset.kind == "impulseResponse") "bindImpulse" else "bindCorrection") {
             put("sceneId", target.id); put("assetId", asset.id)
         } else dspEdit("addVst3") { put("sceneId", target.id); put("catalogId", plugin!!.id); put("stateAssetId", preset?.let(::JsonPrimitive) ?: JsonNull) }
         confirmation = DspConfirmation("保存到「${target.name}」？", "IR 或校正 EQ 会替换场景中同类节点。编辑当前场景会立即更新处理。", edit)
         bind = null; plugin = null
-    }, enabled = editable && scene != null) { Text("保存到场景") } }, dismissButton = { TextButton({ bind = null; plugin = null }) { Text("取消") } })
-    confirmation?.let { pending -> AlertDialog(onDismissRequest = { confirmation = null }, title = { Text(pending.title) }, text = { Text(pending.explanation) },
-        confirmButton = { TextButton({ actions.edit(pending.edit); confirmation = null }, enabled = editable) { Text("确认") } },
-        dismissButton = { TextButton({ confirmation = null }) { Text("取消") } }) }
-    state.preview?.let { preview -> AlertDialog(onDismissRequest = { if (!busy) actions.cancelPreview() },
+    }, enabled = editable && scene != null) { Text("保存到场景") } }, dismissButton = { EchoTextButton({ bind = null; plugin = null }) { Text("取消") } })
+    confirmation?.let { pending -> EchoDialog(onDismissRequest = { confirmation = null }, title = { Text(pending.title) }, text = { Text(pending.explanation) },
+        confirmButton = { EchoTextButton({ actions.edit(pending.edit); confirmation = null }, enabled = editable) { Text("确认") } },
+        dismissButton = { EchoTextButton({ confirmation = null }) { Text("取消") } }) }
+    state.preview?.let { preview -> EchoDialog(onDismissRequest = { if (!busy) actions.cancelPreview() },
         title = { Text(preview.name) }, text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${preview.scenes.size} 个场景 · ${preview.assetCount} 份资料 · ${fileSize(preview.assetBytes)}")
@@ -247,14 +249,14 @@ internal fun DesktopDspLibrarySheet(state: DesktopDspLibraryState, actions: Desk
                 preview.issues.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
-        }, confirmButton = { TextButton(actions.importProfile, enabled = editable && preview.issues.isEmpty(), modifier = Modifier.testTag("dspProfileConfirm")) { Text("确认导入") } },
-        dismissButton = { TextButton(actions.cancelPreview, enabled = !busy) { Text("取消") } }) }
+        }, confirmButton = { EchoTextButton(actions.importProfile, enabled = editable && preview.issues.isEmpty(), modifier = Modifier.testTag("dspProfileConfirm")) { Text("确认导入") } },
+        dismissButton = { EchoTextButton(actions.cancelPreview, enabled = !busy) { Text("取消") } }) }
     state.parameters?.let { page -> DspParametersDialog(page, editable, state.error, actions) }
 }
 
 @Composable
 private fun DspParametersDialog(page: DesktopParameterPage, editable: Boolean, error: String?, actions: DesktopDspLibraryActions) {
-    AlertDialog(onDismissRequest = actions.closeParameters, title = { Text(page.name) }, text = {
+    EchoDialog(onDismissRequest = actions.closeParameters, title = { Text(page.name) }, text = {
         Column {
             Text("参数以 0–100% 标准化值显示。未读取的预设值可显式覆盖。", style = MaterialTheme.typography.bodyMedium)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -267,22 +269,22 @@ private fun DspParametersDialog(page: DesktopParameterPage, editable: Boolean, e
                         Text(parameter.value?.let { "%.2f%%".format(it * 100) } ?: "预设值（未读取）", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (!parameter.editable) Text("只读", style = MaterialTheme.typography.labelMedium)
                         else {
-                            if (parameter.value != null || changing) Slider(value, { value = it; changing = true }, enabled = editable,
+                            if (parameter.value != null || changing) EchoSlider(value, { value = it; changing = true }, enabled = editable,
                                 steps = if (parameter.stepCount in 2..1000) parameter.stepCount - 1 else 0,
                                 modifier = Modifier.testTag("dspParameter-${parameter.id}"))
                             Row {
-                                if (parameter.value == null && !changing) TextButton({ changing = true }, enabled = editable) { Text("设置覆盖值") }
-                                if (changing) TextButton({ actions.parameter(parameter.id, value.toDouble()) }, enabled = editable) { Text("保存 ${"%.1f".format(value * 100)}%") }
-                                if (parameter.overridden) TextButton({ actions.parameter(parameter.id, null) }, enabled = editable) { Text("移除覆盖") }
+                                if (parameter.value == null && !changing) EchoTextButton({ changing = true }, enabled = editable) { Text("设置覆盖值") }
+                                if (changing) EchoTextButton({ actions.parameter(parameter.id, value.toDouble()) }, enabled = editable) { Text("保存 ${"%.1f".format(value * 100)}%") }
+                                if (parameter.overridden) EchoTextButton({ actions.parameter(parameter.id, null) }, enabled = editable) { Text("移除覆盖") }
                             }
                         }
-                        HorizontalDivider()
+                        EchoDivider()
                     }
                 }
-                if (page.items.size < page.total) item { TextButton(actions.moreParameters, enabled = editable) { Text("更多参数") } }
+                if (page.items.size < page.total) item { EchoTextButton(actions.moreParameters, enabled = editable) { Text("更多参数") } }
             }
         }
-    }, confirmButton = { TextButton(actions.closeParameters, enabled = editable || error != null) { Text("关闭") } })
+    }, confirmButton = { EchoTextButton(actions.closeParameters, enabled = editable || error != null) { Text("关闭") } })
 }
 private fun assetLabel(kind: String) = when (kind) { "impulseResponse" -> "脉冲响应"; "correctionProfile" -> "校正 EQ"; "vst3Preset" -> "VST3 预设"; else -> "VST3 状态" }
 private fun fileSize(bytes: Long) = if (bytes >= 1024 * 1024) "%.1f MB".format(bytes / 1048576.0) else "${(bytes + 1023) / 1024} KB"

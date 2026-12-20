@@ -2,6 +2,7 @@ package com.twilightecho.android.feature.player
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,20 +16,32 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -40,7 +53,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.twilightecho.android.coreclient.CoreTrackView
 import com.twilightecho.android.ui.components.*
+import com.twilightecho.android.ui.theme.LocalEchoTone
 import com.twilightecho.android.ui.theme.TwilightTokens
+import kotlinx.coroutines.launch
 
 internal fun parseProviderAccent(hex: String?, fallback: Color): Color {
     val clean = hex?.trim()?.removePrefix("#") ?: return fallback
@@ -52,72 +67,68 @@ internal fun parseProviderAccent(hex: String?, fallback: Color): Color {
     return Color(rgb.toInt())
 }
 
-/** Pill bar on the Home tab allowing instant switching between enabled streaming providers. */
+/**
+ * Which service Home is showing, as one quiet line beside the greeting. Tapping it raises a sheet with
+ * every enabled service, so the page itself carries no row of choices however many are installed.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun HomeProviderSwitcher(
-    providers: List<HomeProviderOption>,
-    selectedPluginId: String,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = MaterialTheme.colorScheme
-    val motionEnabled = rememberMotionEnabled()
-    LazyRow(
-        modifier = modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp).testTag("home-provider-switcher"),
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        items(providers, key = { it.pluginId }) { option ->
-            val selected = option.pluginId == selectedPluginId
-            val accent = parseProviderAccent(option.colorHex, colors.primary)
-            val interaction = remember { MutableInteractionSource() }
-            val bg by animateColorAsState(
-                targetValue = if (selected) accent.copy(alpha = 0.18f) else colors.surfaceContainer,
-                animationSpec = tween(if (motionEnabled) 180 else 0),
-                label = "providerChipBg"
-            )
-            val fg by animateColorAsState(
-                targetValue = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                animationSpec = tween(if (motionEnabled) 180 else 0),
-                label = "providerChipFg"
-            )
-            Row(
-                Modifier.tactilePress(interaction, pressedScale = 0.95f)
-                    .clip(RoundedCornerShape(50))
-                    .background(bg)
-                    .then(
-                        if (selected) Modifier.border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(50))
-                        else Modifier
-                    )
-                    .clickable(
-                        interactionSource = interaction,
-                        indication = LocalIndication.current,
-                        role = Role.Tab,
-                        onClick = { onSelect(option.pluginId) }
-                    )
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                    .testTag("home-provider-${option.pluginId}"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                Box(
-                    Modifier.size(8.dp).clip(CircleShape)
-                        .background(if (selected) accent else accent.copy(alpha = 0.65f))
-                )
-                Text(
-                    option.name,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                    ),
-                    color = fg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+internal fun HomeSourcePicker(providers: List<HomeProviderOption>, selectedPluginId: String,
+    onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    val tone = LocalEchoTone.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    // Home falls back to the first service when the chosen one is gone.
+    val current = providers.firstOrNull { it.pluginId == selectedPluginId } ?: providers.first()
+    val interaction = remember { MutableInteractionSource() }
+    val turn by animateFloatAsState(if (open) 180f else 0f, EchoSpring.travel(), label = "sourceChevron")
+    Row(modifier.tactilePress(interaction, pressedScale = 0.95f).heightIn(min = 48.dp).widthIn(max = 180.dp)
+        .clip(EchoShapes.Pill)
+        .clickable(interaction, indication = null, onClickLabel = "切换音源", role = Role.Button) { open = true }
+        .testTag("home-source").padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(parseProviderAccent(current.colorHex, tone.accent)))
+        Text(current.name, Modifier.weight(1f, fill = false).padding(start = 8.dp, end = 2.dp),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), color = tone.ink,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(TwilightIcons.ChevronDown, null, Modifier.size(20.dp).graphicsLayer { rotationZ = turn }, tint = tone.mute)
+    }
+    if (open) {
+        val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val scope = rememberCoroutineScope()
+        EchoSheet({ open = false }, Modifier.testTag("home-source-sheet"), sheet) {
+            Text("选择音源", Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 10.dp), style = EchoType.Section)
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+                .selectableGroup().padding(start = 12.dp, end = 12.dp, bottom = 20.dp)) {
+                providers.forEach { option ->
+                    HomeSourceRow(option, option.pluginId == current.pluginId) {
+                        if (option.pluginId != current.pluginId) onSelect(option.pluginId)
+                        scope.launch { sheet.hide() }.invokeOnCompletion { open = false }
+                    }
+                }
             }
         }
     }
 }
 
+/** One service: its initial on its own colour, its name, and a tick when it is the one showing. */
+@Composable
+private fun HomeSourceRow(option: HomeProviderOption, selected: Boolean, onClick: () -> Unit) {
+    val tone = LocalEchoTone.current
+    val accent = parseProviderAccent(option.colorHex, tone.accent)
+    val interaction = remember { MutableInteractionSource() }
+    Row(Modifier.fillMaxWidth().tactilePress(interaction, pressedScale = 0.98f).clip(EchoShapes.Card)
+        .background(if (selected) tone.wash else Color.Transparent)
+        .selectable(selected, interaction, LocalIndication.current, role = Role.RadioButton, onClick = onClick)
+        .testTag("home-provider-${option.pluginId}").heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).clip(EchoShapes.CoverSmall).background(accent), contentAlignment = Alignment.Center) {
+            Text(option.name.trim().take(1), style = EchoType.CardTitle,
+                color = if (accent.luminance() > 0.36f) Color(0xFF15161A) else Color.White)
+        }
+        Text(option.name, Modifier.weight(1f).padding(horizontal = 14.dp), style = EchoType.RowTitle,
+            color = tone.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (selected) Icon(TwilightIcons.Check, null, Modifier.size(24.dp), tint = tone.accent)
+    }
+}
 /** Populates the Home `LazyColumn` for an ABI v2 streaming provider (QQ 音乐, 酷狗音乐, 汽水音乐, etc.). */
 internal fun LazyListScope.providerHomeItems(
     state: ProviderHomeUiState,
@@ -188,9 +199,10 @@ internal fun LazyListScope.providerHomeItems(
                 contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(state.sections, key = { it.id }) { section ->
+                itemsIndexed(state.sections, key = { _, it -> it.id }) { index, section ->
                     val locked = section.requiresLogin && !ready
                     ProviderRecommendationCard(
+                        index = index,
                         section = section,
                         providerName = name,
                         accent = accent,
@@ -361,6 +373,7 @@ private fun ProviderHomeAccountButton(state: ProviderHomeUiState, actions: Provi
 
 @Composable
 private fun ProviderRecommendationCard(
+    index: Int,
     section: ProviderHomeSectionUi,
     providerName: String,
     accent: Color,
@@ -368,92 +381,8 @@ private fun ProviderRecommendationCard(
     onOpen: () -> Unit,
     onPlay: (() -> Unit)?
 ) {
-    val covers = section.tracks.take(6)
-    val shape = RoundedCornerShape(18.dp)
-    val motionEnabled = rememberMotionEnabled()
-    val cardInteraction = remember { MutableInteractionSource() }
-    val ink by animateColorAsState(
-        if (covers.isEmpty()) MaterialTheme.colorScheme.onSurface else Color.White,
-        tween(if (motionEnabled) 220 else 0),
-        label = "providerRecInk"
-    )
-    val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
-    Box(
-        Modifier.tactilePress(cardInteraction, pressedScale = 0.97f)
-            .width(272.dp).height(174.dp).clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(accent.copy(alpha = 0.22f), surfaceColor)
-                )
-            )
-            .clickable(interactionSource = cardInteraction, indication = LocalIndication.current, role = Role.Button, onClick = onOpen)
-            .testTag("provider-rec-${section.id}")
-    ) {
-        AnimatedVisibility(
-            visible = covers.isNotEmpty(),
-            modifier = Modifier.matchParentSize(),
-            enter = fadeIn(tween(if (motionEnabled) 260 else 0)),
-            exit = fadeOut(tween(if (motionEnabled) 160 else 0))
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                if (covers.isNotEmpty()) {
-                    Column(Modifier.matchParentSize()) {
-                        repeat(2) { row ->
-                            Row(Modifier.weight(1f).fillMaxWidth()) {
-                                repeat(3) { column ->
-                                    TrackArt(covers[(row * 3 + column) % covers.size], Modifier.weight(1f).fillMaxHeight(), ContentScale.Crop)
-                                }
-                            }
-                        }
-                    }
-                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.54f)))
-                }
-            }
-        }
-        Row(
-            Modifier.align(Alignment.TopStart).padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(providerSectionIcon(section), null, Modifier.size(22.dp), tint = if (covers.isEmpty()) accent else ink)
-            if (section.eyebrow.isNotBlank()) {
-                Text(
-                    section.eyebrow,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = ink.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        AnimatedVisibility(
-            visible = onPlay != null,
-            modifier = Modifier.align(Alignment.TopEnd).padding(14.dp),
-            enter = TwilightMotion.pillPopEnter(motionEnabled),
-            exit = TwilightMotion.pillPopExit(motionEnabled)
-        ) {
-            val playInteraction = remember { MutableInteractionSource() }
-            Box(
-                Modifier.tactilePress(playInteraction, pressedScale = 0.88f)
-                    .size(40.dp).clip(CircleShape)
-                    .background(Color.White)
-                    .clickable(interactionSource = playInteraction, indication = LocalIndication.current, role = Role.Button, onClick = { onPlay?.invoke() }),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(TwilightIcons.Play, "播放${section.title}", Modifier.size(20.dp), tint = Color.Black)
-            }
-        }
-        Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
-            Text(section.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                providerSectionCaption(section, providerName, locked),
-                style = MaterialTheme.typography.bodyMedium,
-                color = ink.copy(alpha = 0.85f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    EchoFieldCard(index, providerSectionIcon(section), section.title, providerSectionCaption(section, providerName, locked),
+        section.tracks, onOpen, onPlay, Modifier.testTag("provider-rec-${section.id}"), eyebrow = section.eyebrow)
 }
 
 private fun providerSectionCaption(section: ProviderHomeSectionUi, providerName: String, locked: Boolean): String = when {
@@ -497,7 +426,7 @@ private fun ProviderLoginBanner(providerName: String, colorHex: String?, onLogin
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        TextButton(onClick = onLogin) {
+        EchoTextButton(onClick = onLogin) {
             Text("登录$providerName")
         }
     }

@@ -4,6 +4,7 @@ import com.twilightecho.android.coreclient.CollectionSort
 import com.twilightecho.android.coreclient.CoreTrackView
 import com.twilightecho.android.plugins.MobileProvider
 import com.twilightecho.android.plugins.PluginEntry
+import com.twilightecho.android.plugins.QQ_PLUGIN_ID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -524,6 +525,16 @@ internal class ProviderHomePresenter(
         }
         if (!section.loaded || section.error != null) {
             loadSection(pluginId, provider, def, session)
+        }
+    }
+
+    fun qqFavoritesChanged() {
+        cache.remove(QQ_PLUGIN_ID)
+        if (activePluginId != QQ_PLUGIN_ID) return
+        // The write already invalidated 'liked'; force would also evict every other playlist.
+        loadUserLibrary(QQ_PLUGIN_ID, force = false, origin = session)
+        state.value.detail?.takeIf { it.collection?.id == "liked" }?.let {
+            loadPlaylistDetail(QQ_PLUGIN_ID, it.copy(offset = 0, playlistTracks = null))
         }
     }
 

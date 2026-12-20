@@ -87,7 +87,7 @@ internal fun PluginsScreen(presenter: PluginPresenter, onBack: () -> Unit,
             ) { title ->
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (provider.plugin == null) TextButton(enabled = !repository.busy, onClick = { scope.launch { runCatching { presenter.repository.refresh() } } }) {
+            if (provider.plugin == null) EchoTextButton(enabled = !repository.busy, onClick = { scope.launch { runCatching { presenter.repository.refresh() } } }) {
                 Icon(TwilightIcons.RadarScan, null, Modifier.padding(end = 6.dp).size(16.dp)); Text("刷新仓库")
             }
             else HeaderAccountButton(if (loginOpen) "完成" else provider.nickname ?: "登录", loginOpen || !provider.nickname.isNullOrBlank()) {
@@ -99,7 +99,7 @@ internal fun PluginsScreen(presenter: PluginPresenter, onBack: () -> Unit,
             enter = TwilightMotion.sectionExpand(motionEnabled),
             exit = TwilightMotion.sectionCollapse(motionEnabled)
         ) {
-            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(50)),
+            EchoProgressLine(Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(50)),
                 color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
         }
         AnimatedContent(
@@ -168,10 +168,10 @@ internal fun PluginsScreen(presenter: PluginPresenter, onBack: () -> Unit,
                                 if (installed != null) {
                                     if (installed.enabled) PillButton("打开音源", { presenter.open(plugin) }, Modifier.testTag("plugin-open-${plugin.id}"),
                                         TwilightIcons.ArrowRight, enabled = !repository.busy)
-                                    TextButton(enabled = !repository.busy, onClick = { scope.launch { runCatching { presenter.repository.setEnabled(plugin.id, !installed.enabled) } } }) {
+                                    EchoTextButton(enabled = !repository.busy, onClick = { scope.launch { runCatching { presenter.repository.setEnabled(plugin.id, !installed.enabled) } } }) {
                                         Text(if (installed.enabled) "停用" else "启用")
                                     }
-                                    TextButton(enabled = !repository.busy, onClick = { remove = plugin }) {
+                                    EchoTextButton(enabled = !repository.busy, onClick = { remove = plugin }) {
                                         Text("卸载", color = if (repository.busy) Color.Unspecified else MaterialTheme.colorScheme.error)
                                     }
                                 }
@@ -191,7 +191,7 @@ internal fun PluginsScreen(presenter: PluginPresenter, onBack: () -> Unit,
                 }
                 // Plugins-repository providers show search only when they declare it, as on Desktop.
                 if (!pageProvider.generic || pageProvider.provider?.searchable() == true) {
-                    OutlinedTextField(pageProvider.query, presenter::query, placeholder = { Text("歌曲、歌手、专辑") },
+                    EchoTextField(pageProvider.query, presenter::query, placeholder = { Text("歌曲、歌手、专辑") },
                         label = { Text(if (pageProvider.generic) "搜索${pageProvider.plugin?.name.orEmpty()}" else "搜索网易云音乐") },
                         singleLine = true, shape = RoundedCornerShape(50), colors = twilightFieldColors(),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).testTag("providerSearch"),
@@ -212,7 +212,7 @@ internal fun PluginsScreen(presenter: PluginPresenter, onBack: () -> Unit,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
                 LazyColumn(Modifier.weight(1f).testTag("providerResults"), contentPadding = PaddingValues(bottom = 24.dp)) {
                     if (pageProvider.collection != null) item {
-                        TextButton(onClick = presenter::backToResults, modifier = Modifier.padding(horizontal = 12.dp)) {
+                        EchoTextButton(onClick = presenter::backToResults, modifier = Modifier.padding(horizontal = 12.dp)) {
                             Icon(TwilightIcons.ArrowBack, null); Spacer(Modifier.width(8.dp)); Text("返回搜索结果")
                         }
                     }
@@ -319,18 +319,18 @@ internal fun PluginsScreen(presenter: PluginPresenter, onBack: () -> Unit,
         }
     }
     }
-    install?.let { plugin -> AlertDialog(onDismissRequest = { install = null }, title = { Text("安装 ${plugin.name}？") },
+    install?.let { plugin -> EchoDialog(onDismissRequest = { install = null }, title = { Text("安装 ${plugin.name}？") },
         text = { Text(plugin.installSummary(), Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = { TextButton(onClick = { install = null; scope.launch { runCatching { presenter.repository.install(plugin.id) } } }) { Text("安装并启用") } },
-        dismissButton = { TextButton(onClick = { install = null }) { Text("取消") } }) }
-    remove?.let { plugin -> AlertDialog(onDismissRequest = { remove = null }, title = { Text("卸载 ${plugin.name}？") }, text = { Text("同时删除插件设置和账号凭据；本机与电脑的音乐队列不受影响。") },
-        confirmButton = { TextButton(onClick = { remove = null; scope.launch { runCatching { presenter.repository.uninstall(plugin.id) } } }) { Text("卸载", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { remove = null }) { Text("取消") } }) }
-    if (sourceDialog) AlertDialog(onDismissRequest = { sourceDialog = false }, title = { Text("插件仓库") },
-        text = { OutlinedTextField(sourceDraft, { sourceDraft = it }, label = { Text("HTTPS 索引地址") }, shape = RoundedCornerShape(16.dp),
+        confirmButton = { EchoTextButton(onClick = { install = null; scope.launch { runCatching { presenter.repository.install(plugin.id) } } }) { Text("安装并启用") } },
+        dismissButton = { EchoTextButton(onClick = { install = null }) { Text("取消") } }) }
+    remove?.let { plugin -> EchoDialog(onDismissRequest = { remove = null }, title = { Text("卸载 ${plugin.name}？") }, text = { Text("同时删除插件设置和账号凭据；本机与电脑的音乐队列不受影响。") },
+        confirmButton = { EchoTextButton(onClick = { remove = null; scope.launch { runCatching { presenter.repository.uninstall(plugin.id) } } }) { Text("卸载", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { EchoTextButton(onClick = { remove = null }) { Text("取消") } }) }
+    if (sourceDialog) EchoDialog(onDismissRequest = { sourceDialog = false }, title = { Text("插件仓库") },
+        text = { EchoTextField(sourceDraft, { sourceDraft = it }, label = { Text("HTTPS 索引地址") }, shape = RoundedCornerShape(16.dp),
             colors = twilightFieldColors(), supportingText = { Text("沿用桌面端 plugins.json / .tep 格式，桌面专属插件不能安装。") }) },
-        confirmButton = { TextButton(onClick = { sourceDialog = false; scope.launch { runCatching { presenter.repository.refresh(sourceDraft) } } }) { Text("保存并刷新") } },
-        dismissButton = { TextButton(onClick = { sourceDialog = false }) { Text("取消") } })
+        confirmButton = { EchoTextButton(onClick = { sourceDialog = false; scope.launch { runCatching { presenter.repository.refresh(sourceDraft) } } }) { Text("保存并刷新") } },
+        dismissButton = { EchoTextButton(onClick = { sourceDialog = false }) { Text("取消") } })
 }
 
 /** The shared index's reason for a plugin that runs only on Desktop: anything but an audio source with an Android build. */
@@ -419,12 +419,12 @@ private fun ProviderLoginPanel(state: ProviderPageState, presenter: PluginPresen
                                     PillButton("我已扫码，检查登录", { presenter.checkQr() }, Modifier.fillMaxWidth(), enabled = !state.busy)
                                 }
                             } else {
-                                OutlinedTextField(phone, { phone = it }, label = { Text(if (activeMode == "email") "邮箱" else "手机号") }, singleLine = true,
+                                EchoTextField(phone, { phone = it }, label = { Text(if (activeMode == "email") "邮箱" else "手机号") }, singleLine = true,
                                     shape = RoundedCornerShape(16.dp), colors = twilightFieldColors(), modifier = Modifier.fillMaxWidth())
-                                OutlinedTextField(secret, { secret = it }, label = { Text(if (activeMode == "sms") "验证码" else "密码") }, singleLine = true,
+                                EchoTextField(secret, { secret = it }, label = { Text(if (activeMode == "sms") "验证码" else "密码") }, singleLine = true,
                                     visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(16.dp), colors = twilightFieldColors(),
                                     modifier = Modifier.fillMaxWidth())
-                                if (activeMode == "sms") TextButton(enabled = !state.busy && phone.isNotBlank(), onClick = { presenter.sendCaptcha(phone) }) { Text("发送验证码") }
+                                if (activeMode == "sms") EchoTextButton(enabled = !state.busy && phone.isNotBlank(), onClick = { presenter.sendCaptcha(phone) }) { Text("发送验证码") }
                                 PillButton("登录", { presenter.login(phone, secret, activeMode); secret = "" }, Modifier.fillMaxWidth(),
                                     enabled = !state.busy && phone.isNotBlank() && secret.isNotBlank())
                             }

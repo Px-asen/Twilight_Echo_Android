@@ -4,16 +4,26 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.twilightecho.android.coreclient.CoreTrackView
 import com.twilightecho.android.feature.player.*
+import com.twilightecho.android.ui.components.AmbientBackground
+import com.twilightecho.android.ui.components.TrackArtworkVisual
 import com.twilightecho.android.ui.theme.TwilightEchoTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,6 +34,31 @@ import kotlin.math.abs
 @RunWith(AndroidJUnit4::class)
 class RecommendationArtworkTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun brightCoverStaysInsidePageBetweenStatusBarAndDock() {
+        val white = androidx.compose.ui.graphics.Color.White
+        val image = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val cover = TrackArtworkVisual("bright-edge-test", image.asImageBitmap(), white, white, true)
+        rule.setContent {
+            TwilightEchoTheme(darkTheme = true) {
+                Box(Modifier.size(200.dp).background(androidx.compose.ui.graphics.Color.Black).testTag("workspace"),
+                    contentAlignment = Alignment.Center) {
+                    AmbientBackground(Modifier.fillMaxWidth().fillMaxHeight(0.5f), cover) { }
+                }
+            }
+        }
+        fun capture() = rule.onNodeWithTag("workspace").captureToImage().asAndroidBitmap()
+        rule.waitUntil(5_000) {
+            val bitmap = capture()
+            Color.red(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)) > 55
+        }
+        val bitmap = capture()
+        val inset = bitmap.height / 4
+        for (y in 0 until inset - 1) {
+            assertEquals("status bar y=$y", Color.BLACK, bitmap.getPixel(bitmap.width / 2, y))
+            assertEquals("dock y=$y", Color.BLACK, bitmap.getPixel(bitmap.width / 2, bitmap.height - y - 1))
+        }
+    }
 
     @Test fun headersFollowTheFirstSongAcrossLoadingRefreshAndEmptyStates() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

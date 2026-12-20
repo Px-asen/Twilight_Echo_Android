@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaDataSource
 import app.cash.quickjs.QuickJs
+import com.twilightecho.android.coreclient.CoreTrackView
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.*
@@ -33,8 +34,9 @@ private fun userServerKey(pluginId: String) = "userServer:$pluginId"
 
 /** Platform IO/runtime for shared Music Core's mobile plugin repository rules. */
 class AndroidPluginRepository internal constructor(context: Context, private val http: PluginHttp,
-    private val disableOnStartup: Boolean = false) : Closeable {
-    constructor(context: Context, disableOnStartup: Boolean = false) : this(context, PluginHttp(), disableOnStartup)
+    private val disableOnStartup: Boolean = false, initialCacheLimit: Long = StreamingMediaCache.DEFAULT_LIMIT_BYTES) : Closeable {
+    constructor(context: Context, disableOnStartup: Boolean = false, initialCacheLimit: Long = StreamingMediaCache.DEFAULT_LIMIT_BYTES) :
+        this(context, PluginHttp(), disableOnStartup, initialCacheLimit)
 
     private val app = context.applicationContext
     private val root = File(app.filesDir, "plugins-v1").apply { mkdirs() }
@@ -44,7 +46,7 @@ class AndroidPluginRepository internal constructor(context: Context, private val
     private val gateway = NcmGateway(http, preferences.getString("deviceId", null) ?: UUID.randomUUID().toString().replace("-", "").also { preferences.edit().putString("deviceId", it).apply() })
     private val network = PluginNetwork()
     private val spoolDirectory = File(app.cacheDir, "provider-media")
-    val streamingCache = StreamingMediaCache(File(app.cacheDir, "streaming-cache"), File(app.cacheDir, "streaming-tmp"))
+    val streamingCache = StreamingMediaCache(File(app.cacheDir, "streaming-cache"), File(app.cacheDir, "streaming-tmp"), initialCacheLimit)
     private val ncmMediaHost by lazy {
         PluginHostApi(
             runtime = AndroidPluginRuntime(
@@ -63,7 +65,7 @@ class AndroidPluginRepository internal constructor(context: Context, private val
     }
     private val worker = PluginWorkerConnection(app)
     private val mutex = Mutex()
-    private var initialized = false
+    @Volatile private var initialized = false
     private var index = JsonObject(emptyMap())
     /** A running plugin: the worker it was loaded into, what it registered, and (ABI v2) its host API. */
     private class ActivePlugin(val generation: Int, val provider: MobileProvider, val runtime: AndroidPluginRuntime, val host: PluginHostApi?)
@@ -71,6 +73,56 @@ class AndroidPluginRepository internal constructor(context: Context, private val
     private val active = ConcurrentHashMap<String, ActivePlugin>()
     private val mutableState = MutableStateFlow(PluginRepositoryState(indexUrl = preferences.getString("indexUrl", DEFAULT_PLUGIN_INDEX)!!))
     val state = mutableState.asStateFlow()
+    private val accountChanges = MutableStateFlow(0L)
+    val cachedSongs = combine(streamingCache.completeEntries, state, accountChanges) { entries, _, _ ->
+        entries.filter { entry -> entry.song?.let { it.title.isNotBlank() && available(it) } == true }
+    }.distinctUntilChanged()
+
+    private fun scopeOf(plugin: String) = preferences.getString("cacheScope:$plugin", null) ?: "guest"
+    private fun available(song: CachedSong) = state.value.installed.any { it.id == song.pluginId && it.enabled } &&
+        scopeOf(song.pluginId) == song.accountScope
+
+    private fun resetScope(plugin: String, account: String?) {
+        preferences.edit().putString("cacheScope:$plugin", UUID.randomUUID().toString())
+            .putString("cacheUser:$plugin", account).apply()
+        accountChanges.update { it + 1 }
+        streamingCache.removeSongs { it.song?.pluginId == plugin }
+    }
+
+    /** Called by the decoder, never the main thread. No login or URL lookup on a cache hit. */
+    fun onlinePlayback(source: String, trackKey: String, quality: String): OnlinePlayback? {
+        if (!initialized) runBlocking { initialize() }
+        val provider = source.removePrefix("provider://").substringBefore('/')
+        val id = if (provider == NCM_PROVIDER_ID) "com.twilightecho.provider.ncm" else
+            preferences.getString(ownerKey(provider), null) ?: runBlocking(Dispatchers.IO) {
+                mutex.withLock { ownerOf(provider).id }
+            }
+        val record = state.value.installed.firstOrNull { it.id == id && it.enabled }
+            ?: throw IOException("请先安装并启用这首歌的音源插件")
+        val plugin = active[id]
+        val server = plugin?.runtime?.userServer ?: if (preferences.contains("privateServer:$id")) {
+            preferences.getBoolean("privateServer:$id", true)
+        } else {
+            val runtime = manifest(record)["androidRuntime"] as? JsonObject
+            (runtime?.get("userServer") as? JsonPrimitive)?.booleanOrNull ?: false
+        }
+        if (server) return null
+        val name = plugin?.provider?.name ?: state.value.entries.firstOrNull { it.id == record.id }?.name ?: provider
+        val song = CachedSong(id, scopeOf(id), name, quality, trackKey)
+        val key = StreamingMediaCache.keyFor(trackKey, "$quality|$id|${song.accountScope}")
+        return OnlinePlayback(key, song, streamingCache) { available(song) }
+    }
+
+    fun openCachedSong(key: String): MediaDataSource {
+        if (!initialized) runBlocking { initialize() }
+        val entry = streamingCache.entriesSnapshot().firstOrNull { it.key == key && it.song?.let(::available) == true }
+            ?: throw IOException("缓存已清理或音源不可用")
+        return ProviderMediaDataSource(ProviderMediaReader(
+            resolve = { throw IOException("缓存不可用") }, open = { _, _, _ -> throw IOException("缓存不可用") },
+            spoolDirectory = spoolDirectory, streamingCache = streamingCache, cacheKey = key, cacheOnly = true,
+            online = OnlinePlayback(key, entry.song!!, streamingCache) { available(entry.song) }
+        ))
+    }
     private val mutableNotices = MutableSharedFlow<Pair<String, PluginNotice>>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** `twilight.ui.notify()` messages from v2 plugins, by plugin id. */
     val notices: SharedFlow<Pair<String, PluginNotice>> = mutableNotices.asSharedFlow()
@@ -252,6 +304,7 @@ class AndroidPluginRepository internal constructor(context: Context, private val
     suspend fun uninstall(id: String) = operation {
         check(mutableState.value.installed.any { it.id == id })
         closePlugin(id)
+        resetScope(id, null)
         saveInstalled(mutableState.value.installed.filterNot { it.id == id })
         File(root, id).deleteRecursively(); secrets.delete(id)
         preferences.edit().apply {
@@ -295,7 +348,8 @@ class AndroidPluginRepository internal constructor(context: Context, private val
             if (host != null) {
                 ProviderMediaGrants.register(record.id, host)
                 // Queued songs name their provider; this finds the plugin again after a restart.
-                preferences.edit().putString(ownerKey(provider.id), record.id).apply()
+                preferences.edit().putString(ownerKey(provider.id), record.id)
+                    .putBoolean("privateServer:${record.id}", runtime.userServer).apply()
             }
             publishProviders(); return plugin
         } catch (error: Throwable) {
@@ -350,6 +404,22 @@ class AndroidPluginRepository internal constructor(context: Context, private val
         mutex.withLock { callLocked(pluginId, method, args) }
     }
 
+    private val qqChanges = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val qqFavoriteChanges = qqChanges.asSharedFlow()
+
+    suspend fun qqFavorite(track: CoreTrackView, liked: Boolean? = null): Boolean = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            initializeLocked()
+            val provider = ensureActive(enabledRecord(QQ_PLUGIN_ID)).provider
+            check(provider.id == "qq") { "QQ 音乐音源不匹配" }
+            val result = qqFavoriteRequest(track.qqFavoriteTrack(), liked, provider.methods) { method, args ->
+                callLocked(QQ_PLUGIN_ID, method, args)
+            }
+            if (liked != null) qqChanges.tryEmit(track.id to result)
+            result
+        }
+    }
+
     /** What [pluginId] registered: its methods, `ui` declaration and settings panels. Activates the plugin. */
     suspend fun provider(pluginId: String): MobileProvider = withContext(Dispatchers.IO) {
         mutex.withLock { initializeLocked(); ensureActive(enabledRecord(pluginId)).provider }
@@ -398,6 +468,9 @@ class AndroidPluginRepository internal constructor(context: Context, private val
     fun openStream(source: String, authorize: () -> Unit = {}): MediaDataSource =
         ProviderMediaDataSource(createV2Reader(source, authorize))
 
+    fun openStream(source: String, online: OnlinePlayback?, authorize: () -> Unit): MediaDataSource =
+        ProviderMediaDataSource(createV2Reader(source, authorize, online))
+
     /** Random-access handle for offline downloading of a v2 provider track, sharing the bounded streaming cache. */
     @JvmOverloads
     fun openDownloadReader(source: String, authorize: () -> Unit = {}): ProviderMediaHandle =
@@ -411,6 +484,10 @@ class AndroidPluginRepository internal constructor(context: Context, private val
         qualityKey: String = "auto",
         authorize: () -> Unit = {}
     ): MediaDataSource = ProviderMediaDataSource(createNcmReader(resolveUrl, trackKey, qualityKey, authorize))
+
+    fun openNcmStream(resolveUrl: (Boolean) -> String, trackKey: String, qualityKey: String,
+        online: OnlinePlayback?, authorize: () -> Unit): MediaDataSource =
+        ProviderMediaDataSource(createNcmReader(resolveUrl, trackKey, qualityKey, authorize, online))
 
     /** Cached, metered-policy-guarded download reader for the bundled NCM provider. */
     @JvmOverloads
@@ -427,11 +504,11 @@ class AndroidPluginRepository internal constructor(context: Context, private val
 
     fun updateStreamingCacheLimit(limitBytes: Long) = streamingCache.setLimitBytes(limitBytes)
 
-    private fun createV2Reader(source: String, authorize: () -> Unit): ProviderMediaReader {
+    private fun createV2Reader(source: String, authorize: () -> Unit, online: OnlinePlayback? = null): ProviderMediaReader {
         val ref = parseProviderSource(source) ?: throw IllegalArgumentException("音源引用无效")
         val resolved = AtomicReference<ActivePlugin?>()
         val trackKey = providerTrackId(ref.providerId, ref.trackId)
-        val cacheKey = StreamingMediaCache.keyFor(trackKey)
+        val cacheKey = online?.key ?: StreamingMediaCache.keyFor(trackKey)
         return ProviderMediaReader(
             resolve = { force -> runBlocking { resolvePlayback(ref, force) }.let { (plugin, playback) -> resolved.set(plugin); playback } },
             open = { playback, range, onCall ->
@@ -444,6 +521,7 @@ class AndroidPluginRepository internal constructor(context: Context, private val
             streamingCache = streamingCache,
             cacheKey = cacheKey,
             trackKey = trackKey,
+            online = online,
             authorize = authorize
         )
     }
@@ -452,9 +530,10 @@ class AndroidPluginRepository internal constructor(context: Context, private val
         resolveUrl: (Boolean) -> String,
         trackKey: String,
         qualityKey: String,
-        authorize: () -> Unit
+        authorize: () -> Unit,
+        online: OnlinePlayback? = null
     ): ProviderMediaReader {
-        val cacheKey = StreamingMediaCache.keyFor(trackKey, qualityKey)
+        val cacheKey = online?.key ?: StreamingMediaCache.keyFor(trackKey, qualityKey)
         return ProviderMediaReader(
             resolve = { force -> ProviderPlayback(resolveUrl(force), emptyList()) },
             open = { playback, range, onCall ->
@@ -464,6 +543,7 @@ class AndroidPluginRepository internal constructor(context: Context, private val
             streamingCache = streamingCache,
             cacheKey = cacheKey,
             trackKey = trackKey,
+            online = online,
             authorize = authorize
         )
     }
@@ -478,15 +558,15 @@ class AndroidPluginRepository internal constructor(context: Context, private val
         }
     }
 
-    /** A queued v2 track's timed lyrics as LRC; null when its provider has none. */
-    suspend fun providerLyrics(source: String): String? {
+    /** A queued v2 track's timed original and optional translation; null without an original. */
+    suspend fun providerLyrics(source: String): ProviderLyrics? {
         val ref = parseProviderSource(source) ?: return null
         return withContext(Dispatchers.IO) {
             mutex.withLock {
                 initializeLocked()
                 val record = ownerOf(ref.providerId)
                 if ("getLyrics" !in active.getValue(record.id).provider.methods) null
-                else providerLrc(callLocked(record.id, "getLyrics", buildJsonArray { add(ref.track) }))
+                else providerLyricsResult(callLocked(record.id, "getLyrics", buildJsonArray { add(ref.track) }))
             }
         }
     }
@@ -518,19 +598,27 @@ class AndroidPluginRepository internal constructor(context: Context, private val
             val settings = pluginJson.parseToJsonElement(secrets.read(pluginId)).jsonObject.toMutableMap()
             settings[ACCOUNT_COOKIE_KEY] = JsonPrimitive(cookie)
             secrets.write(pluginId, JsonObject(settings).toString())
+            resetScope(pluginId, null)
             true
         }
     }
 
     private suspend fun callLocked(pluginId: String, method: String, args: JsonArray): JsonElement {
         initializeLocked()
-        return invoke(enabledRecord(pluginId)) { plugin ->
+        val result = invoke(enabledRecord(pluginId)) { plugin ->
             check(method in plugin.provider.methods) { "插件不支持此方法" }
             buildJsonObject {
                 put("operation", "call"); put("method", method); put("args", args)
                 if (plugin.host != null) put("deadlineMs", CALL_DEADLINE_MS)
             }
         }
+        if (method == "logout") resetScope(pluginId, null)
+        if (method == "checkLogin" && result is JsonObject && (result["loggedIn"] as? JsonPrimitive)?.booleanOrNull == true) {
+            val profile = result["profile"] as? JsonObject
+            val user = (profile?.get("userId") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            if (user != null && preferences.getString("cacheUser:$pluginId", null) != user) resetScope(pluginId, user)
+        }
+        return result
     }
     private suspend fun operation(action: suspend () -> Unit) = withContext(Dispatchers.IO) {
         mutex.withLock {

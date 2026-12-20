@@ -206,6 +206,13 @@ internal class JniNativeEngineGateway(
         delegate.nativeDestroyOpenSlBridge(bridgeHandle)
 }
 
+/** Native-only suffix distinguishes adjacent occurrences of the same preloaded provider song. */
+private const val QUEUE_SUFFIX = "#te-entry="
+class ProviderQueuePlayback(
+    val open: (String, CoreTrackView?) -> MediaDataSource,
+    val naturalEnd: (CoreTrackView) -> Unit
+)
+
 /**
  * Implements `AudioEnginePort` over `TwilightAudioEngineJni` (`twilight_audio_engine.h`) with a
  * shared FFmpeg -> C++ DSP -> AAudio path for local files and authenticated desktop bytes.
@@ -224,7 +231,8 @@ class NativeAudioEngineAdapter internal constructor(
     private val desktopStream: ((String) -> MediaDataSource)? = null,
     private val providerStream: ((String) -> MediaDataSource)? = null,
     private val onUserPause: () -> Unit = {},
-    private val deviceSampleRates: (String) -> List<Int> = { emptyList() }
+    private val deviceSampleRates: (String) -> List<Int> = { emptyList() },
+    private val providerQueue: ProviderQueuePlayback? = null
 ) : AudioEnginePort {
 
     constructor(
@@ -235,7 +243,8 @@ class NativeAudioEngineAdapter internal constructor(
         desktopStream: ((String) -> MediaDataSource)? = null,
         providerStream: ((String) -> MediaDataSource)? = null,
         onUserPause: () -> Unit = {},
-        deviceSampleRates: (String) -> List<Int> = { emptyList() }
+        deviceSampleRates: (String) -> List<Int> = { emptyList() },
+        providerQueue: ProviderQueuePlayback? = null
     ) : this(
         jni = JniNativeEngineGateway(jni),
         resourceAccess = resourceAccess,
@@ -244,7 +253,8 @@ class NativeAudioEngineAdapter internal constructor(
         desktopStream = desktopStream,
         providerStream = providerStream,
         onUserPause = onUserPause,
-        deviceSampleRates = deviceSampleRates
+        deviceSampleRates = deviceSampleRates,
+        providerQueue = providerQueue
     )
 
     private val closed = AtomicBoolean(false)
@@ -358,8 +368,17 @@ class NativeAudioEngineAdapter internal constructor(
         override fun cancel(token: Long) = jni.nativeCancelAutoMixAnalysis(token)
         override fun destroy(token: Long) = jni.nativeDestroyAutoMixCancel(token)
     })
+    private var trackSerial = 0L
     private val inputProvider = NativeAudioInputProvider { source ->
         when {
+            source.startsWith("provider://") && providerQueue != null -> {
+                val original = source.substringBeforeLast(QUEUE_SUFFIX, source)
+                val occurrence = source.substringAfterLast(QUEUE_SUFFIX, "")
+                val track = queuedTracks.firstOrNull {
+                    (it.source ?: it.id) == original && it.queueEntryId.orEmpty() == occurrence
+                }
+                providerQueue.open(original, track)
+            }
             source.startsWith("provider://") -> providerStream?.invoke(source)
                 ?: throw java.io.IOException("流媒体插件尚未启用")
             source.startsWith(DesktopMediaReference.PREFIX) -> desktopStream?.invoke(source)
@@ -470,7 +489,10 @@ class NativeAudioEngineAdapter internal constructor(
         refreshOutputCapabilities()
         nativeSourceLoaded = false
         cachedSnapshot = cachedSnapshot.withoutOutputFacts()
-        val playablePath = resolveAndLeasePlayablePath(CueSource.audio(source.resourceId.ifBlank { source.nativeUri }))
+        val raw = CueSource.audio(source.resourceId.ifBlank { source.nativeUri })
+        val resolved = resolveAndLeasePlayablePath(raw)
+        val current = queuedTracks.getOrNull(cachedSnapshot.queueIndex)?.takeIf { (it.source ?: it.id) == raw }
+        val playablePath = if (raw.startsWith("provider://")) nativeSource(resolved, current) else resolved
         inputProvider.resume()
         nativePlaybackEventsEnabled = true
         val handle = engineHandle
@@ -1459,7 +1481,15 @@ class NativeAudioEngineAdapter internal constructor(
     }
 
     private fun parsePlaybackInfoSnapshot(payloadJson: String): AudioSnapshot? =
-        parseNativePlaybackSnapshot(payloadJson, cachedSnapshot, gain.volume, json, openSlEsActive = isOpenSlEsRouteActive)
+        parseNativePlaybackSnapshot(payloadJson, cachedSnapshot, gain.volume, json, openSlEsActive = isOpenSlEsRouteActive) { serial ->
+            // Gapless promotion emits start-file, not end-file. Only natural ends advance this serial.
+            // Before replacing cachedSnapshot the old cursor still identifies the outgoing occurrence.
+            val previous = trackSerial
+            trackSerial = serial
+            if (serial == previous + 1 && providerQueue != null) {
+                queuedTracks.getOrNull(cachedSnapshot.queueIndex)?.let(providerQueue.naturalEnd)
+            }
+        }
 
     private fun broadcastEvent(raw: AudioEvent) {
         val event = if (raw is AudioEvent.SnapshotUpdated) {
@@ -1476,6 +1506,8 @@ class NativeAudioEngineAdapter internal constructor(
     private fun nativeSource(source: String, track: CoreTrackView?): String =
         if (appContext != null && track?.id in setOf("track-twilight-overture", "track-nocturne-in-cobalt", "track-solstice-drift"))
             DemoAudioSynthesizer.ensureDemoWavFile(appContext, track!!.id).absolutePath
+        else if (source.startsWith("provider://") && providerQueue != null && track?.queueEntryId != null)
+            source + QUEUE_SUFFIX + track.queueEntryId
         else if (source.startsWith("file://")) Uri.parse(source).path ?: source else source
 
     private fun nativeSnapshot(): AudioSnapshot? =
@@ -1500,7 +1532,9 @@ class NativeAudioEngineAdapter internal constructor(
 
     private fun inputFailure(error: JsonObject?, source: String?): Exception? =
         if (error?.get("context")?.jsonPrimitive?.contentOrNull in setOf("play", "load", "seek", "decode"))
-            inputProvider.failure(source) else null
+            inputProvider.failure(source) ?: queuedTracks.getOrNull(cachedSnapshot.queueIndex)?.let { track ->
+                if (source?.startsWith("provider://") == true) inputProvider.failure(nativeSource(source, track)) else null
+            } else null
 
     private fun currentInputSource(): String? =
         queuedTracks.getOrNull(nativeSnapshot()?.queueIndex ?: cachedSnapshot.queueIndex)

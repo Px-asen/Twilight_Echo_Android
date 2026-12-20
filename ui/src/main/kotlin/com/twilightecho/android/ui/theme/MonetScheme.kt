@@ -15,8 +15,8 @@ import kotlin.math.*
  * Colors outside sRGB are pulled back by lowering chroma, so every tone keeps its hue.
  */
 object Monet {
-    /** Apple Music red, used as the accent when nothing is playing or the cover has no usable colour. */
-    val FallbackSeed = Color(0xFFFA2D48)
+    /** The desktop print blue, used as the accent when nothing is playing or the cover has no usable colour. */
+    val FallbackSeed = Color(0xFF315AC6)
 
     /** Picks the most representative vivid hue of a bitmap, like Material's Score. */
     fun seedFromBitmap(bitmap: Bitmap): Color? {
@@ -82,103 +82,86 @@ object Monet {
     }
 
     /**
-     * Apple-style dark scheme: every surface is a fixed neutral grey, and the cover's colour only
-     * reaches the accent roles (play buttons, selected tab, links). Containers stay grey, so tiles and
-     * chips never pick up a tint.
+     * The page accent for [seed], tuned in OkLab like the desktop's print accent: a mid-light mark
+     * on night paper, a deeper one on day paper. Grey seeds take the stock print blue.
      */
-    fun darkScheme(seed: Color): ColorScheme {
-        val (hue, seedChroma) = hueChroma(seed)
-        val fallback = seed == FallbackSeed
-        val accent = if (fallback) seed else tone(hue, max(seedChroma, 44.0).coerceAtMost(64.0), 74.0)
-        val onAccent = if (fallback) Color.White else tone(hue, min(seedChroma, 30.0), 12.0)
+    fun accentFor(seed: Color, dark: Boolean): Color {
+        val lab = Echo.toLab(seed)
+        return Echo.accent(if (Echo.vivid(lab)) lab else Echo.StockHue, dark)
+    }
+
+    /**
+     * Night paper: a flat, faintly warm charcoal page with lifted sheets for cards. The cover's colour
+     * reaches only the accent and the washes behind selected marks; surfaces never pick up a tint.
+     */
+    fun darkScheme(seed: Color): ColorScheme = nightScheme(seed, AppleGrey.Base, AppleGrey.Elevated,
+        lowest = Color(0xFF0A0B0C), low = Color(0xFF151619), high = Color(0xFF25262A), highest = Color(0xFF2E2F34),
+        separator = AppleGrey.Separator)
+
+    /** Pure black AMOLED paper: #000000 canvas and lowest surface with deep neutral sheets. */
+    fun amoledScheme(seed: Color): ColorScheme = nightScheme(seed, AmoledGrey.Base, AmoledGrey.Elevated,
+        lowest = AmoledGrey.Base, low = Color(0xFF0A0A0C), high = Color(0xFF1A1A1D), highest = Color(0xFF222226),
+        separator = AmoledGrey.Separator)
+
+    private fun nightScheme(seed: Color, base: Color, elevated: Color, lowest: Color, low: Color, high: Color,
+        highest: Color, separator: Color): ColorScheme {
+        val accent = accentFor(seed, dark = true)
+        val onAccent = Echo.on(accent)
+        val wash = Echo.mix(elevated, accent, 0.18f)
         return darkColorScheme(
             primary = accent, onPrimary = onAccent,
-            primaryContainer = AppleGrey.Elevated, onPrimaryContainer = accent,
+            primaryContainer = wash, onPrimaryContainer = accent,
             inversePrimary = accent,
             secondary = accent, onSecondary = onAccent,
-            secondaryContainer = AppleGrey.Elevated, onSecondaryContainer = AppleGrey.Label,
+            secondaryContainer = wash, onSecondaryContainer = AppleGrey.Label,
             tertiary = accent, onTertiary = onAccent,
-            tertiaryContainer = AppleGrey.Elevated, onTertiaryContainer = accent,
-            background = AppleGrey.Base, onBackground = AppleGrey.Label,
-            surface = AppleGrey.Base, onSurface = AppleGrey.Label,
-            surfaceVariant = AppleGrey.Elevated, onSurfaceVariant = AppleGrey.Secondary,
+            tertiaryContainer = wash, onTertiaryContainer = accent,
+            background = base, onBackground = AppleGrey.Label,
+            surface = base, onSurface = AppleGrey.Label,
+            surfaceVariant = elevated, onSurfaceVariant = AppleGrey.Secondary,
             surfaceTint = Color.Transparent,
-            inverseSurface = AppleGrey.Label, inverseOnSurface = AppleGrey.Base,
-            error = Color(0xFFFF6961), onError = Color.White,
-            errorContainer = Color(0xFF5C1A17), onErrorContainer = Color(0xFFFFDAD6),
-            outline = Color(0xFF545458), outlineVariant = AppleGrey.Separator,
+            inverseSurface = AppleGrey.Label, inverseOnSurface = base,
+            error = Color(0xFFFF7A6E), onError = Color(0xFF2A0B08),
+            errorContainer = Color(0xFF4A1B17), onErrorContainer = Color(0xFFFFDAD6),
+            outline = Color(0xFF5A5B60), outlineVariant = separator,
             scrim = Color.Black,
-            surfaceBright = Color(0xFF3A3A3C), surfaceDim = AppleGrey.Base,
-            surfaceContainerLowest = Color(0xFF151517), surfaceContainerLow = Color(0xFF232325),
-            surfaceContainer = AppleGrey.Elevated, surfaceContainerHigh = Color(0xFF323235),
-            surfaceContainerHighest = Color(0xFF3A3A3C)
+            surfaceBright = highest, surfaceDim = base,
+            surfaceContainerLowest = lowest, surfaceContainerLow = low,
+            surfaceContainer = elevated, surfaceContainerHigh = high,
+            surfaceContainerHighest = highest
         )
     }
 
     /**
-     * Pure black AMOLED scheme: #000000 canvas and lowest surface with deep neutral elevated cards.
-     */
-    fun amoledScheme(seed: Color): ColorScheme {
-        val (hue, seedChroma) = hueChroma(seed)
-        val fallback = seed == FallbackSeed
-        val accent = if (fallback) seed else tone(hue, max(seedChroma, 44.0).coerceAtMost(64.0), 74.0)
-        val onAccent = if (fallback) Color.White else tone(hue, min(seedChroma, 30.0), 12.0)
-        return darkColorScheme(
-            primary = accent, onPrimary = onAccent,
-            primaryContainer = AmoledGrey.Elevated, onPrimaryContainer = accent,
-            inversePrimary = accent,
-            secondary = accent, onSecondary = onAccent,
-            secondaryContainer = AmoledGrey.Elevated, onSecondaryContainer = AppleGrey.Label,
-            tertiary = accent, onTertiary = onAccent,
-            tertiaryContainer = AmoledGrey.Elevated, onTertiaryContainer = accent,
-            background = AmoledGrey.Base, onBackground = AppleGrey.Label,
-            surface = AmoledGrey.Base, onSurface = AppleGrey.Label,
-            surfaceVariant = AmoledGrey.Elevated, onSurfaceVariant = AppleGrey.Secondary,
-            surfaceTint = Color.Transparent,
-            inverseSurface = AppleGrey.Label, inverseOnSurface = AmoledGrey.Base,
-            error = Color(0xFFFF6961), onError = Color.White,
-            errorContainer = Color(0xFF5C1A17), onErrorContainer = Color(0xFFFFDAD6),
-            outline = Color(0xFF545458), outlineVariant = AmoledGrey.Separator,
-            scrim = Color.Black,
-            surfaceBright = Color(0xFF2C2C30), surfaceDim = AmoledGrey.Base,
-            surfaceContainerLowest = AmoledGrey.Base, surfaceContainerLow = Color(0xFF0A0A0C),
-            surfaceContainer = AmoledGrey.Elevated, surfaceContainerHigh = Color(0xFF1A1A1D),
-            surfaceContainerHighest = Color(0xFF222226)
-        )
-    }
-
-    /**
-     * High-contrast light scheme: bright neutral #F2F2F7 canvas, #FFFFFF containers, #1C1C1E primary ink,
-     * and WCAG AA-compliant dark-toned cover accents.
+     * Day paper: a bright, faintly warm sheet with white cards, near-black ink and a deep cover
+     * accent that keeps WCAG AA contrast against white type.
      */
     fun lightScheme(seed: Color): ColorScheme {
-        val (hue, seedChroma) = hueChroma(seed)
-        val fallback = seed == FallbackSeed
-        val accent = if (fallback) Color(0xFFD01B36) else tone(hue, max(seedChroma, 48.0).coerceAtMost(68.0), 42.0)
+        val accent = accentFor(seed, dark = false)
+        val wash = Echo.mix(Color.White, accent, 0.12f)
         return lightColorScheme(
-            primary = accent, onPrimary = Color.White,
-            primaryContainer = Color(0xFFE5E5EA), onPrimaryContainer = accent,
+            primary = accent, onPrimary = Color(0xFFFBFBFA),
+            primaryContainer = wash, onPrimaryContainer = accent,
             inversePrimary = accent,
-            secondary = accent, onSecondary = Color.White,
-            secondaryContainer = Color(0xFFE5E5EA), onSecondaryContainer = LightGrey.Label,
-            tertiary = accent, onTertiary = Color.White,
-            tertiaryContainer = Color(0xFFE5E5EA), onTertiaryContainer = accent,
+            secondary = accent, onSecondary = Color(0xFFFBFBFA),
+            secondaryContainer = wash, onSecondaryContainer = LightGrey.Label,
+            tertiary = accent, onTertiary = Color(0xFFFBFBFA),
+            tertiaryContainer = wash, onTertiaryContainer = accent,
             background = LightGrey.Base, onBackground = LightGrey.Label,
             surface = LightGrey.Base, onSurface = LightGrey.Label,
-            surfaceVariant = Color(0xFFE5E5EA), onSurfaceVariant = LightGrey.Secondary,
+            surfaceVariant = Color(0xFFEAE9E4), onSurfaceVariant = LightGrey.Secondary,
             surfaceTint = Color.Transparent,
             inverseSurface = LightGrey.Label, inverseOnSurface = AppleGrey.Label,
-            error = Color(0xFFD70015), onError = Color.White,
+            error = Color(0xFFC8102E), onError = Color.White,
             errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002),
-            outline = Color(0xFF8E8E93), outlineVariant = LightGrey.Separator,
+            outline = Color(0xFF8C8B86), outlineVariant = LightGrey.Separator,
             scrim = Color.Black,
-            surfaceBright = Color.White, surfaceDim = Color(0xFFE5E5EA),
-            surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF9F9FB),
-            surfaceContainer = LightGrey.Elevated, surfaceContainerHigh = Color(0xFFECECF0),
-            surfaceContainerHighest = Color(0xFFE2E2E8)
+            surfaceBright = Color.White, surfaceDim = Color(0xFFEAE9E4),
+            surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFBFAF8),
+            surfaceContainer = LightGrey.Elevated, surfaceContainerHigh = Color(0xFFF0EFEB),
+            surfaceContainerHighest = Color(0xFFE8E7E2)
         )
     }
-
     /** WCAG relative luminance contrast ratio in [1.0, 21.0]. */
     fun contrastRatio(foreground: Color, background: Color): Double {
         val fgLum = foreground.luminance().toDouble()
@@ -245,22 +228,25 @@ object Monet {
 
 data class TwilightAccents(val glow: Color, val glowSoft: Color, val companion: Color, val deep: Color, val seed: Color)
 
-/** The neutral greys of Apple's dark appearance. */
+/**
+ * Night paper, shared with the desktop's dark look: a flat charcoal page, lifted sheets and warm white ink.
+ * (The name is kept for existing call sites.)
+ */
 object AppleGrey {
-    val Base = Color(0xFF1C1C1E)
-    val Elevated = Color(0xFF2C2C2E)
-    val Separator = Color(0xFF38383A)
-    val Label = Color(0xFFF5F5F7)
-    val Secondary = Color(0xFF98989F)
+    val Base = Color(0xFF0F1012)
+    val Elevated = Color(0xFF1B1C1F)
+    val Separator = Color(0xFF2A2B30)
+    val Label = Color(0xFFF5F5F2)
+    val Secondary = Color(0xFF9B9B98)
 }
 
-/** High-contrast neutral greys of Apple's light appearance. */
+/** Day paper: a faintly warm sheet, white cards and near-black ink. */
 object LightGrey {
-    val Base = Color(0xFFF2F2F7)
+    val Base = Color(0xFFF5F4F1)
     val Elevated = Color(0xFFFFFFFF)
-    val Separator = Color(0xFFD1D1D6)
-    val Label = Color(0xFF1C1C1E)
-    val Secondary = Color(0xFF5C5C64)
+    val Separator = Color(0xFFE3E2DD)
+    val Label = Color(0xFF141417)
+    val Secondary = Color(0xFF66655F)
 }
 
 /** Pure black AMOLED surface tokens. */

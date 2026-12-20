@@ -1,5 +1,7 @@
 package com.twilightecho.android.feature.player
 
+import com.twilightecho.android.ui.components.*
+
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -133,13 +135,13 @@ internal fun EqTextTransfer(config: CoreEqConfigView, actions: PlayerActions) {
     pending?.let { SupportingText(it, Modifier.padding(horizontal = 18.dp, vertical = 4.dp).testTag("eq-import-pending")) }
     notice?.let { SupportingText(it, Modifier.padding(horizontal = 18.dp, vertical = 4.dp).testTag("eq-import-notice")) }
 
-    if (issues.isNotEmpty()) AlertDialog(onDismissRequest = { issues = emptyList() }, title = { Text("无法导入") }, text = {
+    if (issues.isNotEmpty()) EchoDialog(onDismissRequest = { issues = emptyList() }, title = { Text("无法导入") }, text = {
         Column(Modifier.testTag("eq-import-issues"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             issues.take(SHOWN_ISSUES).forEach { Text(it.toString(), style = MaterialTheme.typography.bodyLarge) }
             if (issues.size > SHOWN_ISSUES) SupportingText("另有 ${issues.size - SHOWN_ISSUES} 处")
             SupportingText("均衡器保持原样。")
         }
-    }, confirmButton = { TextButton(onClick = { issues = emptyList() }) { Text("知道了") } })
+    }, confirmButton = { EchoTextButton(onClick = { issues = emptyList() }) { Text("知道了") } })
 }
 
 internal fun signedDb(value: Double): String =

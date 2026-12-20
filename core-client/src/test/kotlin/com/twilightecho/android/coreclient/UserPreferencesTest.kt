@@ -6,6 +6,50 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class UserPreferencesTest {
+    @Test fun desktopLyricsStyleDefaultsForOldWindowsAndPersistsSeparately() {
+        val old = Json.decodeFromString<UserPreferences>(
+            """{"desktopLyrics":{"enabled":true,"locked":true,"portrait":{"x":0.2,"y":0.4}}}""")
+        assertEquals(DesktopLyricsPreferences(true, true, OverlayPosition(0.2f, 0.4f)), old.desktopLyrics)
+        assertEquals(DesktopLyricsAlignment.CENTER, old.desktopLyrics.style.alignment)
+        val style = DesktopLyricsStyle(DesktopLyricsFont.SERIF, 32, 20, bold = false, shadow = false,
+            textArgb = 0xFF65CAFE.toInt(), translationArgb = 0xFFBDE8F4.toInt(), backgroundArgb = 0xFF171836.toInt(),
+            textOpacityPercent = 85, backgroundOpacityPercent = 0, maxWidthPercent = 75,
+            alignment = DesktopLyricsAlignment.RIGHT)
+        val edited = old.copy(desktopLyrics = old.desktopLyrics.copy(style = style))
+        assertEquals(edited, Json.decodeFromString<UserPreferences>(Json.encodeToString(edited)).normalized())
+        assertEquals(old, edited.copy(desktopLyrics = edited.desktopLyrics.copy(style = DesktopLyricsStyle())))
+    }
+
+    @Test fun backgroundTransparencyPreservesExistingImagesAndHasAnIndependentRange() {
+        val old = Json.decodeFromString<UserPreferences>("""{"appearance":{"backgroundImagePath":"image.png","contentOpacity":0.4}}""")
+        assertEquals(50, old.appearance.backgroundTransparencyPercent)
+        for ((input, expected) in listOf(-1 to 0, 37 to 37, 105 to 100)) {
+            val value = old.copy(appearance = old.appearance.copy(backgroundTransparencyPercent = input))
+            val saved = Json.decodeFromString<UserPreferences>(Json.encodeToString(value)).normalized()
+            assertEquals(old.appearance.copy(backgroundTransparencyPercent = expected), saved.appearance)
+        }
+    }
+
+    @Test fun legacyVeilNeverOverridesScreenBrightnessAndManualLevelSurvivesToggling() {
+        val old = Json.decodeFromString<UserPreferences>("""{"appearance":{"backgroundBrightnessPercent":98}}""").normalized()
+        assertEquals(98, old.appearance.backgroundTransparencyPercent)
+        assertFalse(old.appearance.usePlayerBrightness)
+        for ((input, expected) in listOf(-4 to 1, 0 to 1, 32 to 32, 110 to 100)) {
+            val manual = old.appearance.copy(usePlayerBrightness = true, playerBrightnessPercent = input)
+            val saved = Json.decodeFromString<AppearancePreferences>(Json.encodeToString(manual)).normalized()
+            assertEquals(manual.copy(playerBrightnessPercent = expected), saved)
+            assertEquals(expected, saved.copy(usePlayerBrightness = false).normalized().playerBrightnessPercent)
+        }
+    }
+
+    @Test fun desktopLyricsLimitsKeepTheTextVisibleEvenOnAClearBackground() {
+        val invalid = DesktopLyricsStyle(fontSizeSp = 95, translationSizeSp = -1, textArgb = 0x00345678,
+            textOpacityPercent = 0, backgroundOpacityPercent = -5, maxWidthPercent = 200)
+        val prefs = UserPreferences(desktopLyrics = DesktopLyricsPreferences(style = invalid)).normalized()
+        assertEquals(invalid.copy(fontSizeSp = 40, translationSizeSp = 10, textArgb = 0xFF345678.toInt(),
+            textOpacityPercent = 20, backgroundOpacityPercent = 0, maxWidthPercent = 100), prefs.desktopLyrics.style)
+    }
+
     @Test fun homePlaylistPinsPersistInPinOrderAndStaySeparateForEachProviderAndAccount() {
         val original = UserPreferences(ncmQuality = NcmPlaybackQuality.LOSSLESS)
         val pinned = original.toggleHomePlaylistPin("ncm", "alice", "11")

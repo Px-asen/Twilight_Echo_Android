@@ -1,5 +1,7 @@
 package com.twilightecho.android.feature.player
 
+import com.twilightecho.android.ui.components.*
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,7 +30,7 @@ internal fun DesktopLibraryWorkspaceSheet(state: DesktopLibraryWorkspaceState, a
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !writing || it != SheetValue.Hidden })
     val enabled = !state.loading && !state.writing && !state.needsRefresh
     LaunchedEffect(state.notice) { if (state.notice != null) prompt = null }
-    ModalBottomSheet(onDismissRequest = actions.close, sheetState = sheet,
+    EchoSheet(onDismissRequest = actions.close, sheetState = sheet,
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f)) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding().padding(horizontal = 20.dp).testTag("desktopLibraryWorkspace")) {
             Row {
@@ -36,17 +38,17 @@ internal fun DesktopLibraryWorkspaceSheet(state: DesktopLibraryWorkspaceState, a
                     Text("电脑曲库管理", style = MaterialTheme.typography.headlineSmall)
                     SupportingText(state.host)
                 }
-                TextButton(actions.close, enabled = !state.writing) { Text("关闭") }
+                EchoTextButton(actions.close, enabled = !state.writing) { Text("关闭") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DesktopWorkspaceTab.entries.forEach { tab -> FilterChip(state.tab == tab, { actions.tab(tab) }, enabled = !state.writing, label = { Text(tab.label) }) }
+                DesktopWorkspaceTab.entries.forEach { tab -> EchoFilterChip(state.tab == tab, { actions.tab(tab) }, enabled = !state.writing, label = { Text(tab.label) }) }
             }
-            if (state.loading || state.writing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            if (state.loading || state.writing) EchoProgressLine(Modifier.fillMaxWidth().padding(vertical = 8.dp))
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
             state.notice?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(actions.refresh, enabled = !state.loading && !state.writing) { Text("重新读取") }
-                TextButton(openPlugins, enabled = !state.writing, modifier = Modifier.testTag("desktopPluginsOpen")) { Text("Server 扩展") }
+                EchoTextButton(actions.refresh, enabled = !state.loading && !state.writing) { Text("重新读取") }
+                EchoTextButton(openPlugins, enabled = !state.writing, modifier = Modifier.testTag("desktopPluginsOpen")) { Text("Server 扩展") }
             }
             LazyColumn(Modifier.weight(1f).testTag("desktopWorkspaceItems"), contentPadding = PaddingValues(bottom = 24.dp)) {
                 when (state.tab) {
@@ -59,17 +61,17 @@ internal fun DesktopLibraryWorkspaceSheet(state: DesktopLibraryWorkspaceState, a
     }
     prompt?.let { current ->
         var name by remember(current) { mutableStateOf(current.initial) }
-        AlertDialog(onDismissRequest = { if (!state.writing) prompt = null }, title = { Text(current.title) },
+        EchoDialog(onDismissRequest = { if (!state.writing) prompt = null }, title = { Text(current.title) },
             text = {
                 Column {
                     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (state.needsRefresh) SupportingText("请取消并重新读取，核对上次操作的结果。")
                     if (current.destructive) Text(current.message.orEmpty())
-                    else OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("名称") }, enabled = !state.writing)
+                    else EchoTextField(name, { name = it }, singleLine = true, label = { Text("名称") }, enabled = !state.writing)
                 }
-            }, confirmButton = { TextButton({ current.confirm(name.trim()) }, enabled = enabled && (current.destructive || name.isNotBlank())) {
+            }, confirmButton = { EchoTextButton({ current.confirm(name.trim()) }, enabled = enabled && (current.destructive || name.isNotBlank())) {
                 Text(if (current.destructive) "确认删除" else "保存")
-            } }, dismissButton = { TextButton({ prompt = null }, enabled = !state.writing) { Text("取消") } })
+            } }, dismissButton = { EchoTextButton({ prompt = null }, enabled = !state.writing) { Text("取消") } })
     }
 }
 
@@ -78,13 +80,13 @@ private fun LazyListScope.focusWorkspace(state: DesktopLibraryWorkspaceState, ac
     item {
         Text("筛选音乐", style = MaterialTheme.typography.titleLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(state.query["entity"]?.jsonPrimitive?.content == "recording", { actions.query(JsonObject(state.query + ("entity" to JsonPrimitive("recording")))) }, enabled = enabled, label = { Text("歌曲") })
-            FilterChip(state.query["entity"]?.jsonPrimitive?.content == "release", { actions.query(JsonObject(state.query + ("entity" to JsonPrimitive("release")))) }, enabled = enabled, label = { Text("发行版") })
+            EchoFilterChip(state.query["entity"]?.jsonPrimitive?.content == "recording", { actions.query(JsonObject(state.query + ("entity" to JsonPrimitive("recording")))) }, enabled = enabled, label = { Text("歌曲") })
+            EchoFilterChip(state.query["entity"]?.jsonPrimitive?.content == "release", { actions.query(JsonObject(state.query + ("entity" to JsonPrimitive("release")))) }, enabled = enabled, label = { Text("发行版") })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val scope = state.query["scope"]?.jsonPrimitive?.content ?: "library"
-            FilterChip(scope == "library", { actions.query(JsonObject(state.query + ("scope" to JsonPrimitive("library")))) }, enabled = enabled, label = { Text("在库音乐") })
-            FilterChip(scope == "catalog", { actions.query(JsonObject(state.query + ("scope" to JsonPrimitive("catalog")))) }, enabled = enabled, label = { Text("全部资料") })
+            EchoFilterChip(scope == "library", { actions.query(JsonObject(state.query + ("scope" to JsonPrimitive("library")))) }, enabled = enabled, label = { Text("在库音乐") })
+            EchoFilterChip(scope == "catalog", { actions.query(JsonObject(state.query + ("scope" to JsonPrimitive("catalog")))) }, enabled = enabled, label = { Text("全部资料") })
             WorkspaceMenu(enabled, listOf("标题" to "title", "艺人" to "artist", "评分" to "personalRating", "最近播放" to "lastPlayed", "年份" to "releaseYear").map { (label, field) ->
                 label to { actions.query(JsonObject(state.query + ("sort" to buildJsonArray { add(buildJsonObject {
                     put("field", field); put("direction", if (field in setOf("title", "artist")) "asc" else "desc")
@@ -95,21 +97,21 @@ private fun LazyListScope.focusWorkspace(state: DesktopLibraryWorkspaceState, ac
             actions.query(JsonObject(state.query + ("where" to where)))
         }
         Row {
-            Button(actions.focus, enabled = enabled, modifier = Modifier.testTag("desktopFocusQuery")) { Text("查询") }
-            TextButton({ prompt(WorkspacePrompt("保存这组筛选条件", confirm = actions.save)) }, enabled = enabled && state.saved != null) { Text("另存条件") }
+            EchoButton(actions.focus, enabled = enabled, modifier = Modifier.testTag("desktopFocusQuery")) { Text("查询") }
+            EchoTextButton({ prompt(WorkspacePrompt("保存这组筛选条件", confirm = actions.save)) }, enabled = enabled && state.saved != null) { Text("另存条件") }
         }
         state.selectedSaved?.let { saved ->
             Row {
                 SupportingText("正在编辑「${saved.name}」", Modifier.weight(1f))
-                TextButton(actions.updateSaved, enabled = enabled) { Text("更新条件") }
+                EchoTextButton(actions.updateSaved, enabled = enabled) { Text("更新条件") }
             }
         }
         Row {
-            TextButton({ actions.facet("genre") }, enabled = enabled) { Text("流派分面") }
-            TextButton({ actions.facet("provider") }, enabled = enabled) { Text("音源分面") }
-            TextButton({ actions.facet("preference") }, enabled = enabled) { Text("个人偏好") }
+            EchoTextButton({ actions.facet("genre") }, enabled = enabled) { Text("流派分面") }
+            EchoTextButton({ actions.facet("provider") }, enabled = enabled) { Text("音源分面") }
+            EchoTextButton({ actions.facet("preference") }, enabled = enabled) { Text("个人偏好") }
         }
-        TextButton(actions.focusTags, enabled = enabled) { Text("添加标签条件") }
+        EchoTextButton(actions.focusTags, enabled = enabled) { Text("添加标签条件") }
     }
     if (state.showFocusTags) {
         items(state.tags?.items.orEmpty(), key = { "focus-tag:${it.id}" }) { tag ->
@@ -117,7 +119,7 @@ private fun LazyListScope.focusWorkspace(state: DesktopLibraryWorkspaceState, ac
                 modifier = Modifier.clickable(enabled = enabled) { actions.query(appendFocusCondition(state.query,
                     buildJsonObject { put("tag", buildJsonObject { put("id", tag.id) }) })) })
         }
-        if ((state.tags?.items?.size ?: 0) < (state.tags?.total ?: 0)) item { TextButton(actions.moreTags, enabled = enabled) { Text("更多标签条件") } }
+        if ((state.tags?.items?.size ?: 0) < (state.tags?.total ?: 0)) item { EchoTextButton(actions.moreTags, enabled = enabled) { Text("更多标签条件") } }
     }
     state.facets?.let { page ->
         items(page.items, key = { "facet:${page.facet}:${it.value}" }) { facet ->
@@ -130,21 +132,21 @@ private fun LazyListScope.focusWorkspace(state: DesktopLibraryWorkspaceState, ac
                 actions.query(appendFocusCondition(state.query, node))
             })
         }
-        if (page.items.size < page.total) item { TextButton(actions.moreFacets, enabled = enabled) { Text("更多分面") } }
+        if (page.items.size < page.total) item { EchoTextButton(actions.moreFacets, enabled = enabled) { Text("更多分面") } }
     }
     item {
         Row {
             Text(state.focus?.let { "${it.total} 项结果" } ?: "查询后显示结果", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            TextButton({ actions.playFocus(null) }, enabled = enabled && (state.focus?.total ?: 0) > 0) { Text("播放到…") }
+            EchoTextButton({ actions.playFocus(null) }, enabled = enabled && (state.focus?.total ?: 0) > 0) { Text("播放到…") }
         }
     }
     items(state.focus?.items.orEmpty(), key = { "focus:${it.id}" }) { item ->
         ListItem(headlineContent = { Text(item.title) }, supportingContent = { Text(item.artist) }, trailingContent = {
-            if (item.playable) TextButton({ actions.playFocus(item.sourceId) }, enabled = enabled) { Text("从这里播放") }
+            if (item.playable) EchoTextButton({ actions.playFocus(item.sourceId) }, enabled = enabled) { Text("从这里播放") }
         })
     }
-    if ((state.focus?.items?.size ?: 0) < (state.focus?.total ?: 0)) item { TextButton(actions.moreFocus, enabled = enabled) { Text("更多结果") } }
-    item { HorizontalDivider(Modifier.padding(vertical = 16.dp)); Text("保存的筛选条件", style = MaterialTheme.typography.titleMedium) }
+    if ((state.focus?.items?.size ?: 0) < (state.focus?.total ?: 0)) item { EchoTextButton(actions.moreFocus, enabled = enabled) { Text("更多结果") } }
+    item { EchoDivider(Modifier.padding(vertical = 16.dp)); Text("保存的筛选条件", style = MaterialTheme.typography.titleMedium) }
     items(state.saved?.items.orEmpty(), key = { "saved:${it.id}" }) { saved ->
         ListItem(headlineContent = { Text(saved.name) }, modifier = Modifier.clickable(enabled = enabled) { actions.saved(saved) }, trailingContent = {
             WorkspaceMenu(enabled, listOf(
@@ -153,7 +155,7 @@ private fun LazyListScope.focusWorkspace(state: DesktopLibraryWorkspaceState, ac
             ))
         })
     }
-    if ((state.saved?.items?.size ?: 0) < (state.saved?.total ?: 0)) item { TextButton(actions.moreSaved, enabled = enabled) { Text("更多保存条件") } }
+    if ((state.saved?.items?.size ?: 0) < (state.saved?.total ?: 0)) item { EchoTextButton(actions.moreSaved, enabled = enabled) { Text("更多保存条件") } }
 }
 
 private fun LazyListScope.tagsWorkspace(state: DesktopLibraryWorkspaceState, actions: DesktopLibraryWorkspaceActions,
@@ -162,7 +164,7 @@ private fun LazyListScope.tagsWorkspace(state: DesktopLibraryWorkspaceState, act
     if (detail == null) {
         item { Row {
             Text("标签目录", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            TextButton({ prompt(WorkspacePrompt("新建标签", confirm = actions.createTag)) }, enabled = enabled && state.tags != null) { Text("新建") }
+            EchoTextButton({ prompt(WorkspacePrompt("新建标签", confirm = actions.createTag)) }, enabled = enabled && state.tags != null) { Text("新建") }
         } }
         if (state.tags?.total == 0) item { SupportingText("还没有标签。也可以在歌曲或专辑的资料表单中添加。") }
         items(state.tags?.items.orEmpty(), key = { it.id }) { tag ->
@@ -174,19 +176,19 @@ private fun LazyListScope.tagsWorkspace(state: DesktopLibraryWorkspaceState, act
                     ))
                 })
         }
-        if ((state.tags?.items?.size ?: 0) < (state.tags?.total ?: 0)) item { TextButton(actions.moreTags, enabled = enabled) { Text("更多标签") } }
+        if ((state.tags?.items?.size ?: 0) < (state.tags?.total ?: 0)) item { EchoTextButton(actions.moreTags, enabled = enabled) { Text("更多标签") } }
     } else {
         item {
-            TextButton({ actions.tag(null) }, enabled = enabled) { Text("返回标签目录") }
+            EchoTextButton({ actions.tag(null) }, enabled = enabled) { Text("返回标签目录") }
             Text(detail.tag.name, style = MaterialTheme.typography.titleLarge)
-            TextButton(actions.playTag, enabled = enabled && detail.total > 0) { Text("标签中的音乐播放到…") }
+            EchoTextButton(actions.playTag, enabled = enabled && detail.total > 0) { Text("标签中的音乐播放到…") }
         }
         items(detail.items, key = { it.id }) { entity ->
             ListItem(headlineContent = { Text(entity.title) }, supportingContent = { Text(entity.artist) }, trailingContent = {
-                TextButton({ actions.removeTagMember(entity.id) }, enabled = enabled) { Text("移除标签") }
+                EchoTextButton({ actions.removeTagMember(entity.id) }, enabled = enabled) { Text("移除标签") }
             })
         }
-        if (detail.items.size < detail.total) item { TextButton(actions.moreTagMembers, enabled = enabled) { Text("更多成员") } }
+        if (detail.items.size < detail.total) item { EchoTextButton(actions.moreTagMembers, enabled = enabled) { Text("更多成员") } }
     }
 }
 
@@ -196,7 +198,7 @@ private fun LazyListScope.playlistsWorkspace(state: DesktopLibraryWorkspaceState
     if (playlist == null) {
         item { Row {
             Text("Server 歌单", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            TextButton({ prompt(WorkspacePrompt("新建 Server 歌单", confirm = { name -> actions.playlistEdit(buildJsonObject { put("kind", "create"); put("name", name) }) })) }, enabled = enabled && state.playlists != null) { Text("新建") }
+            EchoTextButton({ prompt(WorkspacePrompt("新建 Server 歌单", confirm = { name -> actions.playlistEdit(buildJsonObject { put("kind", "create"); put("name", name) }) })) }, enabled = enabled && state.playlists != null) { Text("新建") }
         } }
         if (state.playlists?.total == 0) item { SupportingText("电脑还没有歌单。这里的歌单与手机本地歌单分别保存。") }
         items(state.playlists?.items.orEmpty(), key = { it.id }) { row ->
@@ -212,14 +214,14 @@ private fun LazyListScope.playlistsWorkspace(state: DesktopLibraryWorkspaceState
                     WorkspaceMenu(enabled, options)
                 })
         }
-        if ((state.playlists?.items?.size ?: 0) < (state.playlists?.total ?: 0)) item { TextButton(actions.morePlaylists, enabled = enabled) { Text("更多歌单") } }
+        if ((state.playlists?.items?.size ?: 0) < (state.playlists?.total ?: 0)) item { EchoTextButton(actions.morePlaylists, enabled = enabled) { Text("更多歌单") } }
     } else {
         item {
-            TextButton({ actions.playlist(null) }, enabled = enabled) { Text("返回 Server 歌单") }
+            EchoTextButton({ actions.playlist(null) }, enabled = enabled) { Text("返回 Server 歌单") }
             Text(playlist.name, style = MaterialTheme.typography.titleLarge)
             Row {
-                TextButton(actions.playPlaylist, enabled = enabled && (state.members?.total ?: 0) > 0) { Text("播放到…") }
-                TextButton(actions.addSources, enabled = enabled && !playlist.imported && playlist.kind != "aggregate") { Text("添加歌曲") }
+                EchoTextButton(actions.playPlaylist, enabled = enabled && (state.members?.total ?: 0) > 0) { Text("播放到…") }
+                EchoTextButton(actions.addSources, enabled = enabled && !playlist.imported && playlist.kind != "aggregate") { Text("添加歌曲") }
             }
         }
         val rows = state.members?.items.orEmpty()
@@ -237,7 +239,7 @@ private fun LazyListScope.playlistsWorkspace(state: DesktopLibraryWorkspaceState
                     })
                 })
         }
-        if (rows.size < (state.members?.total ?: 0)) item { TextButton(actions.moreMembers, enabled = enabled) { Text("更多歌曲") } }
+        if (rows.size < (state.members?.total ?: 0)) item { EchoTextButton(actions.moreMembers, enabled = enabled) { Text("更多歌曲") } }
     }
 }
 
@@ -247,8 +249,8 @@ private fun playlistEdit(kind: String, id: String, fields: JsonObjectBuilder.() 
 private fun WorkspaceMenu(enabled: Boolean, options: List<Pair<String, () -> Unit>>, label: String = "更多") {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton({ expanded = true }, enabled = enabled) { Text(label) }
-        DropdownMenu(expanded && enabled, { expanded = false }) {
+        EchoTextButton({ expanded = true }, enabled = enabled) { Text(label) }
+        EchoMenu(expanded && enabled, { expanded = false }) {
             options.forEach { (label, action) -> DropdownMenuItem(text = { Text(label) }, onClick = { expanded = false; action() }) }
         }
     }
@@ -283,7 +285,7 @@ private fun FocusNodeEditor(node: JsonObject, enabled: Boolean, depth: Int, chan
                 Column(Modifier.weight(1f)) { FocusNodeEditor(child.jsonObject, enabled, depth + 1) { next ->
                     change(buildJsonObject { put(kind, JsonArray(children.mapIndexed { i, old -> if (i == index) next else old })) })
                 } }
-                TextButton({ change(buildJsonObject { put(kind, JsonArray(children.filterIndexed { i, _ -> i != index })) }) }, enabled = enabled) { Text("移除") }
+                EchoTextButton({ change(buildJsonObject { put(kind, JsonArray(children.filterIndexed { i, _ -> i != index })) }) }, enabled = enabled) { Text("移除") }
             } }
             if (depth < 7 && children.size < 64) {
                 WorkspaceMenu(enabled, focusDefaults.map { (key, option) -> option.first to {
@@ -295,24 +297,24 @@ private fun FocusNodeEditor(node: JsonObject, enabled: Boolean, depth: Int, chan
             FocusNodeEditor(value.jsonObject, enabled, depth + 1) { change(buildJsonObject { put("not", it) }) }
         } else if (kind == "text" || kind == "notPlayedWithinDays") {
             val raw = value.jsonPrimitive.content
-            OutlinedTextField(raw, { text -> change(buildJsonObject { put(kind, if (kind == "text") JsonPrimitive(text) else text.toIntOrNull()?.let(::JsonPrimitive) ?: JsonPrimitive(text)) }) },
+            EchoTextField(raw, { text -> change(buildJsonObject { put(kind, if (kind == "text") JsonPrimitive(text) else text.toIntOrNull()?.let(::JsonPrimitive) ?: JsonPrimitive(text)) }) },
                 label = { Text(focusDefaults[kind]!!.first) }, enabled = enabled, singleLine = true,
                 isError = if (kind == "text") raw.isBlank() else raw.toIntOrNull()?.let { it < 0 } != false, modifier = Modifier.fillMaxWidth())
         } else if (kind == "preference") {
             Row { listOf("favorite" to "收藏", "ban" to "禁播", "none" to "无偏好").forEach { (key, label) ->
-                FilterChip(value.jsonPrimitive.content == key, { change(buildJsonObject { put(kind, key) }) }, enabled = enabled, label = { Text(label) })
+                EchoFilterChip(value.jsonPrimitive.content == key, { change(buildJsonObject { put(kind, key) }) }, enabled = enabled, label = { Text(label) })
             } }
         } else if (kind in setOf("rating", "year", "source")) {
             Text(focusDefaults[kind]!!.first, style = MaterialTheme.typography.titleSmall)
             val fields = value.jsonObject
             if (kind == "rating") Row {
                 listOf("personal" to "个人", "base" to "资料", "effective" to "有效").forEach { (mode, label) ->
-                    FilterChip(fields["mode"]?.jsonPrimitive?.content == mode, { change(buildJsonObject { put(kind, JsonObject(fields + ("mode" to JsonPrimitive(mode)))) }) }, enabled = enabled, label = { Text(label) })
+                    EchoFilterChip(fields["mode"]?.jsonPrimitive?.content == mode, { change(buildJsonObject { put(kind, JsonObject(fields + ("mode" to JsonPrimitive(mode)))) }) }, enabled = enabled, label = { Text(label) })
                 }
             }
             if (kind == "year") Row {
                 listOf("release" to "发行年份", "project" to "作品年份").forEach { (target, label) ->
-                    FilterChip(fields["target"]?.jsonPrimitive?.content == target, { change(buildJsonObject { put(kind, JsonObject(fields + ("target" to JsonPrimitive(target)))) }) }, enabled = enabled, label = { Text(label) })
+                    EchoFilterChip(fields["target"]?.jsonPrimitive?.content == target, { change(buildJsonObject { put(kind, JsonObject(fields + ("target" to JsonPrimitive(target)))) }) }, enabled = enabled, label = { Text(label) })
                 }
             }
             val names = when (kind) {
@@ -322,7 +324,7 @@ private fun FocusNodeEditor(node: JsonObject, enabled: Boolean, depth: Int, chan
             }
             names.forEach { (key, label) ->
                 val raw = fields[key]?.jsonPrimitive?.content.orEmpty()
-                OutlinedTextField(raw, { text ->
+                EchoTextField(raw, { text ->
                     val next = fields.toMutableMap()
                     if (text.isBlank()) next.remove(key) else next[key] = if (kind == "source") JsonPrimitive(text)
                         else text.toDoubleOrNull()?.let(::JsonPrimitive) ?: JsonPrimitive(text)

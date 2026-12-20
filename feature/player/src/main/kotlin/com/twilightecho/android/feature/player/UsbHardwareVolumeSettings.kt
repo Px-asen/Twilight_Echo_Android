@@ -1,5 +1,7 @@
 package com.twilightecho.android.feature.player
 
+import com.twilightecho.android.ui.components.*
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,7 +32,7 @@ internal fun UsbHardwareVolumeSetting(state: PlayerUiState, actions: UsbHardware
     val active = state.operatingMode is CoreOperatingMode.StandaloneLocal &&
         state.diagnostics.outputBackend == "usb-direct" && state.diagnostics.exclusive
     var open by remember(deviceId) { mutableStateOf(false) }
-    TextButton(onClick = { open = true }, enabled = active,
+    EchoTextButton(onClick = { open = true }, enabled = active,
         modifier = Modifier.padding(horizontal = 10.dp).testTag("usb-hardware-volume-open")) { Text("DAC 硬件音量") }
     if (open) key(deviceId, active) {
         UsbHardwareVolumeDialog(deviceId, active, actions) { open = false }
@@ -58,13 +60,13 @@ private fun UsbHardwareVolumeDialog(deviceId: String, active: Boolean, actions: 
         snapshot = snapshot?.let { it.copy(channels = it.channels.map { channel -> if (channel.id == id) edit(channel) else channel }) }
     }
     LaunchedEffect(Unit) { if (active) read() }
-    AlertDialog(onDismissRequest = close,
+    EchoDialog(onDismissRequest = close,
         title = { Text("DAC 硬件音量") },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("直接调节 DAC，不改变应用音量和 DSP。")
                 if (!active) Text("USB 接口已释放，点播放后再读取。", Modifier.testTag("usb-hardware-released"))
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("usb-hardware-busy"))
+                if (busy) EchoProgressLine(Modifier.fillMaxWidth().testTag("usb-hardware-busy"))
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("usb-hardware-error")) }
                 snapshot?.let { current ->
                     if (current.channels.isEmpty()) Text("当前 USB 播放路径未提供可读的硬件音量或静音控制。")
@@ -86,8 +88,8 @@ private fun UsbHardwareVolumeDialog(deviceId: String, active: Boolean, actions: 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = close) { Text("完成") } },
-        dismissButton = { TextButton(onClick = { scope.launch { read() } }, enabled = active && !busy,
+        confirmButton = { EchoTextButton(onClick = close) { Text("完成") } },
+        dismissButton = { EchoTextButton(onClick = { scope.launch { read() } }, enabled = active && !busy,
             modifier = Modifier.testTag("usb-hardware-refresh")) { Text("重新读取") } })
 }
 
@@ -105,15 +107,15 @@ private fun UsbHardwareChannelControls(channel: UsbHardwareChannel, enabled: Boo
                 var draft by remember(volume) { mutableStateOf(usbVolumeDbText(volume.currentDb256)) }
                 val parsed = usbVolumeDb256(draft)
                 val valid = parsed != null && volume.ranges.any { it.contains(parsed) }
-                OutlinedTextField(value = draft, onValueChange = { draft = it }, enabled = enabled,
+                EchoTextField(value = draft, onValueChange = { draft = it }, enabled = enabled,
                     label = { Text("目标音量 / dB") }, singleLine = true,
                     isError = draft.isNotBlank() && !valid,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth().testTag("$tag-input"))
                 SupportingText(usbVolumeRangesText(volume.ranges))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (volume.ranges.any { it.contains(-32768) }) TextButton(onClick = { draft = "-∞" }, enabled = enabled) { Text("−∞") }
-                    Button(onClick = { onVolume(parsed!!) }, enabled = enabled && valid && parsed != volume.currentDb256,
+                    if (volume.ranges.any { it.contains(-32768) }) EchoTextButton(onClick = { draft = "-∞" }, enabled = enabled) { Text("−∞") }
+                    EchoButton(onClick = { onVolume(parsed!!) }, enabled = enabled && valid && parsed != volume.currentDb256,
                         modifier = Modifier.testTag("$tag-apply")) { Text("设置音量") }
                 }
             }
@@ -121,11 +123,11 @@ private fun UsbHardwareChannelControls(channel: UsbHardwareChannel, enabled: Boo
         channel.muted?.let { muted ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(if (channel.muteWritable) "硬件静音" else "硬件静音 · 只读")
-                Switch(checked = muted, onCheckedChange = onMute, enabled = enabled && channel.muteWritable,
+                EchoSwitch(checked = muted, onCheckedChange = onMute, enabled = enabled && channel.muteWritable,
                     modifier = Modifier.testTag("$tag-mute"))
             }
         }
-        HorizontalDivider()
+        EchoDivider()
     }
 }
 

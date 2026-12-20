@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.twilightecho.android.feature.player
 
@@ -35,11 +35,23 @@ import androidx.compose.ui.semantics.customActions
 import kotlinx.coroutines.delay
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.luminance
+import com.twilightecho.android.ui.theme.TwilightNumericStyles
+import com.twilightecho.android.ui.theme.tnum
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.*
@@ -76,6 +88,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.twilightecho.android.coreclient.CoreOperatingMode
 import com.twilightecho.android.coreclient.PlayMode
+import com.twilightecho.android.coreclient.LyricsPreferences
+import com.twilightecho.android.plugins.isQqTrack
 import com.twilightecho.android.ui.components.*
 import com.twilightecho.android.ui.theme.LocalTwilightAccents
 import com.twilightecho.android.ui.theme.Monet
@@ -135,6 +149,7 @@ internal fun ImmersiveNowPlayingScreen(state: PlayerUiState, actions: PlayerActi
     // The lyrics page shows the colour field bare; the cover page keeps a light scrim for its text.
     val dim by animateFloatAsState(if (state.isLyricsMode) 0f else 0.26f,
         tween(if (motionEnabled) 420 else 0), label = "stageDim")
+    CompositionLocalProvider(LocalTrackTitle provides track.title) {
     Surface(Modifier.fillMaxSize().testTag("immersivePlayer"), color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface) {
         Box(Modifier.pointerInput(Unit) {
@@ -142,6 +157,8 @@ internal fun ImmersiveNowPlayingScreen(state: PlayerUiState, actions: PlayerActi
         }) {
             // One continuous living background across cover and lyrics, so switching never cuts the colour.
             if (!LocalBackgroundVisuals.current.useCover) CustomBackgroundBackdrop(Modifier.fillMaxSize())
+            else if (!artwork.isRealEmbeddedArt) PrintFieldBackdrop(Modifier.fillMaxSize()
+                .testTag(if (state.isLyricsMode) "lyricsBlurredBackdrop" else "immersiveCoverBackdrop"))
             else FlowingCoverBackdrop(artwork, Modifier.fillMaxSize()
                 .testTag(if (state.isLyricsMode) "lyricsBlurredBackdrop" else "immersiveCoverBackdrop"),
                 motionEnabled && state.isPlaying && !lyricsViewport.list.isScrollInProgress, dim)
@@ -159,10 +176,16 @@ internal fun ImmersiveNowPlayingScreen(state: PlayerUiState, actions: PlayerActi
                     }
                 }
                 if (!immersive && state.sleepTimer.timer != null) {
-                    TextButton({ actions.sleepTimerOpen(true) }, modifier = Modifier.align(Alignment.CenterHorizontally).testTag("playerSleepTimer")) {
-                        Icon(TwilightIcons.Sleep, null, Modifier.size(16.dp))
+                    // The running timer as a small frosted capsule under the switch.
+                    val ink = MaterialTheme.colorScheme.onSurface
+                    Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp).heightIn(min = 36.dp)
+                        .clip(EchoShapes.Pill).background(ink.copy(alpha = 0.13f))
+                        .clickable(role = Role.Button) { actions.sleepTimerOpen(true) }
+                        .padding(horizontal = 14.dp).testTag("playerSleepTimer"), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(TwilightIcons.Sleep, null, Modifier.size(15.dp), tint = ink.copy(alpha = 0.86f))
                         Spacer(Modifier.width(6.dp))
-                        Text((if (state.operatingMode is CoreOperatingMode.RemoteDesktopCore) "此手机 · " else "") + sleepTimerLabel(state.sleepTimer.timer))
+                        Text((if (state.operatingMode is CoreOperatingMode.RemoteDesktopCore) "此手机 · " else "") + sleepTimerLabel(state.sleepTimer.timer),
+                            style = TwilightNumericStyles.Timer.copy(fontWeight = FontWeight.SemiBold), color = ink.copy(alpha = 0.9f))
                     }
                 }
                 AnimatedContent(
@@ -197,41 +220,49 @@ internal fun ImmersiveNowPlayingScreen(state: PlayerUiState, actions: PlayerActi
             }
         }
     }
+    }
     if (state.isQueueDrawerOpen) QueueSheet(state, actions)
     var picking by remember { mutableStateOf(false) }
     if (picking) StreamingPlaylistPicker(state.streaming, listOf(track), actions.streaming) { picking = false }
-    if (moreOpen) ModalBottomSheet(onDismissRequest = { moreOpen = false },
-        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 1f),
+    if (moreOpen) EchoSheet(onDismissRequest = { moreOpen = false },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        val sheetTone = com.twilightecho.android.ui.theme.LocalEchoTone.current
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                ArtworkImage(artwork, Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)),
-                    androidx.compose.ui.layout.ContentScale.Crop)
-                Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    SupportingText(track.artist.ifBlank { "未知艺术家" }, maxLines = 1)
+                Box(Modifier.size(60.dp).clip(EchoShapes.Cover)) {
+                    if (artwork.isRealEmbeddedArt) ArtworkImage(artwork, Modifier.fillMaxSize(), androidx.compose.ui.layout.ContentScale.Crop)
+                    else ArtworkComposition(track.title, Modifier.fillMaxSize())
+                }
+                Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                    Text(track.title, style = EchoType.CardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(trackByline(track), Modifier.padding(top = 3.dp), style = EchoType.Support, color = sheetTone.mute,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            EchoDivider(Modifier.padding(horizontal = 24.dp, vertical = 10.dp))
+            PlayerBrightnessControl(state.preferences.appearance, actions)
             if (track.ncmSongId != null && state.streaming.access == StreamingAccess.READY)
-                SheetAction(TwilightIcons.Plus, "加入歌单") { moreOpen = false; picking = true }
-            SheetAction(TwilightIcons.Sleep, "睡眠与定时", sleepTimerLabel(state.sleepTimer.timer)) { moreOpen = false; actions.sleepTimerOpen(true) }
-            SheetAction(TwilightIcons.Equalizer, "音频详情与 DSP") { moreOpen = false; openAudio() }
+                SheetAction(TwilightIcons.Plus, "加入歌单", swatchIndex = EchoSwatch.Rose) { moreOpen = false; picking = true }
+            SheetAction(TwilightIcons.Sleep, "睡眠与定时", sleepTimerLabel(state.sleepTimer.timer), EchoSwatch.Indigo) {
+                moreOpen = false; actions.sleepTimerOpen(true)
+            }
+            SheetAction(TwilightIcons.Equalizer, "音频详情与 DSP", swatchIndex = EchoSwatch.Teal) { moreOpen = false; openAudio() }
             if (state.operatingMode is CoreOperatingMode.StandaloneLocal) {
-                SheetAction(TwilightIcons.Bookmark, "添加当前位置书签", formatDurationSeconds(LocalPlayerProgress.current.positionSeconds.value)) {
+                SheetAction(TwilightIcons.Bookmark, "添加当前位置书签", formatDurationSeconds(LocalPlayerProgress.current.positionSeconds.value),
+                    EchoSwatch.Amber) {
                     actions.addBookmark(); moreOpen = false
                 }
-                SheetAction(TwilightIcons.Library, "导入 LRC 歌词") { moreOpen = false; actions.importLyrics() }
+                SheetAction(TwilightIcons.Library, "导入 LRC 歌词", swatchIndex = EchoSwatch.Violet) { moreOpen = false; actions.importLyrics() }
             }
             if (state.currentTrackBookmarks.isNotEmpty()) {
                 Text("书签", Modifier.padding(start = 24.dp, top = 20.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    style = EchoType.Section.copy(fontSize = 17.sp), color = sheetTone.ink)
                 state.currentTrackBookmarks.forEach { bookmark ->
                     Row(Modifier.fillMaxWidth().clickable {
                         playerActions.seek(bookmark.positionSec); moreOpen = false
                     }.padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(formatDurationSeconds(bookmark.positionSec), Modifier.width(56.dp),
-                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            style = TwilightNumericStyles.Metric, color = sheetTone.accent)
                         Text(bookmark.label, Modifier.weight(1f).padding(vertical = 14.dp),
                             style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         QuietIconButton(TwilightIcons.Close, "删除书签 ${bookmark.label}", { actions.removeBookmark(bookmark.id) },
@@ -265,22 +296,46 @@ private fun Modifier.coverLyricsSwipes(lyricsMode: Boolean, select: (Boolean) ->
     }
 }
 
-/** Two quiet text tabs; the current one is full white and underlined by a short bar. */
+/**
+ * The colour that reads on a disc of [disc]: the cover's own deep colour on a light disc, so the
+ * marks look cut from the backdrop, and white on a dark one.
+ */
+@Composable
+private fun playerMarkColor(disc: Color): Color {
+    if (disc.luminance() < 0.5f) return Color.White
+    val deep = com.twilightecho.android.ui.theme.LocalEchoTone.current.field.bg
+    return if (deep.luminance() < 0.22f) deep else Color(0xFF15161A)
+}
+
+/**
+ * Cover and lyrics as one frosted capsule. A white thumb sits behind the current word and runs to the
+ * other on two springs, its leading edge first, so it stretches on the way and settles round; the words
+ * change colour as it passes under them.
+ */
 @Composable
 private fun CoverLyricsSwitch(lyricsMode: Boolean, select: (Boolean) -> Unit, motionEnabled: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val mark = playerMarkColor(ink)
+    val target = if (lyricsMode) 1f else 0f
+    val lead by animateFloatAsState(target, if (motionEnabled) spring(dampingRatio = 0.72f, stiffness = 760f) else snap(), label = "switchLead")
+    val trail by animateFloatAsState(target, if (motionEnabled) spring(dampingRatio = 0.86f, stiffness = 280f) else snap(), label = "switchTrail")
+    val segment = 68.dp
+    Row(Modifier.padding(vertical = 4.dp).height(40.dp).clip(EchoShapes.Pill).background(ink.copy(alpha = 0.16f))
+        .drawBehind {
+            val seg = segment.toPx(); val inset = 3.dp.toPx()
+            val left = seg * minOf(lead, trail) + inset
+            val right = seg * (maxOf(lead, trail) + 1f) - inset
+            val h = size.height - inset * 2
+            drawRoundRect(ink, Offset(left, inset), Size(right - left, h), CornerRadius(h / 2))
+        }) {
         listOf(false, true).forEach { lyrics ->
-            val active = lyricsMode == lyrics
-            val ink by animateColorAsState(if (active) colors.onSurface else colors.onSurface.copy(alpha = 0.5f),
-                tween(if (motionEnabled) 200 else 0), label = "switchInk")
-            val bar by animateFloatAsState(if (active) 1f else 0f, tween(if (motionEnabled) 240 else 0), label = "switchBar")
-            Column(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Tab) { select(lyrics) }
-                .padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center) {
-                Text(if (lyrics) "歌词" else "封面", style = MaterialTheme.typography.titleMedium, color = ink,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
-                Box(Modifier.padding(top = 5.dp).width(16.dp * bar).height(3.dp).clip(CircleShape).background(ink))
+            // How far the thumb sits under this word, 0 to 1.
+            val under = (if (lyrics) lead else 1f - lead).coerceIn(0f, 1f)
+            Box(Modifier.width(segment).fillMaxHeight().clip(EchoShapes.Pill)
+                .selectable(selected = lyricsMode == lyrics, role = Role.Tab) { select(lyrics) },
+                contentAlignment = Alignment.Center) {
+                Text(if (lyrics) "歌词" else "封面", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = androidx.compose.ui.graphics.lerp(ink.copy(alpha = 0.78f), mark, under), maxLines = 1)
             }
         }
     }
@@ -298,30 +353,55 @@ private fun PlaybackNote(state: PlayerUiState, modifier: Modifier = Modifier) {
         else -> null
     }
     val warn = remote != null && !remote.connected
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        // The source's resolution as a small frosted badge, set in tabular figures.
         sourceQualityLabel(state)?.let { quality ->
-            Text(quality, Modifier.testTag("playbackQuality"), style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+            Text(quality, Modifier.clip(EchoShapes.Pill).background(ink.copy(alpha = 0.13f))
+                .padding(horizontal = 9.dp, vertical = 2.dp).testTag("playbackQuality"),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp).tnum,
+                color = ink.copy(alpha = 0.86f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
         if (note != null) Text(note, Modifier.testTag("playbackNote"), style = MaterialTheme.typography.labelSmall,
-            color = if (warn) TwilightTokens.SignalWarm else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+            color = if (warn) TwilightTokens.SignalWarm else ink.copy(alpha = 0.62f),
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
 
 
+/** One row of the more sheet: the action's own swatch, its name, and a quiet value beneath. */
 @Composable
-private fun SheetAction(icon: ImageVector, title: String, subtitle: String? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 24.dp, vertical = 10.dp),
+private fun SheetAction(icon: ImageVector, title: String, subtitle: String? = null, swatchIndex: Int = EchoSwatch.Slate,
+    onClick: () -> Unit) {
+    val tone = com.twilightecho.android.ui.theme.LocalEchoTone.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val wash by animateColorAsState(tone.ink.copy(alpha = if (pressed) 0.06f else 0f), tween(120), label = "sheetWash")
+    Row(Modifier.fillMaxWidth().drawBehind { if (wash.alpha > 0.001f) drawRect(wash) }
+        .clickable(interaction, indication = null, onClick = onClick).heightIn(min = 60.dp)
+        .padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        IconTile(icon, size = 36.dp)
+        IconTile(icon, size = 36.dp, container = swatch(swatchIndex), content = Color.White)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            if (subtitle != null) SupportingText(subtitle)
+            Text(title, style = EchoType.RowTitle)
+            if (subtitle != null) Text(subtitle, Modifier.padding(top = 2.dp), style = EchoType.Support.tnum, color = tone.mute)
         }
     }
+}
+
+private val LocalTrackTitle = compositionLocalOf { "" }
+
+/**
+ * Without a cover there is no picture to flow behind the player; the stage becomes a deep colour field
+ * in the page's second hue, lit from above by the page's afterglow.
+ */
+@Composable
+private fun PrintFieldBackdrop(modifier: Modifier) {
+    val tone = com.twilightecho.android.ui.theme.LocalEchoTone.current
+    val field by animateColorAsState(com.twilightecho.android.ui.theme.Echo.mix(tone.b, Color.Black, 0.45f), tween(900), label = "printField")
+    Box(modifier.background(field)) { EchoPaperBackdrop(Modifier.fillMaxSize()) }
 }
 
 @Composable
@@ -345,7 +425,7 @@ private fun CoverPlayerLayout(state: PlayerUiState, actions: PlayerActions, artw
             // Measure controls first, then fit the complete artwork into the remaining stage.
             // A short screen makes the image smaller, never crops it or puts text over it.
             // Sits in the upper part of the stage, nearer the tabs, as Apple Music places it.
-            FullPlayerCover(artwork, state.isPlaying, motionEnabled, BiasAlignment(0f, -0.5f), Modifier.weight(1f).fillMaxWidth()
+            FullPlayerCover(artwork, state.isPlaying, motionEnabled, BiasAlignment(0f, -0.2f), Modifier.weight(1f).fillMaxWidth()
                 .padding(top = 4.dp, bottom = if (condensed) 16.dp else 28.dp))
             CoverPlaybackControls(state, actions, condensed)
         }
@@ -353,8 +433,9 @@ private fun CoverPlayerLayout(state: PlayerUiState, actions: PlayerActions, artw
 }
 
 /**
- * The whole cover, uncropped and untinted. Like Apple Music it breathes with playback:
- * full size while playing, settling back a step on a soft spring when paused.
+ * The whole cover, uncropped and untinted, on continuous corners. It breathes with playback: full
+ * size while playing, settling back a step on a soft spring when paused. While the song plays, faint
+ * echoes leave the cover's edge and travel out across the stage.
  */
 @Composable
 private fun FullPlayerCover(artwork: TrackArtworkVisual, playing: Boolean, motionEnabled: Boolean, alignment: Alignment,
@@ -363,14 +444,27 @@ private fun FullPlayerCover(artwork: TrackArtworkVisual, playing: Boolean, motio
         if (motionEnabled) spring(dampingRatio = 0.62f, stiffness = 240f) else snap(), label = "coverBreath")
     val lift by animateDpAsState(if (playing) 34.dp else 14.dp,
         if (motionEnabled) spring(dampingRatio = 0.9f, stiffness = 240f) else snap(), label = "coverLift")
+    // The echoes fade in with playback and out with a pause, rather than stopping dead.
+    val echo by animateFloatAsState(if (playing && motionEnabled) 1f else 0f, tween(if (motionEnabled) 900 else 0), label = "coverEcho")
+    val phase = if (motionEnabled && playing) rememberInfiniteTransition(label = "coverEchoes").animateFloat(0f, 1f,
+        infiniteRepeatable(tween(4200, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart),
+        label = "coverEchoPhase") else null
+    val ink = MaterialTheme.colorScheme.onSurface
     BoxWithConstraints(modifier, contentAlignment = alignment) {
         val ratio = artwork.imageBitmap.width.toFloat() / artwork.imageBitmap.height
         val width = minOf(maxWidth, maxHeight * ratio, 440.dp)
-        val shape = RoundedCornerShape(12.dp)
+        val shape = EchoShapes.CoverLarge
         Box(
             Modifier.width(width).aspectRatio(ratio)
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .shadow(lift, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                .drawBehind {
+                    if (echo > 0.01f) {
+                        val half = maxOf(size.width, size.height) / 2f * scale
+                        drawEchoRings(Offset(size.width / 2f, size.height / 2f + (lift - 34.dp).toPx() * -0.3f),
+                            half * 1.02f, 26.dp.toPx(), 4, ink.copy(alpha = 0.12f * echo), 1.3.dp.toPx(),
+                            phase?.value ?: 0f, travelling = phase != null)
+                    }
+                }
+                .graphicsLayer { scaleX = scale; scaleY = scale; translationY = (lift - 34.dp).toPx() * -0.3f }
                 .clip(shape)
                 .semantics { contentDescription = "当前歌曲完整封面" }
                 .testTag("fullCover")
@@ -380,7 +474,8 @@ private fun FullPlayerCover(artwork: TrackArtworkVisual, playing: Boolean, motio
                 animationSpec = tween(if (motionEnabled) 240 else 0),
                 label = "fullCoverArt"
             ) { currentArtwork ->
-                ArtworkImage(currentArtwork, Modifier.fillMaxSize())
+                if (currentArtwork.isRealEmbeddedArt) ArtworkImage(currentArtwork, Modifier.fillMaxSize())
+                else ArtworkComposition(LocalTrackTitle.current, Modifier.fillMaxSize())
             }
         }
     }
@@ -409,51 +504,67 @@ private fun CoverPlaybackControls(state: PlayerUiState, actions: PlayerActions, 
                 Column(Modifier.fillMaxWidth()) {
                     Text(currentTrack.title, color = colors.onSurface,
                         style = (if (condensed) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall)
-                            .copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(trackByline(currentTrack), color = colors.onSurface.copy(alpha = 0.62f),
-                        style = if (condensed) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                            .copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp,
+                                fontSize = if (condensed) 20.sp else 24.sp, lineHeight = if (condensed) 26.sp else 30.sp),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.basicMarquee(
+                            iterations = if (motionEnabled) Int.MAX_VALUE else 0, initialDelayMillis = 2400, repeatDelayMillis = 3200))
+                    Text(trackByline(currentTrack), color = colors.onSurface.copy(alpha = 0.66f),
+                        style = (if (condensed) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge)
+                            .copy(fontWeight = FontWeight.Medium),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                 }
             }
             PlayerFavoriteButton(state, actions)
         }
-        Spacer(Modifier.height(if (condensed) 4.dp else 14.dp))
+        Spacer(Modifier.height(if (condensed) 4.dp else 16.dp))
         SeekControl(state, actions)
-        Spacer(Modifier.height(if (condensed) 0.dp else 8.dp))
-        TransportRow(state, actions, Modifier.testTag("coverTransport"), if (condensed) 64.dp else 76.dp)
-        Spacer(Modifier.height(if (condensed) 10.dp else 22.dp))
+        Spacer(Modifier.height(if (condensed) 2.dp else 10.dp))
+        TransportRow(state, actions, Modifier.testTag("coverTransport"), if (condensed) 64.dp else 72.dp)
+        Spacer(Modifier.height(if (condensed) 10.dp else 24.dp))
     }
 }
 
 private fun trackByline(track: com.twilightecho.android.coreclient.CoreTrackView): String =
     listOf(track.artist.ifBlank { "未知艺术家" }, track.album).filter { it.isNotBlank() }.joinToString(" · ")
 
-/** Mode, previous, play, next, queue: plain white glyphs on the colour field, as in Apple Music. */
+/**
+ * Mode, previous, play, next, queue: white glyphs on the colour field around one solid disc. The skip
+ * glyphs nudge the way they send the song.
+ */
 @Composable
-private fun TransportRow(state: PlayerUiState, actions: PlayerActions, modifier: Modifier = Modifier, playSize: Dp = 76.dp) {
+private fun TransportRow(state: PlayerUiState, actions: PlayerActions, modifier: Modifier = Modifier, playSize: Dp = 72.dp) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween) {
         PlayerModeButton(state, actions)
-        PressableIcon(TwilightIcons.SkipPrevious, "上一首", actions.previous, size = 60.dp, iconSize = 30.dp)
+        PressableIcon(TwilightIcons.SkipPrevious, "上一首", actions.previous, size = 60.dp, iconSize = 30.dp, nudge = (-7).dp)
         PlayPauseButton(state, actions, playSize)
-        PressableIcon(TwilightIcons.SkipNext, "下一首", actions.next, size = 60.dp, iconSize = 30.dp)
-        PressableIcon(TwilightIcons.Queue, "播放队列", { actions.setQueueOpen(true) }, iconSize = 20.dp,
-            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))
+        PressableIcon(TwilightIcons.SkipNext, "下一首", actions.next, size = 60.dp, iconSize = 30.dp, nudge = 7.dp)
+        PressableIcon(TwilightIcons.Queue, "播放队列", { actions.setQueueOpen(true) }, iconSize = 21.dp,
+            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f))
     }
 }
 
 /**
- * A bare glyph with Apple-style touch feedback: it shrinks under the finger while a faint disc
- * blooms behind it, then springs back. The touch target never drops below 48dp.
+ * A bare glyph with soft touch feedback: it shrinks under the finger while a faint disc blooms behind
+ * it, then springs back; with [nudge] it also kicks that far sideways on each tap. The touch target
+ * never drops below 48dp.
  */
 @Composable
 private fun PressableIcon(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     size: Dp = 48.dp, iconSize: Dp = 24.dp, tint: Color = MaterialTheme.colorScheme.onSurface,
-    enabled: Boolean = true, lit: Boolean = false) {
+    enabled: Boolean = true, lit: Boolean = false, nudge: Dp = 0.dp) {
     val motionEnabled = rememberLyricsMotionEnabled()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val kick = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val tap: () -> Unit = {
+        onClick()
+        if (motionEnabled && nudge != 0.dp) scope.launch {
+            kick.animateTo(1f, tween(90, easing = TwilightMotion.EmphasizedDecelerate))
+            kick.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 420f))
+        }
+    }
     val scale by animateFloatAsState(
         if (pressed) 0.82f else 1f,
         if (motionEnabled) spring(dampingRatio = 0.5f, stiffness = 700f) else snap(),
@@ -472,8 +583,9 @@ private fun PressableIcon(icon: ImageVector, label: String, onClick: () -> Unit,
     val ink = MaterialTheme.colorScheme.onSurface
     Box(modifier.size(size).clip(CircleShape)
         .semantics { contentDescription = label }
-        .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-        .drawBehind { drawCircle(ink.copy(alpha = disc), radius = this.size.minDimension / 2 * (0.72f + 0.28f * scale)) },
+        .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = tap)
+        .drawBehind { drawCircle(ink.copy(alpha = disc), radius = this.size.minDimension / 2 * (0.72f + 0.28f * scale)) }
+        .graphicsLayer { translationX = nudge.toPx() * kick.value },
         contentAlignment = Alignment.Center) {
         AnimatedContent(
             targetState = icon,
@@ -491,19 +603,24 @@ private fun PressableIcon(icon: ImageVector, label: String, onClick: () -> Unit,
     }
 }
 
-/** The big plain play glyph; no filled disc, the cover's colour field is the button's backdrop. */
+/**
+ * The one solid shape on the stage: a white disc whose mark is cut in the cover's deep colour. While
+ * the song loads, the disc keeps its place and a thin arc runs round it.
+ */
 @Composable
 private fun PlayPauseButton(state: PlayerUiState, actions: PlayerActions, size: Dp) {
     val colors = MaterialTheme.colorScheme
     val motionEnabled = rememberLyricsMotionEnabled()
     val loading = state.requestedPlaying == null && state.playbackState in listOf("loading", "buffering")
+    val disc = colors.onSurface
+    val mark = playerMarkColor(disc)
     Box(Modifier.size(size).testTag("playerPlayPause"), contentAlignment = Alignment.Center) {
         AnimatedContent(
             targetState = loading,
             transitionSpec = {
                 if (!motionEnabled) EnterTransition.None togetherWith ExitTransition.None
-                else (scaleIn(spring(dampingRatio = 0.7f, stiffness = 500f), initialScale = 0.75f) + fadeIn(tween(150))) togetherWith
-                    (scaleOut(tween(120), targetScale = 0.75f) + fadeOut(tween(110))) using SizeTransform(clip = false)
+                else (scaleIn(spring(dampingRatio = 0.7f, stiffness = 500f), initialScale = 0.82f) + fadeIn(tween(150))) togetherWith
+                    (scaleOut(tween(120), targetScale = 0.82f) + fadeOut(tween(110))) using SizeTransform(clip = false)
             },
             label = "playPauseState"
         ) { isLoading ->
@@ -511,20 +628,39 @@ private fun PlayPauseButton(state: PlayerUiState, actions: PlayerActions, size: 
                 val buffering = state.playbackState == "buffering"
                 Box(Modifier.size(size).semantics { stateDescription = if (buffering) "正在缓冲" else "正在加载" },
                     contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(size * if (buffering) 0.84f else 0.42f),
-                        strokeWidth = if (buffering) 2.dp else 3.dp, color = colors.onSurface)
+                    Box(Modifier.size(size * 0.86f).clip(CircleShape).background(disc.copy(alpha = 0.92f)))
+                    EchoSpinner(Modifier.size(size), strokeWidth = 2.dp, color = disc)
                     if (buffering) PressableIcon(TwilightIcons.Pause, "暂停播放", actions.togglePlayback,
-                        size = size, iconSize = size * 0.53f)
+                        size = size, iconSize = size * 0.4f, tint = mark)
+                    else EchoSpinner(Modifier.size(size * 0.3f), strokeWidth = 2.5.dp, color = mark)
                 }
             } else {
-                PressableIcon(
-                    if (state.playbackButtonPlaying) TwilightIcons.Pause else TwilightIcons.Play,
-                    if (state.playbackButtonPlaying) "暂停播放" else "开始播放",
-                    actions.togglePlayback,
-                    size = size,
-                    iconSize = size * 0.53f
-                )
+                MorphPlayButton(state.playbackButtonPlaying, actions.togglePlayback, size, disc, mark)
             }
+        }
+    }
+}
+
+/**
+ * The disc and its mark, which folds into two bars as playback starts: the triangle is cut down the
+ * middle and each half eases onto one bar. The disc gives under the finger, and every change sends an
+ * echo off its edge.
+ */
+@Composable
+private fun MorphPlayButton(playing: Boolean, onClick: () -> Unit, size: Dp, disc: Color, mark: Color) {
+    val motionEnabled = rememberLyricsMotionEnabled()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pause by animateFloatAsState(if (playing) 1f else 0f,
+        tween(if (motionEnabled) 440 else 0, easing = androidx.compose.animation.core.LinearEasing), label = "playerMorph")
+    val scale by animateFloatAsState(if (pressed) 0.9f else 1f,
+        if (motionEnabled) spring(dampingRatio = 0.5f, stiffness = 700f) else snap(), label = "playerPress")
+    EchoBurst(playing, disc, Modifier.size(size), enabled = motionEnabled, reach = 0.55f) {
+        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).background(disc)
+            .semantics { contentDescription = if (playing) "暂停播放" else "开始播放" }
+            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center) {
+            PlayPauseMark(mark, pause, Modifier.size(size * 0.36f).offset(x = size * 0.025f * (1f - pause)))
         }
     }
 }
@@ -546,6 +682,9 @@ private fun LyricsPlayerLayout(state: PlayerUiState, actions: PlayerActions,
         val toggleTranslation = {
             actions.editPreferences { it.copy(lyrics = it.lyrics.copy(showTranslation = !it.lyrics.showTranslation)) }
         }
+        val editLyrics: ((LyricsPreferences) -> LyricsPreferences) -> Unit = { edit ->
+            actions.editPreferences { it.copy(lyrics = edit(it.lyrics)) }
+        }
         // Reserve the final width once; animate placement without re-wrapping every line on every frame.
         val stage = Modifier.padding(start = targetInset)
             .graphicsLayer { translationX = (inset.value - targetInset).toPx() }
@@ -555,7 +694,7 @@ private fun LyricsPlayerLayout(state: PlayerUiState, actions: PlayerActions,
                 Column(Modifier.weight(1.2f).fillMaxHeight()) {
                     LyricsStage(lyrics, LocalPlayerProgress.current.lyricIndex.value, viewport, state.isLyricsMode, motionEnabled,
                         actions.seek, import, toggleTranslation, stage.weight(1f), state.preferences.lyrics,
-                        showRomanizationControl = !immersive, viewportModifier = viewportModifier)
+                        onPreferencesChange = editLyrics, showControls = !immersive, viewportModifier = viewportModifier)
                 }
                 if (!immersive) Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.Center) {
@@ -572,7 +711,7 @@ private fun LyricsPlayerLayout(state: PlayerUiState, actions: PlayerActions,
             }
             LyricsStage(lyrics, LocalPlayerProgress.current.lyricIndex.value, viewport, state.isLyricsMode, motionEnabled,
                 actions.seek, import, toggleTranslation, stage.weight(1f).fillMaxWidth(), state.preferences.lyrics,
-                showRomanizationControl = !immersive, viewportModifier = viewportModifier)
+                onPreferencesChange = editLyrics, showControls = !immersive, viewportModifier = viewportModifier)
             AnimatedVisibility(!immersive, enter = chromeEnter, exit = chromeExit) {
                 Column {
                     SeekControl(state, actions)
@@ -615,12 +754,11 @@ private fun LyricsTrackHeader(state: PlayerUiState, actions: PlayerActions, artw
     val track = state.currentTrack ?: return
     val colors = MaterialTheme.colorScheme
     val motionEnabled = rememberLyricsMotionEnabled()
-    val cover = if (condensed) 60.dp else 76.dp
-    val coverShape = RoundedCornerShape(10.dp)
+    val cover = if (condensed) 60.dp else 72.dp
+    val coverShape = EchoShapes.Cover
     Row(Modifier.fillMaxWidth().padding(vertical = if (condensed) 6.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(cover)
-                .shadow(14.dp, coverShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(coverShape)
         ) {
             Crossfade(
@@ -645,9 +783,10 @@ private fun LyricsTrackHeader(state: PlayerUiState, actions: PlayerActions, artw
             label = "lyricsTrackMeta"
         ) { currentTrack ->
             Column(Modifier.fillMaxWidth()) {
-                Text(currentTrack.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(trackByline(currentTrack), style = MaterialTheme.typography.bodyMedium, color = colors.onSurface.copy(alpha = 0.62f),
+                Text(currentTrack.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.3).sp), color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(trackByline(currentTrack), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = colors.onSurface.copy(alpha = 0.66f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
         }
@@ -658,30 +797,47 @@ private fun LyricsTrackHeader(state: PlayerUiState, actions: PlayerActions, artw
 @Composable
 private fun PlayerFavoriteButton(state: PlayerUiState, actions: PlayerActions) {
     if (state.operatingMode is CoreOperatingMode.RemoteDesktopCore) return
+    val qq = state.currentTrack.isQqTrack()
     val motionEnabled = rememberLyricsMotionEnabled()
     val popScale = remember { Animatable(1f) }
     var previousFavorite by remember(state.currentTrack?.id) { mutableStateOf(state.isCurrentTrackFavorite) }
+    // Counts the moments a song becomes a favourite; each one sends a rose echo off the heart.
+    var hearts by remember { mutableIntStateOf(0) }
     LaunchedEffect(state.isCurrentTrackFavorite, motionEnabled) {
         if (state.isCurrentTrackFavorite && !previousFavorite && motionEnabled) {
-            popScale.animateTo(1.24f, tween(110, easing = TwilightMotion.EmphasizedDecelerate))
-            popScale.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = 520f))
+            hearts++
+            popScale.animateTo(1.28f, tween(110, easing = TwilightMotion.EmphasizedDecelerate))
+            popScale.animateTo(1f, spring(dampingRatio = 0.48f, stiffness = 520f))
         } else {
             popScale.snapTo(1f)
         }
         previousFavorite = state.isCurrentTrackFavorite
     }
-    PressableIcon(
-        if (state.isCurrentTrackFavorite) TwilightIcons.HeartFilled else TwilightIcons.HeartOutline,
-        if (state.isCurrentTrackFavorite) "取消收藏" else "收藏歌曲",
-        actions.toggleFavorite,
-        Modifier.graphicsLayer {
-            scaleX = popScale.value
-            scaleY = popScale.value
-        },
-        iconSize = 26.dp,
-        tint = if (state.isCurrentTrackFavorite) TwilightTokens.FavoriteRose else MaterialTheme.colorScheme.onSurface,
-        enabled = !state.isFavoriteBusy
-    )
+    val label = when {
+        qq && state.isFavoriteBusy -> "正在同步 QQ 音乐喜欢状态"
+        qq && state.isCurrentTrackFavorite -> "从 QQ 音乐我喜欢中移除"
+        qq -> "添加到 QQ 音乐我喜欢"
+        state.isCurrentTrackFavorite -> "取消收藏"
+        else -> "收藏歌曲"
+    }
+    EchoBurst(hearts, TwilightTokens.FavoriteRose, enabled = motionEnabled, reach = 0.5f) {
+        Box(contentAlignment = Alignment.Center) {
+            PressableIcon(
+                if (state.isCurrentTrackFavorite) TwilightIcons.HeartFilled else TwilightIcons.HeartOutline,
+                label, actions.toggleFavorite,
+                Modifier.graphicsLayer {
+                    scaleX = popScale.value
+                    scaleY = popScale.value
+                },
+                iconSize = 26.dp,
+                tint = if (state.isCurrentTrackFavorite) TwilightTokens.FavoriteRose else MaterialTheme.colorScheme.onSurface,
+                enabled = !state.isFavoriteBusy
+            )
+            if (qq && state.isFavoriteBusy) {
+                EchoSpinner(Modifier.size(36.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
+    }
 }
 
 @Composable
@@ -725,16 +881,9 @@ private fun SeekControl(state: PlayerUiState, actions: PlayerActions) {
         else -> external
     }
     val motionEnabled = rememberLyricsMotionEnabled()
-    val thickness by animateDpAsState(
-        if (dragging) 8.dp else 4.dp,
-        if (motionEnabled) spring(dampingRatio = 0.7f, stiffness = 500f) else snap(),
-        label = "seekThickness"
-    )
-    val thumbSize by animateDpAsState(
-        if (dragging) 18.dp else 12.dp,
-        if (motionEnabled) spring(dampingRatio = 0.68f, stiffness = 520f) else snap(),
-        label = "seekThumb"
-    )
+    // Under the finger the line swells into a bar and the times light up; nothing else is drawn.
+    val grip by animateFloatAsState(if (dragging) 1f else 0f,
+        if (motionEnabled) spring(dampingRatio = 0.66f, stiffness = 520f) else snap(), label = "seekGrip")
     Slider(value = position, onValueChange = { draft = it; pendingTarget = null; dragging = true },
         valueRange = 0f..duration.coerceAtLeast(1.0).toFloat(),
         enabled = duration > 0, onValueChangeFinished = {
@@ -743,27 +892,37 @@ private fun SeekControl(state: PlayerUiState, actions: PlayerActions) {
             dragging = false
             actions.seek(target.toDouble())
         },
-        thumb = {
-            Box(Modifier.size(thumbSize).shadow(3.dp, CircleShape)
-                .clip(CircleShape).background(colors.onSurface))
-        },
+        // No thumb: the whole line is the handle, so the bar stays a single clean stroke.
+        thumb = { Spacer(Modifier.width(2.dp).height(28.dp)) },
         track = { slider ->
             val fraction = (slider.value / duration.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
-            Box(Modifier.fillMaxWidth().height(thickness).clip(CircleShape)
-                .background(colors.onSurface.copy(alpha = 0.22f))) {
-                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape)
-                    .background(colors.onSurface.copy(alpha = if (dragging) 1f else 0.9f)))
+            val ink = colors.onSurface
+            Canvas(Modifier.fillMaxWidth().height(20.dp)) {
+                val h = (5.dp + 7.dp * grip).toPx(); val y = size.height / 2
+                val top = y - h / 2
+                val radius = CornerRadius(h / 2)
+                drawRoundRect(ink.copy(alpha = 0.22f + 0.06f * grip), Offset(0f, top), Size(size.width, h), radius)
+                val end = size.width * fraction
+                if (end > 0.5f) {
+                    clipRect(right = end) {
+                        drawRoundRect(ink.copy(alpha = 0.9f + 0.1f * grip), Offset(0f, top), Size(size.width, h), radius)
+                    }
+                }
             }
         }, modifier = Modifier.fillMaxWidth().height(40.dp).semantics { contentDescription = "播放进度" }.testTag("seek"))
     Row(Modifier.fillMaxWidth().offset(y = (-4).dp), verticalAlignment = Alignment.CenterVertically) {
         // Equal-width time columns keep the note optically centred under the bar.
-        Text(formatDurationSeconds(position.toDouble()), Modifier.widthIn(min = 48.dp),
-            style = MaterialTheme.typography.labelMedium, color = colors.onSurface.copy(alpha = if (dragging) 1f else 0.62f))
+        Text(formatDurationSeconds(position.toDouble()), Modifier.widthIn(min = 48.dp)
+            .graphicsLayer { val s = 1f + 0.08f * grip; scaleX = s; scaleY = s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) },
+            style = TwilightNumericStyles.Timer.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.onSurface.copy(alpha = 0.64f + 0.36f * grip))
         Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
             PlaybackNote(state)
         }
-        Text("-" + formatDurationSeconds((duration - position).coerceAtLeast(0.0)), Modifier.widthIn(min = 48.dp),
-            style = MaterialTheme.typography.labelMedium, color = colors.onSurface.copy(alpha = 0.62f),
+        Text("-" + formatDurationSeconds((duration - position).coerceAtLeast(0.0)), Modifier.widthIn(min = 48.dp)
+            .graphicsLayer { val s = 1f + 0.08f * grip; scaleX = s; scaleY = s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f) },
+            style = TwilightNumericStyles.Timer.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.onSurface.copy(alpha = 0.64f + 0.36f * grip),
             textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }
@@ -781,29 +940,38 @@ private fun QueueSheet(state: PlayerUiState, actions: PlayerActions) {
             if (index >= 0) { list.scrollToItem(index); positioned = true }
         }
     }
-    ModalBottomSheet(onDismissRequest = { actions.setQueueOpen(false) },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surfaceContainer.copy(alpha = 1f)) {
+    val tone = com.twilightecho.android.ui.theme.LocalEchoTone.current
+    EchoSheet(onDismissRequest = { actions.setQueueOpen(false) },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.8f).testTag("queueSheet")) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("播放队列", style = MaterialTheme.typography.headlineSmall)
-                    SupportingText("${state.queueTotal} 首", Modifier.padding(top = 2.dp))
-                }
+                Text("接下来", style = EchoType.PageTitle.copy(fontSize = 26.sp, lineHeight = 32.sp))
+                // The count sits in the accent's wash beside the title.
+                Text("${state.queueTotal} 首", Modifier.padding(start = 10.dp).clip(EchoShapes.Pill)
+                    .background(tone.accent.copy(alpha = if (tone.dark) 0.18f else 0.12f)).padding(horizontal = 10.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold).tnum, color = tone.accent)
+                Spacer(Modifier.weight(1f))
                 QuietIconButton(TwilightIcons.Close, "关闭队列", { actions.setQueueOpen(false) },
                     tint = colors.onSurfaceVariant)
             }
-            HorizontalDivider(Modifier.padding(top = 12.dp, start = 24.dp, end = 24.dp), color = colors.outlineVariant.copy(alpha = 0.5f))
+            EchoDotRule(Modifier.padding(top = 12.dp, start = 24.dp, end = 24.dp))
             if (state.queueTotal == 0) EmptyState("队列为空", "从音乐库选择一首歌曲开始播放。")
             val openSongMenu = LocalSongMenuOpener.current
             LazyColumn(Modifier.weight(1f).testTag("queueList"), state = list,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
+                contentPadding = PaddingValues(vertical = 8.dp)) {
                 items(state.queueItems, key = { it.occurrenceId }) { entry ->
                     val current = entry.index == state.currentQueueIndex
                     val entryTrack = entry.track
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                        .background(if (current) colors.primary.copy(alpha = 0.14f) else Color.Transparent)
+                    if (entryTrack != null) {
+                        EchoTrackRow(entryTrack, current, state.isPlaying, { actions.selectQueueEntry(entry) },
+                            Modifier.testTag("queue-${entry.occurrenceId}"), index = entry.index + 1, showArt = true,
+                            subtitle = songByline(entryTrack, withAlbum = false),
+                            onLongClick = { openSongMenu(SongMenuRequest(track = entryTrack, queueEntry = entry)) })
+                        return@items
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(EchoShapes.Card)
+                        .background(if (current) tone.accent.copy(alpha = if (tone.dark) 0.13f else 0.1f) else Color.Transparent)
                         .then(
                             if (entryTrack != null) {
                                 Modifier.songRowClickable(
@@ -838,7 +1006,7 @@ private fun QueueSheet(state: PlayerUiState, actions: PlayerActions) {
                         state.queueError != null -> EmptyState("队列载入失败", state.queueError,
                             actionLabel = "重试", onAction = actions.loadMoreQueue)
                         nextQueueOffset(state.queueItems, state.queueTotal) != null ->
-                            TextButton(onClick = actions.loadMoreQueue, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            EchoTextButton(onClick = actions.loadMoreQueue, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                 Text("加载更多", color = colors.primary)
                             }
                     }

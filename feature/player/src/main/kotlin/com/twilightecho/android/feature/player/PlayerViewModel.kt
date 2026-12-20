@@ -20,6 +20,9 @@ import com.twilightecho.android.coreclient.CoreDspStatus
 import com.twilightecho.android.coreclient.CoreDspScene
 import com.twilightecho.android.coreclient.DefaultCoreClient
 import com.twilightecho.android.coreclient.CoreLyricsView
+import com.twilightecho.android.coreclient.lyricIndexAt
+import com.twilightecho.android.plugins.StreamingCacheEntry
+import com.twilightecho.android.plugins.isQqTrack
 import com.twilightecho.android.coreclient.CoreOperatingMode
 import com.twilightecho.android.coreclient.LibrarySource
 import com.twilightecho.android.coreclient.CatalogTrackReferences
@@ -46,6 +49,7 @@ import com.twilightecho.android.coreclient.withScene
 import com.twilightecho.android.coreclient.TrackArtworkPage
 import com.twilightecho.android.coreclient.TrackArtworkPreview
 import com.twilightecho.android.playbackhost.AndroidPlaybackHost
+import com.twilightecho.android.playbackhost.ImageCrop
 import com.twilightecho.android.playbackhost.NcmFallbackUri
 import com.twilightecho.android.playbackhost.offlineNcmFallbackTrack
 import com.twilightecho.android.nativeintegration.usb.AndroidUsbDirectHost
@@ -244,6 +248,8 @@ data class PlayerUiState(
     val desktopPlugins: DesktopPluginsState = DesktopPluginsState(),
     val offlineDownloads: com.twilightecho.android.playbackhost.OfflineDownloadState = com.twilightecho.android.playbackhost.OfflineDownloadState(),
     val offlineDownloadsOpen: Boolean = false,
+    val cachedSongs: List<StreamingCacheEntry> = emptyList(),
+    val cacheUsage: Long = 0L,
     val desktopLibraryQueue: DesktopQueueState = DesktopQueueState(),
     val desktopWorkspace: DesktopLibraryWorkspaceState = DesktopLibraryWorkspaceState(),
     val desktopAudio: DesktopAudioSnapshot? = null,
@@ -340,6 +346,7 @@ class PlayerViewModel(
     private val _uiState = MutableStateFlow(PlayerUiState(homeAvailable = null, preferences = playbackHost.userPreferences.state.value))
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
     internal val pluginPresenter = PluginPresenter(viewModelScope, playbackHost.plugins)
+    private val qqFavorite = QqFavoritePresenter(viewModelScope, playbackHost.plugins::qqFavorite, ::banner)
     internal val streamingPresenter = StreamingPresenter(viewModelScope) { method, args ->
         if (method == "fetchPlaylistTracksPage") playbackHost.plugins.browseNcmPlaylistPage(args)
         else playbackHost.plugins.call(NCM_PLUGIN_ID, method, args)
@@ -375,7 +382,26 @@ class PlayerViewModel(
     private val desktopQueue = DesktopQueuePresenter(viewModelScope, playbackHost.desktopQueues)
     private val desktopDspLibrary = DesktopDspLibraryPresenter(viewModelScope, playbackHost.desktopDspLibrary)
     private val desktopPlugins = DesktopPluginsPresenter(viewModelScope, playbackHost.desktopPlugins)
-    fun onOfflineDownloadsOpen(open: Boolean) { _uiState.update { it.copy(offlineDownloadsOpen = open) } }
+    fun onOfflineDownloadsOpen(open: Boolean) {
+        _uiState.update { it.copy(offlineDownloadsOpen = open) }
+        if (open) viewModelScope.launch(Dispatchers.IO) { playbackHost.plugins.streamingCache.pruneMissing() }
+    }
+
+    fun onRemoveCached(key: String?) {
+        val keys = _uiState.value.cachedSongs.filter { key == null || it.key == key }.mapTo(mutableSetOf()) { it.key }
+        viewModelScope.launch(Dispatchers.IO) {
+            try { playbackHost.plugins.streamingCache.removeSongs { it.key in keys } }
+            catch (_: java.io.IOException) { banner("清理播放缓存失败") }
+        }
+    }
+
+    fun onPlayCached(key: String) {
+        val songs = _uiState.value.cachedSongs
+        val index = songs.indexOfFirst { it.key == key }
+        if (index < 0) { banner("缓存已清理"); return }
+        val tracks = songs.map { it.song!!.track(it.key) }
+        playProviderQueue(tracks, index)
+    }
     fun onDownloadTrack(track: CoreTrackView) {
         val server = ownerOf(track) ?: return
         viewModelScope.launch {
@@ -497,8 +523,6 @@ class PlayerViewModel(
     @Volatile private var pendingSeek: PendingSeekHold? = null
     private var progressTimeline: String? = null
     private var bufferingFloor: Double? = null
-    private val attemptedAutoLyrics: MutableSet<Pair<String, Boolean>> =
-        java.util.Collections.synchronizedSet(LinkedHashSet())
 
     fun onSleepTimerOpen(open: Boolean) { _uiState.update { it.copy(sleepTimerOpen = open, sleepTimerError = null) } }
     fun onStartSleepCountdown(minutes: Int, finish: Boolean) = sleepEdit { playbackHost.sleepTimer.countdown(minutes, finish) }
@@ -519,6 +543,7 @@ class PlayerViewModel(
         viewModelScope.launch { playbackHost.sleepTimer.state.collect { timer -> _uiState.update { it.copy(sleepTimer = timer) } } }
         pluginPresenter.onChanged = {
             streamingPresenter.refreshAccount()
+            qqFavorite.observe(uiState.value.currentTrack)
             providerHomePresenter.refreshActive(force = true)
             providerSearchPresenter.refresh()
         }
@@ -639,8 +664,22 @@ class PlayerViewModel(
             current.copy(streaming = streaming, isCurrentTrackFavorite = if (cloud)
                 currentNcmId != null && streaming.favoriteTrackId == currentNcmId && streaming.favoriteLiked == true
                 else current.isCurrentTrackFavorite,
-                isFavoriteBusy = cloud && streaming.favoriteBusy)
+                isFavoriteBusy = if (cloud) streaming.favoriteBusy else current.isFavoriteBusy)
         } } }
+        viewModelScope.launch {
+            qqFavorite.state.collect { favorite ->
+                _uiState.update { current ->
+                    if (!current.currentTrack.isQqTrack() || current.currentTrack?.id != favorite.id) current
+                    else current.copy(isCurrentTrackFavorite = favorite.liked == true, isFavoriteBusy = favorite.busy)
+                }
+            }
+        }
+        viewModelScope.launch {
+            playbackHost.plugins.qqFavoriteChanges.collect { (id, liked) ->
+                qqFavorite.changed(id, liked)
+                providerHomePresenter.qqFavoritesChanged()
+            }
+        }
         viewModelScope.launch { streamingPresenter.state.map { it.accountId }.distinctUntilChanged().collect(ncmSearch::account) }
         viewModelScope.launch { ncmSearch.state.collect { search -> _uiState.update { it.copy(ncmSearch = search) } } }
         viewModelScope.launch { providerSearchPresenter.state.collect { search -> _uiState.update { it.copy(providerSearch = search) } } }
@@ -653,6 +692,7 @@ class PlayerViewModel(
             uiState.map { it.currentTrack }
                 .distinctUntilChangedBy { "${it?.id}\u0000${it?.source}" }
                 .collectLatest { track ->
+                    qqFavorite.observe(track)
                     val directId = resolvedNcmSongId(track)
                     if (track != null && directId == null && NcmFallbackUri.isFallbackMatchSource(track.source)) {
                         streamingPresenter.observeTrack(null)
@@ -667,17 +707,11 @@ class PlayerViewModel(
                 }
         }
         viewModelScope.launch {
-            combine(
-                uiState.map { it.currentTrack }.distinctUntilChangedBy { it?.id },
-                playbackHost.operatingMode,
-                coreClient.snapshot.map { Triple(it?.epoch, it?.lyricsRevision, it?.lyricsContentRevision) }.distinctUntilChanged(),
-                playbackHost.plugins.state.map { state ->
-                    state.installed.any { it.id == NCM_PLUGIN_ID && it.enabled }
-                }.distinctUntilChanged()
-            ) { track, mode, _, ncmEnabled -> Triple(track, mode, ncmEnabled) }
-                .collectLatest { (track, mode, ncmEnabled) ->
-                    if (track != null) resolveLyricsForTrack(track, mode, ncmEnabled)
-                }
+            combine(playbackHost.operatingMode, coreClient.snapshot.map {
+                Triple(it?.track?.id, it?.epoch, it?.lyricsRevision to it?.lyricsContentRevision)
+            }.distinctUntilChanged()) { mode, key -> mode to key }.collectLatest { (mode, key) ->
+                if (mode is CoreOperatingMode.RemoteDesktopCore) key.first?.let { coreClient.getCurrentLyrics(it) }
+            }
         }
         val savedHost = playbackHost.getSavedRemoteDesktopUrl()
             ?: ""
@@ -704,7 +738,6 @@ class PlayerViewModel(
                 if (changed) {
                     sourceGeneration++
                     pendingSeek = null
-                    attemptedAutoLyrics.clear()
                     queueJob?.cancel()
                     playTracksJob?.cancel()
                     _uiState.update { it.copy(queueItems = emptyList(), isLoadingQueue = false,
@@ -824,6 +857,11 @@ class PlayerViewModel(
         viewModelScope.launch { desktopDspLibrary.state.collect { data -> _uiState.update { it.copy(desktopDspLibrary = data) } } }
         viewModelScope.launch { desktopPlugins.state.collect { data -> _uiState.update { it.copy(desktopPlugins = data) } } }
         viewModelScope.launch { playbackHost.offlineDownloads.state.collect { data -> _uiState.update { it.copy(offlineDownloads = data) } } }
+        viewModelScope.launch {
+            combine(playbackHost.plugins.cachedSongs, playbackHost.plugins.streamingCache.completeEntries) { songs, entries ->
+                songs to entries.sumOf { it.byteSize }
+            }.collect { (songs, bytes) -> _uiState.update { it.copy(cachedSongs = songs, cacheUsage = bytes) } }
+        }
         viewModelScope.launch { desktopLibraryQueue.state.collect { data -> _uiState.update { it.copy(desktopLibraryQueue = data) } } }
         viewModelScope.launch { desktopWorkspace.state.collect { data -> _uiState.update { it.copy(desktopWorkspace = data) } } }
         viewModelScope.launch { playbackHost.remoteConnection.collect { connection ->
@@ -1268,8 +1306,11 @@ class PlayerViewModel(
 
     fun cachedDesktopArtwork(id: String): String? = playbackHost.cachedDesktopArtworkMemory(id)
 
-    fun onImportDesktopArtwork(ticket: DesktopEntityEditTicket, uri: String) =
-        desktopEntityEditor.importArtwork(ticket, uri, playbackHost.personalArtworkImporter::dataUrl)
+    // Survives rotation during picking/cropping, but never outlives the editor's session owner.
+    internal var pendingArtworkTicket: DesktopEntityEditTicket? = null
+
+    fun onImportDesktopArtwork(ticket: DesktopEntityEditTicket, uri: String, crop: ImageCrop? = null) =
+        desktopEntityEditor.importArtwork(ticket, uri) { playbackHost.personalArtworkImporter.dataUrl(it, crop) }
 
     fun onCatalogPage(offset: Int) = desktopLibrary.browse(offset = offset)
     fun onOpenEntity(entity: CatalogEntity) = desktopLibrary.open(entity)
@@ -1472,6 +1513,7 @@ class PlayerViewModel(
 
     internal fun onPluginsClosed() {
         streamingPresenter.refreshAccount()
+        qqFavorite.observe(uiState.value.currentTrack)
         providerHomePresenter.refreshActive(force = true)
     }
 
@@ -1744,6 +1786,10 @@ class PlayerViewModel(
     fun onToggleFavoriteCurrentTrack() {
         if (!requireLocal()) return
         val track = _uiState.value.currentTrack ?: return
+        if (track.isQqTrack()) {
+            qqFavorite.toggle(track)
+            return
+        }
         if (track.source?.startsWith("provider://ncm/") == true) {
             if (streamingPresenter.state.value.favoriteTrackId != null) {
                 streamingPresenter.toggleFavorite()
@@ -2591,6 +2637,10 @@ class PlayerViewModel(
         val playable = tracks.filter { it.unavailableReason == null }
         val index = playable.indexOfFirst { if (selected.queueEntryId != null) it.queueEntryId == selected.queueEntryId else it.id == selected.id }
         if (index < 0) return
+        playProviderQueue(playable, index)
+    }
+
+    private fun playProviderQueue(playable: List<CoreTrackView>, index: Int) {
         viewModelScope.launch {
             val snapshot = playbackHost.selectPlaybackTarget(phone = true).getOrElse {
                 _uiState.update { state -> state.copy(errorBanner = it.message) }; return@launch
@@ -2601,139 +2651,6 @@ class PlayerViewModel(
         }
     }
 
-    private suspend fun resolveLyricsForTrack(track: CoreTrackView, mode: CoreOperatingMode, ncmEnabled: Boolean) {
-        if (mode is CoreOperatingMode.RemoteDesktopCore) {
-            runCatching { coreClient.getCurrentLyrics(track.id) }
-                .onFailure { if (it is CancellationException) throw it }
-            return
-        }
-
-        val existing = currentLyricsFor(track.id)
-        val ncmSongId = NcmFallbackUri.directSongId(track.source)
-            ?: track.ncmSongId?.takeIf { it.matches(NCM_DIGITS_REGEX) }
-        val ncmFallback = NcmFallbackUri.parse(track.source)
-        if (existing != null) {
-            if (!ncmEnabled || (ncmSongId == null && ncmFallback == null)) return
-            if (!existing.canBackfillNcmTranslation()) return
-        }
-        val attempt = track.id to ncmEnabled
-        if (!attemptedAutoLyrics.add(attempt)) return
-        while (attemptedAutoLyrics.size > 256) {
-            val first = synchronized(attemptedAutoLyrics) {
-                attemptedAutoLyrics.firstOrNull()
-            } ?: break
-            attemptedAutoLyrics.remove(first)
-        }
-
-        try {
-            if (existing != null || track.source?.startsWith("provider://ncm/") == true) {
-                if (ncmEnabled) {
-                    val id = ncmSongId ?: ncmFallback?.let { playbackHost.resolveNcmFallbackMatch(it)?.ncmSongId }
-                        ?.takeIf { it.matches(NCM_DIGITS_REGEX) }
-                    if (id != null && importNcmLyricsById(track.id, id)) return
-                }
-                if (existing == null) fetchOnlineLyricsSilently(track.id)
-            } else {
-                loadMissingLyrics(track)
-            }
-        } catch (cancel: CancellationException) {
-            attemptedAutoLyrics.remove(attempt)
-            throw cancel
-        }
-    }
-
-    private fun currentLyricsFor(trackId: String): CoreLyricsView? =
-        coreClient.snapshot.value?.currentLyrics?.takeIf { it.trackId == trackId && it.lines.isNotEmpty() }
-
-    private suspend fun loadMissingLyrics(track: CoreTrackView) {
-        val trackSource = track.source
-        when {
-            trackSource != null && trackSource.startsWith("provider://") -> {
-                val imported = try {
-                    val lrc = playbackHost.plugins.providerLyrics(trackSource)
-                    if (!lrc.isNullOrBlank() && isStillActiveLocalTrack(track.id)) {
-                        coreClient.importLrcLyrics(track.id, lrc).isSuccess
-                    } else false
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (_: Exception) {
-                    false
-                }
-                if (!imported) fetchBestEffortOnlineLyrics(track)
-            }
-            track.id.startsWith(DesktopMediaReference.PREFIX) -> {
-                val desktopView = try {
-                    playbackHost.resolveDesktopLyrics(track.id).getOrNull()
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (_: Exception) {
-                    null
-                }
-                val serialized = desktopView?.let(::serializeLyricsViewToLrc)
-                if (serialized != null && isStillActiveLocalTrack(track.id)) {
-                    val (original, translation) = serialized
-                    if (coreClient.importLrcLyrics(track.id, original, translation).isSuccess) return
-                }
-                fetchBestEffortOnlineLyrics(track)
-            }
-            else -> {
-                fetchBestEffortOnlineLyrics(track)
-            }
-        }
-    }
-
-    private fun isStillActiveLocalTrack(trackId: String): Boolean =
-        playbackHost.operatingMode.value is CoreOperatingMode.StandaloneLocal &&
-            coreClient.snapshot.value?.track?.id == trackId
-
-    private suspend fun importNcmLyricsById(trackId: String, ncmSongId: String): Boolean {
-        return try {
-            if (!isStillActiveLocalTrack(trackId)) return false
-            val result = playbackHost.plugins.call(
-                NCM_PLUGIN_ID,
-                "getLyrics",
-                buildJsonArray { add(buildJsonObject { put("ncmSongId", ncmSongId) }) }
-            )
-            if (!isStillActiveLocalTrack(trackId)) return false
-            val (original, translation) = ncmLyricsForImport(result, currentLyricsFor(trackId)) ?: return false
-            coreClient.importLrcLyrics(trackId, original, translation).isSuccess
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private suspend fun fetchBestEffortOnlineLyrics(track: CoreTrackView) {
-        if (!isStillActiveLocalTrack(track.id)) return
-        if (ncmEnabled() && track.title.isNotBlank()) {
-            val directNcmId = NcmFallbackUri.directSongId(track.source)
-                ?: track.ncmSongId?.takeIf { it.matches(NCM_DIGITS_REGEX) }
-            if (directNcmId != null && importNcmLyricsById(track.id, directNcmId)) return
-            val matchedId = try {
-                val matched = playbackHost.resolveNcmFallbackMatch(track)
-                matched?.ncmSongId?.takeIf { it.matches(NCM_DIGITS_REGEX) }
-                    ?: NcmFallbackUri.directSongId(matched?.source)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                null
-            }
-            if (!matchedId.isNullOrBlank() && importNcmLyricsById(track.id, matchedId)) return
-        }
-        fetchOnlineLyricsSilently(track.id)
-    }
-
-    private suspend fun fetchOnlineLyricsSilently(trackId: String) {
-        if (!isStillActiveLocalTrack(trackId) || currentLyricsFor(trackId) != null) return
-        try {
-            coreClient.fetchOnlineLyrics(trackId)
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            // Silent when no online lyrics exist for this track.
-        }
-    }
 
     private fun applyCoreSnapshot(snapshot: CoreSnapshot, queueWindow: CoreQueueWindowView) {
         val source = "${playbackHost.switchableTransport.generation}:${snapshot.epoch}"
@@ -2742,7 +2659,6 @@ class PlayerViewModel(
             sourceGeneration++
             playPauseRequest++
             pendingSeek = null
-            attemptedAutoLyrics.clear()
             queueJob?.cancel()
             _uiState.update { it.copy(queueItems = emptyList(), isLoadingQueue = false, queueError = null, requestedPlaying = null) }
         }
@@ -2811,11 +2727,15 @@ class PlayerViewModel(
                 queueError = if (current.queueRevision != queueRevision) null else current.queueError,
                 currentQueueIndex = snapshot.queue?.index ?: playback?.queueIndex ?: 0,
                 favoriteTrackIds = snapshot.favoriteTrackIds,
-                isCurrentTrackFavorite = if (snapshot.track?.source?.startsWith("provider://ncm/") == true) {
+                isCurrentTrackFavorite = if (snapshot.track.isQqTrack()) {
+                    qqFavorite.state.value.let { it.id == currentTrackId && it.liked == true }
+                } else if (snapshot.track?.source?.startsWith("provider://ncm/") == true) {
                     val currentNcmId = resolvedNcmSongId(snapshot.track)
                     currentNcmId != null && current.streaming.favoriteTrackId == currentNcmId && current.streaming.favoriteLiked == true
                 } else currentTrackId != null && currentTrackId in snapshot.favoriteTrackIds,
-                isFavoriteBusy = snapshot.track?.source?.startsWith("provider://ncm/") == true && current.streaming.favoriteBusy,
+                isFavoriteBusy = if (snapshot.track.isQqTrack()) {
+                    qqFavorite.state.value.let { it.id == currentTrackId && it.busy }
+                } else snapshot.track?.source?.startsWith("provider://ncm/") == true && current.streaming.favoriteBusy,
                 currentTrackBookmarks = trackBookmarks,
                 eqConfig = snapshot.eqConfig,
                 currentLyrics = snapshot.currentLyrics,
@@ -2826,18 +2746,7 @@ class PlayerViewModel(
     }
 
     private fun computeActiveLyricIndex(lyrics: CoreLyricsView?, positionSec: Double): Int {
-        val lines = lyrics?.lines ?: return -1
-        if (lines.isEmpty()) return -1
-        val posMs = (positionSec * 1000.0).toLong()
-        var activeIdx = -1
-        for (i in lines.indices) {
-            if (lines[i].timeMs <= posMs) {
-                activeIdx = i
-            } else {
-                break
-            }
-        }
-        return activeIdx
+        return lyrics?.lines?.lyricIndexAt((positionSec * 1000.0).toLong()) ?: -1
     }
 
     private fun nowMonotonicMs(): Long = runCatching {
@@ -2868,11 +2777,15 @@ class PlayerViewModel(
         playbackHost.userPreferences.update(edit)
     }
 
-    fun onImportBackground(uri: String) {
+    fun onShareBackground(landscape: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) { playbackHost.userPreferences.shareBackground(landscape) }
+    }
+
+    fun onImportBackground(uri: String, landscape: Boolean = false, crop: ImageCrop? = null) {
         if (_uiState.value.isImportingBackground) return
         _uiState.update { it.copy(isImportingBackground = true) }
         viewModelScope.launch {
-            try { playbackHost.userPreferences.importBackground(uri) }
+            try { playbackHost.userPreferences.importBackground(uri, landscape, crop) }
             catch (error: CancellationException) { throw error }
             catch (error: Exception) { _uiState.update { it.copy(errorBanner = "图片导入失败，请换一张图片") } }
             finally { _uiState.update { it.copy(isImportingBackground = false) } }
@@ -2957,65 +2870,6 @@ internal fun evaluatePendingSeekHold(
 internal fun shouldSurfaceCoreError(result: CoreResult<*>): Boolean =
     result is CoreResult.Failure && result.error.code != CoreErrorCode.CANCELLED
 
-private fun CoreLyricsView.canBackfillNcmTranslation(): Boolean =
-    source == "imported" && synced && lines.all {
-        it.translation.isNullOrBlank() && it.words.isEmpty() && it.romanization.isNullOrBlank()
-    }
-
-internal fun ncmLyricsForImport(result: JsonElement, existing: CoreLyricsView?): Pair<String, String?>? {
-    val value = result as? JsonObject ?: return null
-    fun lyrics(key: String) = (value[key] as? JsonPrimitive)
-        ?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
-    val original = lyrics("mobileLrc") ?: return null
-    val translation = lyrics("translatedLyrics")
-    if (existing != null) {
-        // Old NetEase lyrics and user imports share the same source marker.
-        // Only backfill when the original text and timeline both match.
-        if (translation == null || !existing.canBackfillNcmTranslation() ||
-            serializeLyricsViewToLrc(existing)?.first != original
-        ) return null
-    }
-    return original to translation
-}
-
-internal fun serializeLyricsViewToLrc(view: CoreLyricsView): Pair<String, String?>? {
-    if (view.lines.isEmpty()) return null
-    if (!view.synced) {
-        val original = view.lines.joinToString("\n") { it.text }.trim()
-        if (original.isBlank()) return null
-        val translation = if (view.lines.any { !it.translation.isNullOrBlank() }) {
-            view.lines.joinToString("\n") { it.translation.orEmpty() }
-        } else {
-            null
-        }
-        return original to translation
-    }
-    var lastMs = -1L
-    val origLines = ArrayList<String>(view.lines.size)
-    val transLines = ArrayList<String>()
-    for (line in view.lines) {
-        val rawMs = line.timeMs.coerceAtLeast(0L)
-        val safeMs = if (rawMs <= lastMs) lastMs + 1L else rawMs
-        lastMs = safeMs
-        val tag = formatLrcTimestamp(safeMs)
-        val text = line.text.trim().ifEmpty { "…" }
-        origLines.add("$tag$text")
-        val trans = line.translation?.trim()
-        if (!trans.isNullOrEmpty()) {
-            transLines.add("$tag$trans")
-        }
-    }
-    val original = origLines.joinToString("\n")
-    val translation = transLines.takeIf { it.isNotEmpty() }?.joinToString("\n")
-    return original to translation
-}
-
-private fun formatLrcTimestamp(ms: Long): String {
-    val minutes = ms / 60_000L
-    val seconds = (ms / 1_000L) % 60L
-    val millis = ms % 1_000L
-    return String.format(java.util.Locale.US, "[%02d:%02d.%03d]", minutes, seconds, millis)
-}
 
 internal fun resolveInsertAfterOccurrenceId(
     snapshot: CoreSnapshot?,

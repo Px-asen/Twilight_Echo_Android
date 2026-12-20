@@ -7,8 +7,10 @@ import com.twilightecho.android.adapters.AndroidResourceAccessAdapter
 import com.twilightecho.android.adapters.AndroidSessionStoreAdapter
 import com.twilightecho.android.coreclient.*
 import com.twilightecho.android.nativeintegration.NativeAudioEngineAdapter
+import com.twilightecho.android.plugins.providerLyricsResult
 import com.twilightecho.android.runtimehost.*
 import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,17 +44,116 @@ class P0SessionRecoveryTest {
         }
     }
 
+    @Test fun repeatedPlaylistSelectionsAndOversizedLegacySessionRestoreOnlyTheActivePage() = runBlocking {
+        val directory = File(context.cacheDir, "playlist-restart-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val source = File(directory, "source.flac")
+            instrumentation.context.assets.open("music/01-Golden-Hour.flac").use { input ->
+                source.outputStream().use { input.copyTo(it) }
+            }
+            val tracks = List(100) { i ->
+                val id = if (i == 7) 1 else i
+                CoreTrackView("song-$id", title = "歌曲 $id · 春が灯り", artist = "歌手", album = "夜航",
+                    source = source.absolutePath, duration = 42.0)
+            }
+            val store = AndroidSessionStoreAdapter(directory)
+            Session(directory).use { first ->
+                first.start()
+                for (index in listOf(1, 85, 0, 7)) {
+                    first.command(CoreTypedCommand.ReplaceQueue(tracks = tracks, startIndex = index, play = false))
+                }
+                first.command(CoreTypedCommand.Play(3.0))
+                await { first.audio.getSnapshot().positionMs > 3100 }
+                first.command(CoreTypedCommand.Pause)
+                first.command(CoreTypedCommand.Seek(12.75))
+            }
+            val stored = requireNotNull(store.load())
+            val payload = Json.parseToJsonElement(stored.payloadJson).jsonObject
+            val active = payload.getValue("queues").jsonArray.single().jsonObject
+            val occurrence = active.getValue("selectedEntryId").jsonPrimitive.content
+            val file = File(directory, "twilight_core_session.json")
+            // Stream the old double-encoded format; the fixture must not itself need a large heap.
+            fun escaped(value: String) = JsonPrimitive(value).toString().drop(1).dropLast(1)
+            val obsolete = JsonObject(active + ("id" to JsonPrimitive("retired")))
+            val oldPage = escaped("$obsolete,")
+            val suffix = JsonObject(payload - "queues").toString().drop(1)
+            file.bufferedWriter().use { writer ->
+                writer.write("{\"revision\":\"${stored.revision}\",\"payloadJson\":\"")
+                writer.write(escaped("{\"queues\":["))
+                repeat(32 * 1024 * 1024 / oldPage.length + 1) { writer.write(oldPage) }
+                writer.write(escaped("$active],$suffix"))
+                writer.write("\"}")
+            }
+            assertTrue(file.length() > 32L * 1024 * 1024)
+            Session(directory).use { restored ->
+                restored.start()
+                val snapshot = requireNotNull(restored.client.snapshot.value)
+                assertEquals(100, snapshot.queue?.total)
+                assertEquals(7, snapshot.queue?.index)
+                assertEquals(occurrence, snapshot.queue?.occurrenceId)
+                assertEquals("song-1", snapshot.track?.id)
+                assertEquals("paused", snapshot.playback?.state)
+                assertEquals(12.75, snapshot.playback!!.position, 0.025)
+            }
+            assertTrue(file.length() < 1024 * 1024)
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun oversizedSessionKeepsHeartBaseAndUserDataUntilAValidSave() = runBlocking {
+        val directory = File(context.cacheDir, "heart-restart-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val store = AndroidSessionStoreAdapter(directory)
+            val file = File(directory, "twilight_core_session.json")
+            val base = Json.parseToJsonElement("""{"id":"base","rows":[{"trackId":"1"}]}""")
+            val active = Json.parseToJsonElement("""{"id":"live","rows":[{"trackId":"2"}]}""")
+            val row = Json.parseToJsonElement("""{"trackId":"3","snapshot":{"title":"退役曲目","filePath":"/music/3.flac"}}""")
+            val obsolete = buildJsonObject {
+                put("id", "old")
+                put("rows", JsonArray(List(16000) { row }))
+            }
+            val input = buildJsonObject {
+                put("queues", JsonArray(listOf(base, obsolete, active)))
+                put("schema", "portable-core/1")
+                putJsonObject("session") {
+                    putJsonObject("libraryQueue") { put("id", "live") }
+                    putJsonObject("heart") { putJsonObject("baseQueue") { put("id", "base") } }
+                }
+                putJsonArray("playlists") { addJsonObject { put("name", "雷霆"); put("cover", JsonNull) } }
+                putJsonObject("settings") { put("playbackResumeMode", "trackAndPosition") }
+                putJsonObject("bookmarks") { put("positionMs", 12750) }
+                putJsonObject("lyricsManagement") { put("lrc", "[00:01]春が灯り\n[00:02]\"第二行\"".repeat(500)) }
+                putJsonObject("eqConfig") { put("enabled", true); put("preampDb", -2.5) }
+            }
+            assertEquals(SaveSessionResult.Ok("rev-1"), store.save(input.toString(), null))
+            assertTrue(file.length() > 1024 * 1024)
+            val original = file.readBytes()
+            val loaded = requireNotNull(store.load())
+            assertEquals("rev-1", loaded.revision)
+            val expected = JsonObject(input + ("queues" to JsonArray(listOf(base, active))))
+            assertEquals(expected, Json.parseToJsonElement(loaded.payloadJson))
+            assertEquals(SaveSessionResult.Conflict("rev-1"), store.save("{}", "rev-0"))
+            assertArrayEquals(original, file.readBytes())
+            assertEquals(SaveSessionResult.Ok("rev-2"), store.save(loaded.payloadJson, loaded.revision))
+            assertEquals(loaded.copy(revision = "rev-2"), store.load())
+            assertEquals(listOf(file), directory.listFiles()!!.toList())
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun realQuickJsPublishesSparseTranslatedLyricsAlongsideOriginalLines() = runBlocking {
         val directory = File(context.cacheDir, "lyric-translation-${System.nanoTime()}").apply { mkdirs() }
         try {
             Session(directory).use { session ->
                 session.start()
-                val track = CoreTrackView("ncm-lyrics-fixture", title = "Lyrics fixture", duration = 42.0)
+                val track = CoreTrackView("provider://qqmusic/lyrics-fixture", title = "Lyrics fixture", duration = 42.0)
                 session.command(CoreTypedCommand.ReplaceQueue(tracks = listOf(track), play = false))
+                val providerLyrics = requireNotNull(providerLyricsResult(buildJsonObject {
+                    put("lyrics", "[00:01.250]First line\n[00:05.000]Second line\n[00:09.000]Third line")
+                    put("translatedLyrics", "[00:09.10]第三句\n[00:01.25]第一句")
+                }))
                 session.client.importLrcLyrics(
                     track.id,
-                    "[00:01.250]First line\n[00:05.000]Second line\n[00:09.000]Third line",
-                    "[00:09.10]第三句\n[00:01.25]第一句"
+                    providerLyrics.original,
+                    providerLyrics.translation
                 ).getOrThrow()
                 assertTrue(session.client.reconcileState().isSuccess)
 

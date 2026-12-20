@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.twilightecho.android.coreclient.CoreTrackView
 import com.twilightecho.android.nativeintegration.NativeAudioEngineAdapter
+import com.twilightecho.android.nativeintegration.ProviderQueuePlayback
 import com.twilightecho.android.runtimehost.AudioSourceDescriptor
 import kotlinx.coroutines.*
 import org.junit.Assert.*
@@ -15,6 +16,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -85,6 +87,44 @@ class NativeAudioChainTest {
             assertNull(adapter.getSnapshot().actualSampleRate)
             assertNull(adapter.getSnapshot().actualDeviceId)
         } finally { adapter.stop(); adapter.close(); resolver.delete(uri, null, null); file.delete() }
+    }
+
+    @Test fun naturalEndOnlyClaimsTheOutgoingProviderOccurrence() = runBlocking {
+        val bytes = instrumentation.context.assets.open("music/01-Golden-Hour.flac").use { it.readBytes() }
+        val source = "provider://ncm/12345"
+        val song = CoreTrackView(source, title = "Golden Hour", source = source, duration = 42.0)
+        val opened = CopyOnWriteArrayList<String?>()
+        val ended = CopyOnWriteArrayList<String?>()
+        val adapter = NativeAudioEngineAdapter(appContext = context, providerQueue = ProviderQueuePlayback(
+            open = { uri, track ->
+                check(uri == source)
+                opened.add(track?.queueEntryId)
+                object : MediaDataSource() {
+                    override fun getSize() = bytes.size.toLong()
+                    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+                        if (position >= bytes.size) return -1
+                        val count = minOf(size, bytes.size - position.toInt())
+                        bytes.copyInto(buffer, offset, position.toInt(), position.toInt() + count)
+                        return count
+                    }
+                    override fun close() = Unit
+                }
+            }, naturalEnd = { ended.add(it.queueEntryId) }
+        ))
+        try {
+            adapter.loadQueue(listOf(song.copy(queueEntryId = "a"), song.copy(queueEntryId = "b")), 0)
+            adapter.load(AudioSourceDescriptor(source, source))
+            assertEquals("a", opened.first())
+            adapter.play(0.0)
+            await { adapter.getSnapshot().positionMs > 200 }
+            assertTrue(ended.isEmpty())
+            adapter.seek(41000)
+            await { adapter.getSnapshot().queueIndex == 1 }
+            assertTrue("Opened: $opened", opened.containsAll(listOf("a", "b")))
+            assertEquals(listOf("a"), ended.toList())
+            adapter.selectQueueIndex(0)
+            assertEquals(listOf("a"), ended.toList())
+        } finally { adapter.stop(); adapter.close() }
     }
 
     @Test fun stopCancelsNativePreparationBeforeWaitingForControlThread() = runBlocking {

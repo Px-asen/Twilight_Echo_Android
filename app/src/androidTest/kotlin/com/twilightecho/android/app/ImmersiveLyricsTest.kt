@@ -112,8 +112,55 @@ class ImmersiveLyricsTest {
     private fun shot(name: String) {
         rule.waitForIdle()
         Thread.sleep(450) // async artwork load and finite transitions
-        val folder = File(instrumentation.targetContext.getExternalFilesDir(null), "lyrics-screenshots").apply { mkdirs() }
+        val folder = File(instrumentation.targetContext.cacheDir, "lyrics-screenshots").apply { mkdirs() }
         assertTrue(device.takeScreenshot(File(folder, "$name.png")))
+    }
+
+    @Test fun landscapeBrightnessCanBeChangedAndDisabledFromThePlayer() {
+        start()
+        device.setOrientationLeft()
+        rule.waitUntil(10000) { rule.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE }
+        rule.activityRule.scenario.onActivity { it.setContent { TestContent() } }
+        fun level() = rule.runOnIdle { rule.activity.window.attributes.screenBrightness }
+        val original = level()
+        rule.onNodeWithContentDescription("更多播放操作").performClick()
+        rule.onNodeWithTag("playerBrightnessEnabled").assertIsOff().performClick()
+        rule.onNodeWithTag("playerBrightness").assertIsDisplayed().performSemanticsAction(SemanticsActions.SetProgress) { it(23f) }
+        assertEquals(0.23f, level(), 0.001f)
+        shot("player-brightness-landscape")
+        device.pressBack()
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("playerBrightness").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("lyrics").performTouchInput { click(Offset(width - 8f, height / 2f)) }
+        rule.onNodeWithTag("lyricsImmersive").assertIsDisplayed()
+        assertEquals(0.23f, level(), 0.001f)
+        rule.onNodeWithTag("lyrics").performTouchInput { click(Offset(width - 8f, height / 2f)) }
+        rule.onNodeWithContentDescription("更多播放操作").performClick()
+        rule.onNodeWithTag("playerBrightnessEnabled").assertIsOn().performClick()
+        assertEquals(original, level(), 0.001f)
+        rule.onNodeWithTag("playerBrightnessEnabled").performClick()
+        assertEquals(0.23f, level(), 0.001f)
+    }
+
+    @Test fun qqHeartShowsSyncAndTogglesInCoverAndLyricsModes() {
+        start { state ->
+            val id = "provider://qq/qq%3Ademo"
+            state.copy(currentTrack = state.currentTrack!!.copy(id = id, source = id),
+                currentLyrics = state.currentLyrics!!.copy(trackId = id), isLyricsMode = false,
+                isCurrentTrackFavorite = true, isFavoriteBusy = true)
+        }
+        rule.onNodeWithContentDescription("正在同步 QQ 音乐喜欢状态").assertIsDisplayed().assertIsNotEnabled()
+        rule.mainClock.advanceTimeBy(700)
+        shot("qq-sync")
+        rule.runOnIdle { ui.value = ui.value.copy(isFavoriteBusy = false) }
+        rule.onNodeWithContentDescription("从 QQ 音乐我喜欢中移除").assertIsEnabled().performClick()
+        rule.onNodeWithContentDescription("添加到 QQ 音乐我喜欢").assertIsDisplayed()
+        rule.runOnIdle { ui.value = ui.value.copy(isLyricsMode = true) }
+        rule.onNodeWithContentDescription("添加到 QQ 音乐我喜欢").performClick()
+        rule.onNodeWithContentDescription("从 QQ 音乐我喜欢中移除").assertIsDisplayed()
+        shot("qq-liked")
+        val message = "请先在“插件与音源”中登录 QQ 音乐"
+        rule.runOnIdle { ui.value = ui.value.copy(errorBanner = message) }
+        rule.onNodeWithText(message).assertIsDisplayed()
     }
 
     private fun assertAnchor(index: Int) {
@@ -366,6 +413,41 @@ class ImmersiveLyricsTest {
     }
 
     /** Run on both the default emulator and its isolated 1080x1680 short-screen override. */
+    @Test fun rotatingSelectsTheOtherImageAndLandscapeImmersionKeepsOnlyLyrics() {
+        fun background(name: String, color: Int): String {
+            val file = File(instrumentation.targetContext.cacheDir, "$name.png")
+            val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(color)
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+            return file.absolutePath
+        }
+        val portrait = background("portrait", android.graphics.Color.RED)
+        val landscape = background("landscape", android.graphics.Color.BLUE)
+        start { it.copy(preferences = UserPreferences(appearance = AppearancePreferences(backgroundStyle = BackgroundStyle.IMAGE,
+            backgroundImagePath = portrait, landscapeBackgroundImagePath = landscape))) }
+        fun assertImage(blue: Boolean) {
+            rule.waitUntil(5000) {
+                val image = rule.onNodeWithTag("customImageBackground").captureToImage().toPixelMap()
+                val pixel = image[image.width - 12, image.height / 2]
+                if (blue) pixel.blue > pixel.red + 0.1f else pixel.red > pixel.blue + 0.1f
+            }
+        }
+        assertImage(false)
+        device.setOrientationLeft()
+        rule.waitUntil(10000) { rule.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE }
+        rule.activityRule.scenario.onActivity { it.setContent { TestContent() } }
+        assertImage(true)
+        rule.onNodeWithTag("lyrics").performTouchInput { click(Offset(width - 8f, height / 2f)) }
+        rule.onNodeWithTag("lyricsImmersive").assertIsDisplayed()
+        listOf("lyricTranslationToggle", "lyricRomanizationToggle", "lyricOffsetPlus", "playerPlayPause").forEach {
+            rule.onNodeWithTag(it).assertDoesNotExist()
+        }
+        rule.onNode(hasText("Let the evening stay a little longer") and hasAnyAncestor(hasTestTag("lyric-line-4")),
+            useUnmergedTree = true).assertIsDisplayed()
+        shot("25-landscape-immersive")
+    }
+
     @Test fun smallLargeTextAndLandscapeKeepLyricsAndTransportUsable() {
         fontScale = 1.5f
         densityMultiplier = 1.14f
@@ -667,7 +749,7 @@ class ImmersiveLyricsTest {
         assertTrue(ui.value.isImmersivePlayerOpen)
     }
 
-    @Test fun translationControlWorksInFullImmersionAndScreenOnFollowsItsLifetime() {
+    @Test fun fullImmersionHidesToolbarButKeepsTranslationAndScreenAwake() {
         start()
         val translation = rule.onNodeWithTag("lyricTranslationToggle")
         val romanization = rule.onNodeWithTag("lyricRomanizationToggle")
@@ -685,10 +767,18 @@ class ImmersiveLyricsTest {
         rule.onRoot().performTouchInput { click(Offset(stage.right - 8f, row.center.y)) }
         rule.onNodeWithTag("lyricsImmersive").assertIsDisplayed()
         romanization.assertDoesNotExist()
+        translation.assertDoesNotExist()
+        listOf("lyricOffsetMinus", "lyricOffsetValue", "lyricOffsetPlus").forEach { rule.onNodeWithTag(it).assertDoesNotExist() }
+        translatedLine.assertIsDisplayed()
         rule.runOnIdle { assertTrue(composeView.keepScreenOn) }
         shot("23-full-lyrics-translation-on")
 
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         translation.performTouchInput { click() }.assertIsOff()
+        rule.onNodeWithTag("lyricOffsetPlus").performClick()
+        rule.runOnIdle { assertEquals(500L, ui.value.preferences.lyrics.lyricOffsetMs) }
+        rule.onRoot().performTouchInput { click(Offset(stage.right - 8f, row.center.y)) }
+        translation.assertDoesNotExist()
         translatedLine.assertDoesNotExist()
         rule.onNodeWithTag("lyricsImmersive").assertIsDisplayed()
         rule.runOnIdle {

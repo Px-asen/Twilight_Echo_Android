@@ -4,6 +4,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.*
@@ -85,69 +89,12 @@ private fun StreamingAccountButton(state: StreamingUiState, actions: StreamingAc
         color = if (enabled) colors.primary else colors.onSurfaceVariant)
 }
 
-/**
- * One recommendation as a picture card: a mosaic of today's covers under an even dark veil, the icon
- * at the top, the name at the foot. Without covers yet it is a plain grey card.
- */
+/** One recommendation as a colour field in the cover's palette, with today's covers fanned in its corner. */
 @Composable
 private fun RecommendationCard(kind: StreamingRecommendation, section: StreamingSection?, onOpen: () -> Unit,
     onPlay: (() -> Unit)?) {
-    val covers = section?.tracks.orEmpty().take(6)
-    val shape = RoundedCornerShape(16.dp)
-    val motionEnabled = rememberMotionEnabled()
-    val cardInteraction = remember { MutableInteractionSource() }
-    val ink by animateColorAsState(
-        if (covers.isEmpty()) MaterialTheme.colorScheme.onSurface else Color.White,
-        tween(if (motionEnabled) 220 else 0),
-        label = "recCardInk"
-    )
-    Box(Modifier.tactilePress(cardInteraction, pressedScale = 0.97f)
-        .width(264.dp).height(168.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
-        .clickable(interactionSource = cardInteraction, indication = LocalIndication.current, role = Role.Button, onClick = onOpen)
-        .testTag("streaming-rec-${kind.name}")) {
-        AnimatedVisibility(
-            visible = covers.isNotEmpty(),
-            modifier = Modifier.matchParentSize(),
-            enter = fadeIn(tween(if (motionEnabled) 260 else 0)),
-            exit = fadeOut(tween(if (motionEnabled) 160 else 0))
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                if (covers.isNotEmpty()) {
-                    Column(Modifier.matchParentSize()) {
-                        repeat(2) { row ->
-                            Row(Modifier.weight(1f).fillMaxWidth()) {
-                                repeat(3) { column ->
-                                    TrackArt(covers[(row * 3 + column) % covers.size], Modifier.weight(1f).fillMaxHeight(), ContentScale.Crop)
-                                }
-                            }
-                        }
-                    }
-                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.5f)))
-                }
-            }
-        }
-        Icon(recommendationIcon(kind), null, Modifier.align(Alignment.TopStart).padding(18.dp).size(26.dp), tint = ink)
-        AnimatedVisibility(
-            visible = onPlay != null,
-            modifier = Modifier.align(Alignment.TopEnd).padding(14.dp),
-            enter = TwilightMotion.pillPopEnter(motionEnabled),
-            exit = TwilightMotion.pillPopExit(motionEnabled)
-        ) {
-            val playInteraction = remember { MutableInteractionSource() }
-            Box(Modifier.tactilePress(playInteraction, pressedScale = 0.88f)
-                .size(40.dp).clip(CircleShape)
-                .background(Color.White)
-                .clickable(interactionSource = playInteraction, indication = LocalIndication.current, role = Role.Button, onClick = { onPlay?.invoke() }),
-                contentAlignment = Alignment.Center) {
-                Icon(TwilightIcons.Play, "播放${kind.title}", Modifier.size(20.dp), tint = Color.Black)
-            }
-        }
-        Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
-            Text(kind.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = ink)
-            Text(sectionCaption(kind, section), style = MaterialTheme.typography.bodyMedium,
-                color = ink.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
+    EchoFieldCard(kind.ordinal, recommendationIcon(kind), kind.title, sectionCaption(kind, section), section?.tracks.orEmpty(),
+        onOpen, onPlay, Modifier.testTag("streaming-rec-${kind.name}"))
 }
 
 private fun sectionCaption(kind: StreamingRecommendation, section: StreamingSection?) = when {
@@ -176,8 +123,8 @@ internal fun StreamingLibraryScreen(state: StreamingUiState, actions: StreamingA
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                TextButton(onClick = actions.account) { Text("账号") }
-                TextButton(onClick = actions.refresh, enabled = !state.libraryLoading) { Text("刷新") }
+                EchoTextButton(onClick = actions.account) { Text("账号") }
+                EchoTextButton(onClick = actions.refresh, enabled = !state.libraryLoading) { Text("刷新") }
             }
             val motionEnabled = rememberMotionEnabled()
             AnimatedVisibility(
@@ -185,39 +132,27 @@ internal fun StreamingLibraryScreen(state: StreamingUiState, actions: StreamingA
                 enter = TwilightMotion.sectionExpand(motionEnabled),
                 exit = TwilightMotion.sectionCollapse(motionEnabled)
             ) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp))
+                EchoProgressLine(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp))
             }
             state.libraryError?.let {
                 EmptyState("音乐库未载入", it, actionLabel = "重试", onAction = actions.refresh)
             }
-            val shape = RoundedCornerShape(14.dp)
-            val likedInteraction = remember { MutableInteractionSource() }
-            Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp).fillMaxWidth()
-                .tactilePress(likedInteraction, pressedScale = 0.97f)
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .clickable(interactionSource = likedInteraction, indication = LocalIndication.current, role = Role.Button) { actions.group(StreamingLibraryGroup.LIKED) }
-                .testTag("streaming-group-LIKED").padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(TwilightTokens.FavoriteRose.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center) {
-                    Icon(TwilightIcons.HeartFilled, null, Modifier.size(28.dp), tint = TwilightTokens.FavoriteRose)
-                }
-                Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                    Text("我喜欢的音乐", style = MaterialTheme.typography.titleMedium)
-                    state.likedPlaylist?.let { SupportingText("${it.count} 首", Modifier.padding(top = 2.dp)) }
-                }
-                Icon(TwilightIcons.ArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                EchoFieldTile("我喜欢的音乐", state.likedPlaylist?.let { "${it.count} 首" }, TwilightIcons.HeartFilled, 0,
+                    { actions.group(StreamingLibraryGroup.LIKED) }, Modifier.weight(1f).testTag("streaming-group-LIKED"))
+                EchoFieldTile("最近播放", null, TwilightIcons.RepeatSequence, 1,
+                    { actions.group(StreamingLibraryGroup.RECENT) }, Modifier.weight(1f).testTag("streaming-group-RECENT"))
             }
         }
         item {
             SettingsGroup(Modifier.padding(horizontal = 20.dp)) {
-                StreamingLibraryGroup.entries.filter { it != StreamingLibraryGroup.LIKED }.forEachIndexed { index, group ->
+                StreamingLibraryGroup.entries.filter { it != StreamingLibraryGroup.LIKED && it != StreamingLibraryGroup.RECENT }.forEachIndexed { index, group ->
                     val subtitle = when (group) {
                         StreamingLibraryGroup.CREATED -> if (state.libraryLoaded) "${state.playlists.count { it.owned == true }} 个歌单" else null
                         StreamingLibraryGroup.PLAYLISTS -> if (state.libraryLoaded) "${state.playlists.count { it.owned != true }} 个歌单" else null
                         else -> null
                     }
-                    if (index > 0) HorizontalDivider(Modifier.padding(start = 70.dp),
+                    if (index > 0) EchoDivider(Modifier.padding(start = 70.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SettingsItem(groupIcon(group), group.title, subtitle,
                         Modifier.testTag("streaming-group-${group.name}"), onClick = { actions.group(group) })
@@ -254,8 +189,7 @@ internal fun StreamingDetailScreen(detail: StreamingDetail, state: PlayerUiState
         item.copy(cover = detail.artistProfile?.portrait ?: item.cover) else item }
     val visual = collection?.let { rememberStreamingArtwork(it) }
         ?: detail.tracks.firstOrNull()?.let { rememberPlayerArtwork(it) }
-    val seed = visual?.seedColor ?: LocalTwilightAccents.current.seed
-    TwilightEchoTheme(seed = seed) {
+    CoverTheme(visual) {
         AmbientBackground(Modifier.fillMaxSize()) { StreamingDetailContent(detail, state, actions, visual) }
     }
 }
@@ -273,7 +207,7 @@ private fun StreamingDetailContent(detail: StreamingDetail, state: PlayerUiState
     var confirmRemove by rememberSaveable(detail.key) { mutableStateOf(false) }
     var picking by remember { mutableStateOf<List<CoreTrackView>?>(null) }
     Column(Modifier.fillMaxSize().testTag("streamingDetail")) {
-        if (detail.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (detail.loading) EchoProgressLine(Modifier.fillMaxWidth())
         LazyColumn(Modifier.weight(1f).testTag("streamingDetailList"), state = listState,
             contentPadding = PaddingValues(bottom = 20.dp + LocalDockInset.current)) {
             item {
@@ -285,7 +219,7 @@ private fun StreamingDetailContent(detail: StreamingDetail, state: PlayerUiState
                 if (artist) {
                     ImmersiveArtistHero(detail.artistProfile?.name?.ifBlank { null } ?: detail.title, detail.subtitle,
                         visual, actions.back, "返回流媒体音乐") {
-                        TextButton(onClick = actions.retry, enabled = !detail.loading,
+                        EchoTextButton(onClick = actions.retry, enabled = !detail.loading,
                             modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f))) {
                             Text("刷新", color = Color.White)
                         }
@@ -296,7 +230,7 @@ private fun StreamingDetailContent(detail: StreamingDetail, state: PlayerUiState
                         profile?.loading == true -> SupportingText("正在载入歌手简介…", Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
                         profile?.error != null -> Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                             SupportingText("歌手简介未载入", Modifier.weight(1f))
-                            TextButton(onClick = actions.retryArtist) { Text("重试") }
+                            EchoTextButton(onClick = actions.retryArtist) { Text("重试") }
                         }
                         else -> SupportingText("暂无歌手简介", Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
                     }
@@ -308,41 +242,41 @@ private fun StreamingDetailContent(detail: StreamingDetail, state: PlayerUiState
                             Modifier.padding(start = 20.dp, top = 4.dp, bottom = 14.dp), icon = TwilightIcons.Play,
                             enabled = !detail.loading && playable != null)
                     }
-                } else Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        GlassIconButton(TwilightIcons.ArrowBack, "返回流媒体音乐", actions.back)
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = actions.retry, enabled = !detail.loading) {
+                } else Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+                    EchoTopBar(actions.back, "返回流媒体音乐") {
+                        EchoTextButton(onClick = actions.retry, enabled = !detail.loading) {
                             Text(if (detail.recommendation == StreamingRecommendation.FM || detail.key.endsWith(":fm")) "换一批" else "刷新")
                         }
                         if (removable != null) GlassIconButton(TwilightIcons.Trash,
                             if (ownPlaylist != null) "删除歌单" else "取消收藏歌单", { confirmRemove = true })
                     }
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        val shape = RoundedCornerShape(20.dp)
-                        if (visual != null && (detail.collection != null || (detail.group == null && detail.tracks.isNotEmpty()))) ArtworkImage(visual,
-                            Modifier.padding(top = 4.dp).size(196.dp)
-                                .shadow(28.dp, shape).clip(shape).testTag("streamingDetailArtwork"), ContentScale.Crop)
-                        else if (detail.recommendation != null) Box(Modifier.padding(top = 4.dp).size(120.dp)
-                            .clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
-                            contentAlignment = Alignment.Center) {
-                            Icon(recommendationIcon(detail.recommendation), null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-                        }
-                        Text(detail.title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center,
-                            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 20.dp))
-                        SupportingText(summary, Modifier.padding(top = 6.dp), maxLines = 2)
-                        val playable = detail.tracks.firstOrNull { it.unavailableReason == null }
-                        if (detail.tracks.isNotEmpty()) {
-                            val page = detail.offset > 0 || detail.nextOffset != null ||
-                                detail.reportedTotal != null && detail.reportedTotal != detail.total
-                            PillButton(if (state.operatingMode is com.twilightecho.android.coreclient.CoreOperatingMode.RemoteDesktopCore)
-                                if (page) "在此手机播放本页" else "在此手机播放"
-                                else if (page) "播放本页" else "播放全部",
-                                { playable?.let { actions.play(detail.tracks, it) } }, Modifier.padding(top = 18.dp),
-                                icon = TwilightIcons.Play, enabled = !detail.loading && playable != null)
-                        }
+                    val showCover = visual != null && (detail.collection != null || (detail.group == null && detail.tracks.isNotEmpty()))
+                    val playable = detail.tracks.firstOrNull { it.unavailableReason == null }
+                    val page = detail.offset > 0 || detail.nextOffset != null ||
+                        detail.reportedTotal != null && detail.reportedTotal != detail.total
+                    val kindWord = when {
+                        detail.recommendation != null -> detail.recommendation.title
+                        detail.group != null -> detail.group.title
+                        detail.collection?.kind == "album" -> "专辑"
+                        else -> "歌单"
                     }
+                    val playingHere = state.isPlaying && state.currentTrack?.id?.let { id -> detail.tracks.any { it.id == id } } == true
+                    EchoCollectionStage(
+                        kind = kindWord,
+                        title = detail.title,
+                        meta = summary,
+                        artwork = visual.takeIf { showCover },
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp),
+                        placeholderIcon = detail.recommendation?.let(::recommendationIcon)
+                            ?: detail.group?.let(::groupIcon) ?: TwilightIcons.MusicNote,
+                        playing = playingHere,
+                        onPlay = if (detail.tracks.isNotEmpty()) ({ playable?.let { actions.play(detail.tracks, it) } }) else null,
+                        playEnabled = !detail.loading && playable != null,
+                        playLabel = if (state.operatingMode is com.twilightecho.android.coreclient.CoreOperatingMode.RemoteDesktopCore)
+                            if (page) "在此手机播放本页" else "在此手机播放"
+                            else if (page) "播放本页" else "播放全部",
+                        artworkTag = "streamingDetailArtwork"
+                    )
                 }
             }
             playlistAvailabilityNotice(detail.total, detail.reportedTotal)?.let { notice -> item {
@@ -391,65 +325,35 @@ private fun StreamingDetailContent(detail: StreamingDetail, state: PlayerUiState
             }
             if (!detail.loading && detail.error == null && (detail.offset > 0 || detail.nextOffset != null)) item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { actions.page((detail.offset - detail.pageSize.coerceAtLeast(1)).coerceAtLeast(0)) }, enabled = detail.offset > 0) { Text("上一页") }
+                    EchoTextButton(onClick = { actions.page((detail.offset - detail.pageSize.coerceAtLeast(1)).coerceAtLeast(0)) }, enabled = detail.offset > 0) { Text("上一页") }
                     Text("${if (detail.tracks.isEmpty()) 0 else detail.offset + 1}–${detail.offset + detail.tracks.size} / $viewTotal",
                         Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { detail.nextOffset?.let(actions.page) }, enabled = detail.nextOffset != null) { Text("下一页") }
+                    EchoTextButton(onClick = { detail.nextOffset?.let(actions.page) }, enabled = detail.nextOffset != null) { Text("下一页") }
                 }
             }
         }
     }
-    if (confirmRemove && removable != null) AlertDialog(onDismissRequest = { confirmRemove = false },
+    if (confirmRemove && removable != null) EchoDialog(onDismissRequest = { confirmRemove = false },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(28.dp),
         title = { Text(if (ownPlaylist != null) "删除“${removable.title}”？" else "取消收藏“${removable.title}”？") },
         text = { Text(if (ownPlaylist != null) "歌单会从你的网易云账号中删除。" else "歌单会从“收藏的歌单”中移除。") },
-        confirmButton = { TextButton(onClick = { confirmRemove = false; actions.deletePlaylist(removable) }) {
+        confirmButton = { EchoTextButton(onClick = { confirmRemove = false; actions.deletePlaylist(removable) }) {
             Text(if (ownPlaylist != null) "删除" else "取消收藏", color = MaterialTheme.colorScheme.error)
-        } }, dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("保留") } })
+        } }, dismissButton = { EchoTextButton(onClick = { confirmRemove = false }) { Text("保留") } })
     picking?.let { tracks -> StreamingPlaylistPicker(state.streaming, tracks, actions) { picking = null } }
 }
 
 @Composable
 private fun StreamingTrackRow(number: Int, track: CoreTrackView, current: Boolean, enabled: Boolean, modifier: Modifier,
     addToPlaylist: () -> Unit, removeFromPlaylist: (() -> Unit)?, onClick: () -> Unit) {
-    val alpha = if (track.unavailableReason == null) 1f else 0.45f
     var menu by remember { mutableStateOf(false) }
     val openSongMenu = LocalSongMenuOpener.current
-    Row(modifier.fillMaxWidth()
-        .songRowClickable(
-            track = track,
-            enabled = enabled,
-            onClick = onClick,
-            onLongClick = {
-                openSongMenu(
-                    SongMenuRequest(
-                        track = track,
-                        onRemoveFromStreamingPlaylist = removeFromPlaylist
-                    )
-                )
-            }
-        )
-        .then(if (current) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)) else Modifier)
-        .padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(32.dp)) {
-            if (current) Icon(TwilightIcons.SignalWave, "正在聆听", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-            else Text(number.toString().padStart(2, '0'), style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
-        }
-        TrackArt(track, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)), ContentScale.Crop)
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
-            SupportingText(track.unavailableReason ?: listOf(track.artist, track.album).filter { it.isNotBlank() }
-                .joinToString(" · "), Modifier.padding(top = 3.dp), maxLines = 1)
-        }
-        if (track.duration > 0) Text(formatDurationSeconds(track.duration), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
-        if (track.ncmSongId != null) Box {
+    val more: (@Composable RowScope.() -> Unit)? = if (track.ncmSongId == null) null else { {
+        Box {
             QuietIconButton(TwilightIcons.More, "更多操作：${track.title}", { menu = true },
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp),
+            EchoMenu(menu, { menu = false }, shape = RoundedCornerShape(16.dp),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 DropdownMenuItem(text = { Text("加入歌单", style = MaterialTheme.typography.bodyLarge) },
                     onClick = { menu = false; addToPlaylist() },
@@ -460,20 +364,23 @@ private fun StreamingTrackRow(number: Int, track: CoreTrackView, current: Boolea
                     leadingIcon = { Icon(TwilightIcons.Trash, null, Modifier.size(20.dp)) })
             }
         }
-    }
+    } }
+    EchoTrackRow(track, current, LocalPlayingState.current, onClick, modifier, index = number, showArt = true, enabled = enabled,
+        onLongClick = { openSongMenu(SongMenuRequest(track = track, onRemoveFromStreamingPlaylist = removeFromPlaylist)) },
+        trailing = more)
 }
 
 /** Names a new playlist in the signed-in account. */
 @Composable
 internal fun StreamingPlaylistNameDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss,
+    EchoDialog(onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(28.dp),
         title = { Text("新建歌单") },
-        text = { OutlinedTextField(name, { name = it.take(40) }, label = { Text("歌单名称") }, singleLine = true,
+        text = { EchoTextField(name, { name = it.take(40) }, label = { Text("歌单名称") }, singleLine = true,
             shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().testTag("streamingPlaylistName")) },
-        confirmButton = { TextButton(onClick = { onCreate(name.trim()) }, enabled = name.isNotBlank()) { Text("创建") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+        confirmButton = { EchoTextButton(onClick = { onCreate(name.trim()) }, enabled = name.isNotBlank()) { Text("创建") } },
+        dismissButton = { EchoTextButton(onClick = onDismiss) { Text("取消") } })
 }
 
 /** Puts songs into one of the account's own playlists, or into a new one named here. */
@@ -484,7 +391,7 @@ internal fun StreamingPlaylistPicker(state: StreamingUiState, tracks: List<CoreT
     var draftName by rememberSaveable { mutableStateOf("") }
     val motionEnabled = rememberMotionEnabled()
     val own = state.playlists.filter { it.owned == true }
-    AlertDialog(
+    EchoDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(28.dp),
@@ -505,7 +412,7 @@ internal fun StreamingPlaylistPicker(state: StreamingUiState, tracks: List<CoreT
                 label = "streamingPickerBody"
             ) { isNaming ->
                 if (isNaming) {
-                    OutlinedTextField(
+                    EchoTextField(
                         value = draftName,
                         onValueChange = { draftName = it.take(40) },
                         label = { Text("歌单名称") },
@@ -543,14 +450,14 @@ internal fun StreamingPlaylistPicker(state: StreamingUiState, tracks: List<CoreT
         },
         confirmButton = {
             if (naming) {
-                TextButton(
+                EchoTextButton(
                     onClick = { onDismiss(); actions.createPlaylist(draftName.trim(), tracks) },
                     enabled = draftName.isNotBlank()
                 ) { Text("创建") }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            EchoTextButton(onClick = onDismiss) { Text("取消") }
         }
     )
 }

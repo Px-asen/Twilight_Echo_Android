@@ -68,8 +68,10 @@ import com.twilightecho.android.coreclient.OutputPresetCoordinator
 import com.twilightecho.android.nativeintegration.NativeAudioEngineAdapter
 import com.twilightecho.android.nativeintegration.DesktopStreamDataSource
 import com.twilightecho.android.nativeintegration.ProviderStreamDataSource
+import com.twilightecho.android.nativeintegration.ProviderQueuePlayback
 import com.twilightecho.android.playbackhost.smb.SmbMusicProvider
 import com.twilightecho.android.plugins.ProviderMediaHandle
+import com.twilightecho.android.plugins.CachedSong
 import com.twilightecho.android.plugins.parseProviderSource
 import com.twilightecho.android.runtimehost.CoreHostPorts
 import com.twilightecho.android.runtimehost.CoreRuntimeThreadDispatcher
@@ -182,7 +184,9 @@ class AndroidPlaybackHost private constructor(
         }
     }
     val personalArtworkImporter = PersonalArtworkImporter(appContext.contentResolver)
-    val plugins = com.twilightecho.android.plugins.AndroidPluginRepository(appContext, disableOnStartup = StartupRecovery.safeStart)
+    val plugins = com.twilightecho.android.plugins.AndroidPluginRepository(appContext, disableOnStartup = StartupRecovery.safeStart,
+        initialCacheLimit = userPreferences.state.value.streamingCacheLimitBytes)
+    private val onlineCache = OnlineCacheCoordinator(appContext, plugins, hostScope)
     val smbProvider = SmbMusicProvider(File(appContext.filesDir, "twilight_core_state"))
     private val externalAudioHelper = ExternalAudioHelper(appContext, trackMetadataProbe, nativeMetadataReader::read)
     private fun openProviderDownloadHandle(source: String, authorize: () -> Unit): ProviderMediaHandle {
@@ -262,8 +266,10 @@ class AndroidPlaybackHost private constructor(
             val reference = DesktopMediaReference.parse(resourceId) ?: error("电脑音源引用无效")
             DesktopStreamDataSource(DesktopMediaRangeReader(reference, ::resolveDesktopMedia) { authorizeMobileNetwork(false) })
         },
-        providerStream = { source ->
+        providerQueue = ProviderQueuePlayback(naturalEnd = onlineCache::naturalEnd, open = { source, track ->
             when {
+                source.startsWith(CachedSong.CACHE_SOURCE_PREFIX) ->
+                    ProviderStreamDataSource(plugins.openCachedSong(source.removePrefix(CachedSong.CACHE_SOURCE_PREFIX)))
                 source.startsWith("provider://smb/") -> {
                     ProviderStreamDataSource(
                         smbProvider.openStream(
@@ -295,17 +301,20 @@ class AndroidPlaybackHost private constructor(
                             },
                             trackKey = trackKey,
                             qualityKey = quality.wireValue,
+                            online = onlineCache.open(source, trackKey, quality.wireValue, track),
                             authorize = { authorizeMobileNetwork(false) }
                         )
                     )
                 }
                 else -> {
                     ProviderStreamDataSource(
-                        plugins.openStream(source, authorize = { authorizeMobileNetwork(false) })
+                        plugins.openStream(source, onlineCache.open(source, source.substringBefore('?'), "default", track)) {
+                            authorizeMobileNetwork(false)
+                        }
                     )
                 }
             }
-        }
+        })
     )
 
     private val hostPorts = CoreHostPorts(
@@ -513,6 +522,8 @@ class AndroidPlaybackHost private constructor(
                 libraryCoreClient.reconcileState()
                 sleepTimer.start()
                 playStatsTracker.observe(localCoreClient.snapshot, nativeAudioEngine::subscribe)
+                hostScope.launch { runCatching { plugins.initialize() } }
+                hostScope.launch { PhoneLyricsResolver(this@AndroidPlaybackHost).observe() }
                 plugins.updateStreamingCacheLimit(userPreferences.state.value.streamingCacheLimitBytes)
                 startup.complete(Unit)
                 hostScope.launch {

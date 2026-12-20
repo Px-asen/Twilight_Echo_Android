@@ -43,7 +43,9 @@ import com.twilightecho.android.app.R
 import com.twilightecho.android.mediasession.MediaSessionArtwork
 import com.twilightecho.android.playbackhost.AndroidPlaybackHost
 import com.twilightecho.android.playbackhost.NcmFallbackUri
+import com.twilightecho.android.plugins.isQqTrack
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -83,7 +85,7 @@ class TwilightWidget4x2 : GlanceAppWidget() {
             var coverBitmap by remember(track?.id, track?.cover, track?.source) {
                 mutableStateOf<Bitmap?>(null)
             }
-            var ncmLiked by remember(track?.id, track?.source) {
+            var cloudLiked by remember(track?.id, track?.source) {
                 mutableStateOf<Boolean?>(null)
             }
             LaunchedEffect(track?.id, track?.cover, track?.source) {
@@ -99,8 +101,21 @@ class TwilightWidget4x2 : GlanceAppWidget() {
                     null
                 }
             }
-            LaunchedEffect(track?.id, track?.cover, track?.source, favoriteRevision) {
-                ncmLiked = if (track?.source?.startsWith("provider://ncm/") == true) {
+            LaunchedEffect(track?.id, track?.source, favoriteRevision) {
+                if (track != null && track.isQqTrack()) {
+                    val read = launch {
+                        cloudLiked = try { host.plugins.qqFavorite(track) }
+                        catch (cancel: CancellationException) { throw cancel }
+                        catch (_: Exception) { null }
+                    }
+                    host.plugins.qqFavoriteChanges.collect { (id, liked) ->
+                        if (id == track.id) {
+                            read.cancel()
+                            cloudLiked = liked
+                        }
+                    }
+                }
+                cloudLiked = if (track?.source?.startsWith("provider://ncm/") == true) {
                     val ncmId = NcmFallbackUri.directSongId(track.source)
                         ?: track.ncmSongId?.takeIf { it.matches(NCM_ID_REGEX) }
                         ?: NcmFallbackUri.parse(track.source)?.let { host.cachedNcmFallbackMatch(it)?.ncmSongId }
@@ -128,7 +143,7 @@ class TwilightWidget4x2 : GlanceAppWidget() {
             }
             val state = WidgetPlaybackState.fromSnapshot(
                 snapshot = snapshot,
-                ncmLikedOverride = ncmLiked,
+                cloudLikedOverride = cloudLiked,
                 defaultTitle = appContext.getString(R.string.widget_no_track_title),
                 defaultSubtitle = appContext.getString(R.string.widget_no_track_subtitle)
             )

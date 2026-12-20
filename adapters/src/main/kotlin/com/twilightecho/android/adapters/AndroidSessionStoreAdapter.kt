@@ -8,11 +8,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.encodeToString
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
 import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.io.FileOutputStream
@@ -28,6 +30,7 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
  * 2. Atomic file replacement via temp file + `FileDescriptor.sync()` + rename so crashes
  *    never leave a partially written session recovery file.
  */
+@OptIn(ExperimentalSerializationApi::class)
 class AndroidSessionStoreAdapter(
     private val storageDirectory: File,
     private val fileName: String = "twilight_core_session.json",
@@ -68,19 +71,15 @@ class AndroidSessionStoreAdapter(
         expectedRevision: String?
     ): SaveSessionResult = withContext(Dispatchers.IO) {
         mutex.withLock {
-            val existing = readLocked()
-            if (expectedRevision != null && existing != null && existing.revision != expectedRevision) {
+            val existing = if (targetFile.exists()) readSessionRevision(targetFile, json) else null
+            if (expectedRevision != null && existing != null && existing != expectedRevision) {
                 return@withLock SaveSessionResult.Conflict(
-                    actualRevision = existing.revision,
+                    actualRevision = existing,
                     reason = "conflict"
                 )
             }
-            if (expectedRevision == null && existing != null) {
-                // Allow initial unversioned overwrite only if caller has not loaded a revision yet,
-                // otherwise increment existing revision monotonically.
-            }
 
-            val nextRevisionNumber = (existing?.revision?.removePrefix("rev-")?.toLongOrNull() ?: 0L) + 1L
+            val nextRevisionNumber = (existing?.removePrefix("rev-")?.toLongOrNull() ?: 0L) + 1L
             val nextRevision = "rev-$nextRevisionNumber"
             val nextStored = StoredSession(
                 revision = nextRevision,
@@ -95,7 +94,7 @@ class AndroidSessionStoreAdapter(
     private fun writeLocked(record: StoredSession) {
         storageDirectory.mkdirs()
         FileOutputStream(tempFile).use { fos ->
-            fos.write(json.encodeToString(record).encodeToByteArray())
+            json.encodeToStream(record, fos)
             fos.fd.sync()
         }
         Files.move(tempFile.toPath(), targetFile.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
@@ -112,9 +111,11 @@ class AndroidSessionStoreAdapter(
 
     private fun readLocked(): StoredSession? {
         if (!targetFile.exists()) return null
-        return runCatching {
-            val content = targetFile.readText()
-            json.decodeFromString<StoredSession>(content)
-        }.getOrNull()
+        return try {
+            if (targetFile.length() > 1024 * 1024) readLargeSession(targetFile, json)
+            else targetFile.inputStream().use { json.decodeFromStream<StoredSession>(it) }
+        } catch (_: kotlinx.serialization.SerializationException) {
+            null
+        }
     }
 }

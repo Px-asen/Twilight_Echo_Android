@@ -8,7 +8,8 @@ internal fun parseNativePlaybackSnapshot(
     current: AudioSnapshot,
     userVolume: Double,
     json: Json,
-    openSlEsActive: Boolean = false
+    openSlEsActive: Boolean = false,
+    onTrackSerial: ((Long) -> Unit)? = null
 ): AudioSnapshot? = runCatching {
     val obj = json.parseToJsonElement(payloadJson) as? JsonObject ?: return null
     val output = obj["outputInfo"] as? JsonObject
@@ -107,4 +108,8 @@ internal fun parseNativePlaybackSnapshot(
         sessionUnderrunCount = diagnostics?.get("sessionUnderrunCount")?.jsonPrimitive?.longOrNull ?: 0L,
         lifetimeUnderrunCount = diagnostics?.get("lifetimeUnderrunCount")?.jsonPrimitive?.longOrNull ?: current.lifetimeUnderrunCount
     ).let { if (released || state !in setOf("playing", "paused", "buffering")) it.withoutOutputFacts() else it }
+        .also {
+            (obj["naturalBoundaries"] as? JsonObject)?.get("trackSerial")?.jsonPrimitive?.longOrNull
+                ?.let { serial -> onTrackSerial?.invoke(serial) }
+        }
 }.getOrNull()

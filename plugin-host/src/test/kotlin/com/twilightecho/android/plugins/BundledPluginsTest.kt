@@ -289,6 +289,8 @@ class BundledPluginsTest {
                     TestReply(207, xml.utf8(), listOf("Content-Type" to "application/xml; charset=utf-8"))
                 } else TestReply(405)
                 "/dav/CityPop/Tatsuro%20-%20Sparkle.lrc" -> TestReply(200, "[00:01.000]Sparkle\n".utf8(), listOf("Content-Type" to "text/plain"))
+                "/dav/CityPop/Tatsuro%20-%20Sparkle.translated.lrc" -> TestReply(200, "[00:01.000]闪耀\n".utf8(), listOf("Content-Type" to "text/plain; charset=utf-8"))
+                "/dav/Root%20Artist%20-%20Root%20Song.lrc" -> TestReply(200, "[00:02.000]Root".utf8(), listOf("Content-Type" to "text/plain"))
                 "/dav/cover.png" -> TestReply(200, coverPng, listOf("Content-Type" to "image/png"))
                 else -> TestReply(404)
             }
@@ -376,12 +378,18 @@ class BundledPluginsTest {
                 assertEquals("Authorization", headers[0].jsonArray[0].jsonPrimitive.content)
                 assertEquals(expectedAuth, headers[0].jsonArray[1].jsonPrimitive.content)
 
-                // Sibling .lrc lyrics
+                // Original and an optional sibling translation share the same song path.
                 val lrc = runner.invokePlugin(buildJsonObject {
                     put("operation", "call"); put("method", "getLyrics")
                     put("args", buildJsonArray { add(minimalTrack(track)) })
                 }).jsonObject
                 assertEquals("[00:01.000]Sparkle\n", lrc.string("lyrics"))
+                assertEquals(ProviderLyrics("[00:01.000]Sparkle", "[00:01.000]闪耀"), providerLyricsResult(lrc))
+                val originalOnly = runner.invokePlugin(buildJsonObject {
+                    put("operation", "call"); put("method", "getLyrics")
+                    put("args", buildJsonArray { addJsonObject { put("id", "/Root Artist - Root Song.flac") } })
+                })
+                assertEquals(ProviderLyrics("[00:02.000]Root", null), providerLyricsResult(originalOnly))
 
                 // Settings panel
                 val panel = runner.invokePlugin(buildJsonObject {
@@ -474,18 +482,35 @@ class BundledPluginsTest {
                 "/rest/getTopSongs.view" -> buildJsonObject {
                     putJsonObject("topSongs") { putJsonArray("song") { add(songObj) } }
                 }
-                "/rest/getLyricsBySongId.view" -> if (params["id"] == "s1") {
-                    buildJsonObject {
+                "/rest/getLyricsBySongId.view" -> when (params["id"]) {
+                    "s1" -> buildJsonObject {
                         putJsonObject("lyricsList") {
                             putJsonArray("structuredLyrics") {
+                                if (params["enhanced"] == "true") {
+                                    addJsonObject {
+                                        put("kind", "pronunciation"); put("synced", true)
+                                        putJsonArray("line") { addJsonObject { put("start", 12340); put("value", "Dancing") } }
+                                    }
+                                    addJsonObject {
+                                        put("kind", "translation"); put("lang", "zho"); put("synced", true); put("offset", 160)
+                                        putJsonArray("line") { addJsonObject { put("start", 12500); put("value", "在雨中跳舞") } }
+                                    }
+                                }
                                 addJsonObject {
-                                    put("synced", true)
+                                    put("kind", "main"); put("lang", "eng"); put("synced", true)
                                     putJsonArray("line") { addJsonObject { put("start", 12340); put("value", "Dancing in the rain") } }
                                 }
                             }
                         }
                     }
-                } else buildJsonObject { putJsonObject("lyricsList") {} }
+                    "old" -> {
+                        if (params["enhanced"] != null) return@TestHttpServer TestReply(400)
+                        pluginJson.parseToJsonElement(
+                            """{"lyricsList":{"structuredLyrics":[{"synced":true,"line":[{"start":8000,"value":"Old server"}]}]}}"""
+                        ).jsonObject
+                    }
+                    else -> buildJsonObject { putJsonObject("lyricsList") {} }
+                }
                 "/rest/getLyrics.view" -> buildJsonObject {
                     putJsonObject("lyrics") { put("value", "[00:05.000]Fallback line") }
                 }
@@ -564,6 +589,13 @@ class BundledPluginsTest {
                     put("args", buildJsonArray { add(minimalTrack(track)) })
                 }).jsonObject
                 assertEquals("[00:12.340]Dancing in the rain", lrc.string("lyrics"))
+                assertEquals(ProviderLyrics("[00:12.340]Dancing in the rain", "[00:12.340]在雨中跳舞"), providerLyricsResult(lrc))
+
+                val oldStructuredLyrics = runner.invokePlugin(buildJsonObject {
+                    put("operation", "call"); put("method", "getLyrics")
+                    put("args", buildJsonArray { addJsonObject { put("id", "old") } })
+                })
+                assertEquals(ProviderLyrics("[00:08.000]Old server", null), providerLyricsResult(oldStructuredLyrics))
 
                 val fallbackLrc = runner.invokePlugin(buildJsonObject {
                     put("operation", "call"); put("method", "getLyrics")

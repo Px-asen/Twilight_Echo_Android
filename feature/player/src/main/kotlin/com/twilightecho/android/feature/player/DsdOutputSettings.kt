@@ -1,5 +1,7 @@
 package com.twilightecho.android.feature.player
 
+import com.twilightecho.android.ui.components.*
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -45,18 +47,18 @@ internal fun DsdOutputSettings(state: PlayerUiState, actions: PlayerActions) {
         selectionError?.let { SupportingText(it, Modifier.padding(horizontal = 18.dp, vertical = 4.dp).testTag("dsd-selection-error")) }
         SupportingText(dsdOutputStatus(state.diagnostics), Modifier.padding(horizontal = 18.dp, vertical = 8.dp).testTag("dsd-output-status"))
     }
-    if (confirmDop && device != null) AlertDialog(
+    if (confirmDop && device != null) EchoDialog(
         onDismissRequest = { confirmDop = false },
         title = { Text("确认 DAC 支持 DoP") },
         text = { Column {
             Text(device.name.removeSuffix(" · USB 独占"))
             Text("请按 DAC 说明书确认支持 DoP。仅支持高采样率 PCM 不代表支持 DoP；不支持时可能输出噪声。请先调低 DAC 硬件音量。")
         } },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { EchoTextButton(onClick = {
             confirmDop = false
             actions.editDsp { it.copy(dsdOutputMode = "dop", dopConfirmedDeviceKey = device.dopConfirmationKey) }
         }, modifier = Modifier.testTag("dsd-confirm-dop")) { Text("确认支持，使用 DoP") } },
-        dismissButton = { TextButton(onClick = { confirmDop = false }) { Text("取消") } }
+        dismissButton = { EchoTextButton(onClick = { confirmDop = false }) { Text("取消") } }
     )
 }
 

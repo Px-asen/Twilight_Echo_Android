@@ -101,7 +101,7 @@ internal fun ProviderSearchResults(state: PlayerUiState, actions: PlayerActions,
             search.loading -> item { LoadingContent("正在搜索${search.provider.name}") }
             search.error != null -> item { EmptyState("搜索遇到问题", search.error, TwilightIcons.Search,
                 actionLabel = "重试", onAction = actions.retrySearch)
-                TextButton(onClick = actions.providerSearchActions.account, modifier = Modifier.padding(horizontal = 20.dp)) {
+                EchoTextButton(onClick = actions.providerSearchActions.account, modifier = Modifier.padding(horizontal = 20.dp)) {
                     Text("音源登录与设置")
                 }
             }
@@ -137,13 +137,13 @@ internal fun ProviderSearchResults(state: PlayerUiState, actions: PlayerActions,
         }
         if (search.searched && !search.loading && search.error == null && (search.offset > 0 || search.nextOffset != null)) item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { actions.providerSearchPage((search.offset - search.pageSize).coerceAtLeast(0)) },
+                EchoTextButton(onClick = { actions.providerSearchPage((search.offset - search.pageSize).coerceAtLeast(0)) },
                     enabled = search.offset > 0) { Text("上一页") }
                 val count = search.tracks.size + search.collections.size
                 Text(if (count > 0) "${search.offset + 1}–${search.offset + count} / ${search.total}"
                     else "第 ${search.offset / search.pageSize.coerceAtLeast(1) + 1} 页",
                     Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { search.nextOffset?.let(actions.providerSearchPage) },
+                EchoTextButton(onClick = { search.nextOffset?.let(actions.providerSearchPage) },
                     enabled = search.nextOffset != null) { Text("下一页") }
             }
         }

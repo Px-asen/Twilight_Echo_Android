@@ -25,9 +25,11 @@ android {
 dependencies {
     api(project(":core-client"))
     api(project(":playback-host"))
+    implementation(project(":ui"))
     api(libs.androidx.media3.common)
     api(libs.androidx.media3.session)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.guava)

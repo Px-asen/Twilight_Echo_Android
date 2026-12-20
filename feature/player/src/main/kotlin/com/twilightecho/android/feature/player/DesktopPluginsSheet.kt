@@ -1,5 +1,7 @@
 package com.twilightecho.android.feature.player
 
+import com.twilightecho.android.ui.components.*
+
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,24 +64,24 @@ internal fun DesktopPluginsSheet(state: DesktopPluginsState, actions: DesktopPlu
             finally { file?.delete(); preparing = false }
         }
     }
-    ModalBottomSheet(onDismissRequest = { if (!locked) actions.close() }, sheetState = sheet,
+    EchoSheet(onDismissRequest = { if (!locked) actions.close() }, sheetState = sheet,
         containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 1f),
         contentColor = MaterialTheme.colorScheme.onSurface) {
         com.twilightecho.android.feature.player.zones.SheetSystemBars()
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).padding(horizontal = 20.dp).testTag("desktopPlugins")) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Server 扩展", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                TextButton(actions.close, enabled = !locked) { Text("关闭") }
+                EchoTextButton(actions.close, enabled = !locked) { Text("关闭") }
             }
             Text(state.host, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
             Text("安装在这台电脑，供其 Core 使用。", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy) EchoProgressLine(Modifier.fillMaxWidth())
             state.progress?.let { Text("上传 ${(it * 100).toInt()}%") }
             (fileError ?: state.error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             state.notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ ticket = state.sessionId; picker.launch(arrayOf("*/*")) }, enabled = enabled, modifier = Modifier.testTag("serverPluginUpload")) { Text("选择 .tep 安装包") }
-                TextButton(actions.refresh, enabled = !busy) { Text("刷新") }
+                EchoButton({ ticket = state.sessionId; picker.launch(arrayOf("*/*")) }, enabled = enabled, modifier = Modifier.testTag("serverPluginUpload")) { Text("选择 .tep 安装包") }
+                EchoTextButton(actions.refresh, enabled = !busy) { Text("刷新") }
             }
             if (state.page?.canManage == false) Text("远程管理尚未开启。请在 Server 的 server.json 中设置 remotePluginManagement 为 true，然后重启。",
                 Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
@@ -92,22 +94,22 @@ internal fun DesktopPluginsSheet(state: DesktopPluginsState, actions: DesktopPlu
                         if (plugin.description.isNotBlank()) Text(plugin.description, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium)
                         plugin.issues.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
                         Row {
-                            TextButton({ pending = plugin to if (plugin.enabled) "disable" else "enable" }, enabled = enabled && (plugin.enabled || plugin.issues.isEmpty())) {
+                            EchoTextButton({ pending = plugin to if (plugin.enabled) "disable" else "enable" }, enabled = enabled && (plugin.enabled || plugin.issues.isEmpty())) {
                                 Text(if (plugin.enabled) "停用" else "启用")
                             }
-                            if (!plugin.builtIn) TextButton({ pending = plugin to "uninstall" }, enabled = enabled) { Text("卸载") }
+                            if (!plugin.builtIn) EchoTextButton({ pending = plugin to "uninstall" }, enabled = enabled) { Text("卸载") }
                             else Text("内置", Modifier.padding(12.dp), style = MaterialTheme.typography.labelMedium)
                         }
-                        HorizontalDivider()
+                        EchoDivider()
                     }
                 }
-                if ((state.page?.items?.size ?: 0) < (state.page?.total ?: 0)) item { TextButton(actions.more, enabled = !busy) { Text("更多扩展") } }
+                if ((state.page?.items?.size ?: 0) < (state.page?.total ?: 0)) item { EchoTextButton(actions.more, enabled = !busy) { Text("更多扩展") } }
             }
         }
     }
     state.preview?.let { preview ->
         var trusted by remember(preview.previewId) { mutableStateOf(false) }
-        AlertDialog(onDismissRequest = { if (!busy) actions.cancelPreview() }, title = { Text(if (preview.previousVersion == null) "安装 ${preview.plugin.name}" else "更新 ${preview.plugin.name}") },
+        EchoDialog(onDismissRequest = { if (!busy) actions.cancelPreview() }, title = { Text(if (preview.previousVersion == null) "安装 ${preview.plugin.name}" else "更新 ${preview.plugin.name}") },
             text = { Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("${preview.previousVersion?.let { "$it → " }.orEmpty()}${preview.plugin.version} · ${preview.plugin.author}")
                 Text(preview.plugin.description)
@@ -118,24 +120,24 @@ internal fun DesktopPluginsSheet(state: DesktopPluginsState, actions: DesktopPlu
                 preview.issues.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(trusted, { trusted = it }, enabled = !busy, modifier = Modifier.testTag("serverPluginTrust"))
+                    EchoCheckbox(trusted, { trusted = it }, enabled = !busy, modifier = Modifier.testTag("serverPluginTrust"))
                     Text("我信任此扩展的来源", style = MaterialTheme.typography.bodyMedium)
                 }
-            } }, confirmButton = { TextButton(actions.install, enabled = enabled && trusted && preview.issues.isEmpty(), modifier = Modifier.testTag("serverPluginConfirm")) { Text("确认安装") } },
-            dismissButton = { TextButton(actions.cancelPreview, enabled = !busy) { Text("取消") } })
+            } }, confirmButton = { EchoTextButton(actions.install, enabled = enabled && trusted && preview.issues.isEmpty(), modifier = Modifier.testTag("serverPluginConfirm")) { Text("确认安装") } },
+            dismissButton = { EchoTextButton(actions.cancelPreview, enabled = !busy) { Text("取消") } })
     }
     pending?.let { (plugin, action) ->
         val verb = when (action) { "enable" -> "启用"; "disable" -> "停用"; else -> "卸载" }
-        AlertDialog(onDismissRequest = { if (!busy) pending = null }, title = { Text("$verb「${plugin.name}」？") }, text = {
+        EchoDialog(onDismissRequest = { if (!busy) pending = null }, title = { Text("$verb「${plugin.name}」？") }, text = {
             Column {
                 Text(if (action == "enable") "扩展将在「${state.host}」运行。" else "使用此扩展的音源或功能将不可用。")
                 if (action == "uninstall") Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(removeData, { removeData = it }, modifier = Modifier.testTag("serverPluginRemoveData"))
+                    EchoCheckbox(removeData, { removeData = it }, modifier = Modifier.testTag("serverPluginRemoveData"))
                     Text("同时删除设置和登录数据")
                 }
             }
-        }, confirmButton = { TextButton({ actions.edit(plugin, action, removeData); pending = null }, enabled = enabled) { Text("确认$verb") } },
-            dismissButton = { TextButton({ pending = null }) { Text("取消") } })
+        }, confirmButton = { EchoTextButton({ actions.edit(plugin, action, removeData); pending = null }, enabled = enabled) { Text("确认$verb") } },
+            dismissButton = { EchoTextButton({ pending = null }) { Text("取消") } })
     }
 }
 private fun pluginStatusText(status: String) = when (status) { "enabled" -> "已启用"; "disabled", "installed" -> "已停用"; "failed" -> "启动失败"; "invalid" -> "不兼容"; else -> status }

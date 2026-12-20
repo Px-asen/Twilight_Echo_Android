@@ -1,5 +1,7 @@
 package com.twilightecho.android.feature.player
 
+import com.twilightecho.android.ui.components.*
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -95,7 +97,7 @@ private fun AddOutputPresetDialog(output: OutputDeviceIdentity?, scenes: List<Co
     }
     var target by remember { mutableStateOf(targets.first()) }
     var sceneId by remember { mutableStateOf(scenes.firstOrNull { config.matchesScene(it) }?.id) }
-    AlertDialog(onDismissRequest = dismiss, title = { Text("添加设备预设") }, text = {
+    EchoDialog(onDismissRequest = dismiss, title = { Text("添加设备预设") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("适用于", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -113,9 +115,9 @@ private fun AddOutputPresetDialog(output: OutputDeviceIdentity?, scenes: List<Co
             }
         }
     }, confirmButton = {
-        TextButton(onClick = {
+        EchoTextButton(onClick = {
             val scene = scenes.first { it.id == sceneId }
             save(target.copy(sceneId = scene.id, sceneName = scene.name))
         }, enabled = scenes.any { it.id == sceneId }, modifier = Modifier.testTag("output-preset-save")) { Text("保存") }
-    }, dismissButton = { TextButton(onClick = dismiss) { Text("取消") } })
+    }, dismissButton = { EchoTextButton(onClick = dismiss) { Text("取消") } })
 }

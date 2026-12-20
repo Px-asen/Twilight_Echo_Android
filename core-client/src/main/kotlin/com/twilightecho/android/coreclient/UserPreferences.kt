@@ -1,5 +1,6 @@
 package com.twilightecho.android.coreclient
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -40,12 +41,22 @@ data class AppearancePreferences(
     val immersiveMode: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val useSystemDynamicColor: Boolean = false,
-    val coverSwipeSwitchesTrack: Boolean = true
+    val coverSwipeSwitchesTrack: Boolean = true,
+    val landscapeBackgroundImagePath: String? = null,
+    /** Keep the old storage key: it always controlled the backdrop veil, not the screen. */
+    @SerialName("backgroundBrightnessPercent") val backgroundTransparencyPercent: Int = 50,
+    val usePlayerBrightness: Boolean = false,
+    val playerBrightnessPercent: Int = 10
 ) {
+    fun imageFor(landscape: Boolean): String? = if (landscape) landscapeBackgroundImagePath ?: backgroundImagePath
+        else backgroundImagePath ?: landscapeBackgroundImagePath
+
     fun normalized() = copy(
         accentArgb = accentArgb or (0xFF shl 24), backgroundArgb = backgroundArgb or (0xFF shl 24),
         densityScale = densityScale.finiteOr(1f).coerceIn(0.8f, 1.25f),
-        contentOpacity = contentOpacity.finiteOr(0.86f).coerceIn(0.2f, 1f))
+        contentOpacity = contentOpacity.finiteOr(0.86f).coerceIn(0.2f, 1f),
+        backgroundTransparencyPercent = backgroundTransparencyPercent.coerceIn(0, 100),
+        playerBrightnessPercent = playerBrightnessPercent.coerceIn(1, 100))
 }
 
 @Serializable
@@ -96,12 +107,57 @@ data class UserPreferences(
     val homePlaylistPins: Map<String, List<String>> = emptyMap(),
     val useOpenSlEsFallback: Boolean = false,
     val useMediaStoreFastIndex: Boolean = false,
-    val streamingCacheLimitBytes: Long = 512L * 1024 * 1024
+    val streamingCacheLimitBytes: Long = 512L * 1024 * 1024,
+    val desktopLyrics: DesktopLyricsPreferences = DesktopLyricsPreferences()
 ) {
     fun normalized() = copy(appearance = appearance.normalized(), lyrics = lyrics.normalized(),
+        desktopLyrics = desktopLyrics.copy(style = desktopLyrics.style.normalized()),
         outputPresets = outputPresets.normalized(), mobileNetwork = mobileNetwork.normalized(),
         streamingCacheLimitBytes = streamingCacheLimitBytes.coerceIn(64L * 1024 * 1024, 16L * 1024 * 1024 * 1024))
 }
+
+@Serializable
+data class DesktopLyricsPreferences(
+    val enabled: Boolean = false,
+    val locked: Boolean = false,
+    val portrait: OverlayPosition = OverlayPosition(),
+    val landscape: OverlayPosition = OverlayPosition(),
+    val style: DesktopLyricsStyle = DesktopLyricsStyle()
+)
+
+@Serializable
+enum class DesktopLyricsFont { SYSTEM, SERIF, MONOSPACE }
+
+@Serializable
+enum class DesktopLyricsAlignment { LEFT, CENTER, RIGHT }
+
+@Serializable
+data class DesktopLyricsStyle(
+    val font: DesktopLyricsFont = DesktopLyricsFont.SYSTEM,
+    val fontSizeSp: Int = 21,
+    val translationSizeSp: Int = 15,
+    val bold: Boolean = true,
+    val shadow: Boolean = true,
+    val textArgb: Int = 0xFFFFFFFF.toInt(),
+    val translationArgb: Int = 0xFFEEEEEE.toInt(),
+    val backgroundArgb: Int = 0xFF101014.toInt(),
+    val textOpacityPercent: Int = 100,
+    val backgroundOpacityPercent: Int = 55,
+    val maxWidthPercent: Int = 100,
+    val alignment: DesktopLyricsAlignment = DesktopLyricsAlignment.CENTER
+) {
+    fun normalized() = copy(
+        fontSizeSp = fontSizeSp.coerceIn(12, 40), translationSizeSp = translationSizeSp.coerceIn(10, 32),
+        textArgb = textArgb or (0xFF shl 24), translationArgb = translationArgb or (0xFF shl 24),
+        backgroundArgb = backgroundArgb or (0xFF shl 24),
+        textOpacityPercent = textOpacityPercent.coerceIn(20, 100),
+        backgroundOpacityPercent = backgroundOpacityPercent.coerceIn(0, 100),
+        maxWidthPercent = maxWidthPercent.coerceIn(50, 100)
+    )
+}
+
+@Serializable
+data class OverlayPosition(val x: Float = 0.5f, val y: Float = 0.68f)
 
 fun UserPreferences.homePlaylistPinsFor(pluginId: String, accountId: String?): List<String> =
     homePlaylistPins["provider:$pluginId:${accountId.orEmpty()}"].orEmpty()

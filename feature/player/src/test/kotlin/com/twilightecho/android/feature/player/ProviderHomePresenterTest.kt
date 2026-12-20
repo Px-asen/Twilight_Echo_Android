@@ -172,6 +172,38 @@ class ProviderHomePresenterTest {
         assertEquals(1, signedIn.playlists.size)
     }
 
+    @Test fun qqLikedShortcutAndOpenDetailReflectConfirmedChanges() = runTest {
+        var liked = true
+        val presenter = ProviderHomePresenter(
+            scope = backgroundScope,
+            describeProvider = { MobileProvider(id = "qq", name = "QQ 音乐", capabilities = listOf("stream"),
+                methods = listOf("checkLogin", "fetchUserLibrary", "fetchPlaylistTracks")) },
+            callProvider = { _, method, args ->
+                when (method) {
+                    "checkLogin" -> parse("""{"loggedIn":true,"profile":{"userId":"7","nickname":"测试"}}""")
+                    "fetchUserLibrary" -> parse("""{"likedPlaylist":{"id":"liked","name":"我喜欢","trackCount":${if (liked) 1 else 0}}}""")
+                    "fetchPlaylistTracks" -> {
+                        assertEquals("liked", args[0].jsonPrimitive.content)
+                        if (liked) parse("""[{"id":"qq:demo","title":"晴天"}]""") else JsonArray(emptyList())
+                    }
+                    else -> error(method)
+                }
+            },
+            runCommand = { _, _, _ -> error("unexpected command") }
+        )
+        presenter.selectProvider(qqPluginId)
+        runCurrent()
+        presenter.openLiked()
+        runCurrent()
+        assertEquals("provider://qq/qq%3Ademo", presenter.state.value.detail?.tracks?.single()?.id)
+        liked = false
+        presenter.qqFavoritesChanged()
+        runCurrent()
+        assertEquals(0, presenter.state.value.likedPlaylist?.count)
+        assertEquals(0, presenter.state.value.detail?.tracks?.size)
+        assertEquals("liked", presenter.state.value.detail?.collection?.id)
+    }
+
     @Test
     fun sectionAndPaginatedPlaylistDetailsSupportNavigationAndFiltering() = runTest {
         val presenter = ProviderHomePresenter(

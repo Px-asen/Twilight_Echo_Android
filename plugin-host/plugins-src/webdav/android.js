@@ -510,18 +510,25 @@
     const relPath = normalizeRelPath((track && (track.path || track.id)) || "");
     if (!relPath || relPath === "/") return null;
     const dot = relPath.lastIndexOf(".");
-    if (dot <= 0) return null;
-    const lrcPath = relPath.slice(0, dot) + ".lrc";
-    const url = auth.origin + encodePathSegments((auth.basePath || "") + lrcPath);
-    const res = httpText({
-      url,
-      method: "GET",
-      headers: [["Authorization", auth.authHeader]]
-    });
-    if (res.status === 200 && res.body && res.body.trim()) {
-      return { lyrics: res.body };
+    if (dot <= relPath.lastIndexOf("/")) return null;
+    const basename = (auth.basePath || "") + relPath.slice(0, dot);
+    function readLrc(suffix) {
+      const res = httpText({
+        url: auth.origin + encodePathSegments(basename + suffix),
+        method: "GET",
+        headers: [["Authorization", auth.authHeader]]
+      });
+      return res.status === 200 && res.body.trim() ? res.body : null;
     }
-    return null;
+    const lyrics = readLrc(".lrc");
+    if (!lyrics) return null;
+    let translatedLyrics = null;
+    try {
+      translatedLyrics = readLrc(".translated.lrc");
+    } catch (_) {
+      // A missing or unreadable optional sidecar must not discard the original.
+    }
+    return { lyrics, translatedLyrics };
   }
 
   function settingsPanel() {

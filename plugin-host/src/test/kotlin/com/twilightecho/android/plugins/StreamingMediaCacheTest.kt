@@ -50,20 +50,96 @@ class StreamingMediaCacheTest {
     private fun newReader(
         cache: StreamingMediaCache,
         path: String = "/ranged",
-        trackKey: String = "provider://subsonic/song-1"
+        trackKey: String = "provider://subsonic/song-1",
+        online: OnlinePlayback? = null,
+        noNetwork: Boolean = false
     ): ProviderMediaReader {
         val key = StreamingMediaCache.keyFor(trackKey, "lossless")
         return ProviderMediaReader(
-            resolve = { ProviderPlayback("http://img.cdn.test:${server.port}$path", emptyList()) },
+            resolve = { check(!noNetwork) { "cache hit resolved a URL" }; ProviderPlayback("http://img.cdn.test:${server.port}$path", emptyList()) },
             open = { playback, range, onCall -> api.openMedia(playback.url, playback.headers, range, 5_000, onCall) },
             spoolDirectory = spoolDir,
             streamingCache = cache,
-            cacheKey = key,
+            cacheKey = online?.key ?: key,
+            online = online,
             trackKey = trackKey,
             authorize = {
                 if (meteredBlocked.get()) throw IllegalStateException("计费网络串流已关闭，可在离线音乐中调整")
             }
         )
+    }
+
+    private val song = CachedSong("music", "account", "平台", "lossless", "provider://music/1", "星空", "乐队")
+    private fun session(cache: StreamingMediaCache) = OnlinePlayback("online-1", song, cache) { true }
+
+    @Test fun onlinePlaybackReopensAfterRestartWithoutResolvingOrProbingAndClearsWhilePlaying() {
+        for (path in listOf("/ranged", "/whole")) {
+            val cache = StreamingMediaCache(cacheDir, tempDir)
+            newReader(cache, path, song.trackId, session(cache)).use { assertArrayEquals(currentAudio, it.readAll(currentAudio.size)) }
+            val restarted = StreamingMediaCache(cacheDir, tempDir)
+            restarted.initialize()
+            assertEquals(song, restarted.completeEntries.value.single().song)
+            requests.clear()
+            newReader(restarted, path, song.trackId, session(restarted), noNetwork = true).use {
+                assertEquals(currentAudio.size.toLong(), it.size())
+                restarted.removeSongs { true }
+                assertArrayEquals(currentAudio, it.readAll(currentAudio.size))
+                assertTrue(restarted.completeEntries.value.isEmpty())
+            }
+            assertTrue(requests.isEmpty())
+            assertFalse(File(cacheDir, "online-1.media").exists())
+        }
+    }
+
+    @Test fun legacyFilesRequireMatchingAuthorizedBytesBeforeJoiningTheScopedCache() {
+        val cache = StreamingMediaCache(cacheDir, tempDir)
+        val oldKey = StreamingMediaCache.keyFor(song.trackId, song.quality)
+        fun seed(tag: String) {
+            val file = File(root, "old").apply { writeBytes(currentAudio) }
+            assertNotNull(cache.commitFile(oldKey, song.trackId, tag, file.length(), file))
+        }
+        seed("\"other\"")
+        newReader(cache, trackKey = song.trackId, online = session(cache)).use { it.size() }
+        assertNull(cache.lookupComplete("online-1"))
+        seed(currentEtag)
+        requests.clear()
+        newReader(cache, trackKey = song.trackId, online = session(cache)).use {
+            assertArrayEquals(currentAudio, it.readAll(currentAudio.size))
+        }
+        assertEquals(listOf("GET /ranged bytes=0-262143"), requests.toList())
+        assertNull(cache.lookupComplete(oldKey))
+        assertEquals(song, cache.entriesSnapshot().single().song)
+    }
+
+    @Test fun eofOnlyFillsGapsOnUnmeteredNetworkAndNeverCombinesDifferentVersions() {
+        val cache = StreamingMediaCache(cacheDir, tempDir)
+        fun partial(): OnlinePlayback {
+            val session = session(cache)
+            session.observeClose { }
+            newReader(cache, trackKey = song.trackId, online = session).use {
+                it.size()
+                it.readAt(500000L, ByteArray(1), 0, 1)
+            }
+            requests.clear()
+            return session
+        }
+        partial().discard()
+        assertTrue(requests.isEmpty())
+        partial().complete { false }
+        assertTrue(requests.isEmpty())
+        assertTrue(cache.entriesSnapshot().isEmpty())
+        val switching = partial()
+        switching.complete { requests.isEmpty() }
+        assertTrue(requests.isNotEmpty())
+        assertTrue(cache.entriesSnapshot().isEmpty())
+        val stale = partial()
+        currentEtag = "\"etag-2\""
+        stale.complete { true }
+        assertTrue(cache.entriesSnapshot().isEmpty())
+        partial().complete { true }
+        assertEquals(listOf("GET /ranged bytes=262144-499999"), requests.toList())
+        assertArrayEquals(currentAudio, cache.lookupComplete("online-1")!!.file.readBytes())
+        assertTrue(tempDir.listFiles().isNullOrEmpty())
     }
 
     private fun ProviderMediaReader.readAll(expectedSize: Int): ByteArray {

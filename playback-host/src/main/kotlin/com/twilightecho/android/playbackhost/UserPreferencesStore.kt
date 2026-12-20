@@ -35,21 +35,36 @@ class UserPreferencesStore(context: Context) {
         mutableState.value = value
     }
 
-    suspend fun importBackground(uri: String) = withContext(Dispatchers.IO) {
+    suspend fun importBackground(uri: String, landscape: Boolean = false, crop: ImageCrop? = null) = withContext(Dispatchers.IO) {
         val source = Uri.parse(uri)
-        val bitmap = app.contentResolver.readOrientedImage(source, 2560)
+        val bitmap = app.contentResolver.readOrientedImage(source, 2560, crop)
         try {
             val directory = File(app.filesDir, "backgrounds").apply { mkdirs() }
             val target = File(directory, "${UUID.randomUUID()}.png")
             try {
                 target.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) { "图片保存失败，请重试" } }
-                val previous = state.value.appearance.backgroundImagePath
-                update { it.copy(appearance = it.appearance.copy(backgroundStyle = BackgroundStyle.IMAGE, backgroundImagePath = target.absolutePath)) }
-                // Only remove the image this store previously owned, after the replacement is ready.
-                previous?.let(::File)?.takeIf { it.parentFile == directory }?.delete()
+                replaceImage(landscape, target.absolutePath)
             } catch (error: Exception) { target.delete(); throw error }
         }
         finally { bitmap.recycle() }
+    }
+
+    fun shareBackground(landscape: Boolean) = replaceImage(landscape, null)
+
+    @Synchronized
+    private fun replaceImage(landscape: Boolean, path: String?) {
+        val current = state.value.appearance
+        if (path == null && (current.backgroundImagePath == null || current.landscapeBackgroundImagePath == null)) return
+        val previous = if (landscape) current.landscapeBackgroundImagePath else current.backgroundImagePath
+        val next = current.copy(
+            backgroundStyle = if (path == null) current.backgroundStyle else BackgroundStyle.IMAGE,
+            backgroundImagePath = if (landscape) current.backgroundImagePath else path,
+            landscapeBackgroundImagePath = if (landscape) path else current.landscapeBackgroundImagePath
+        )
+        update { it.copy(appearance = next) }
+        if (previous != null && previous != next.backgroundImagePath && previous != next.landscapeBackgroundImagePath) {
+            File(previous).takeIf { it.parentFile == File(app.filesDir, "backgrounds") }?.delete()
+        }
     }
 }
 

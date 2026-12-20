@@ -481,22 +481,36 @@
     );
   }
 
+  function structuredLrc(item) {
+    if (item.synced === false || !Array.isArray(item.line)) return "";
+    const offset = Number.isFinite(item.offset) ? item.offset : 0;
+    return item.line
+      .filter(line => line && Number.isFinite(line.start) && typeof line.value === "string" && line.value.trim())
+      .map(line => formatLrcTime(line.start - offset) + line.value.trim())
+      .join("\n");
+  }
+
   function getLyrics(track) {
     const auth = getAuth();
     const id = track && track.id != null ? String(track.id) : "";
     if (id) {
       try {
-        const resp = subsonicCall(auth, "getLyricsBySongId", { id });
-        const structured = (resp.lyricsList && resp.lyricsList.structuredLyrics) || [];
-        for (const item of structured) {
-          const lines = item.line || [];
-          const timed = [];
-          for (const line of lines) {
-            if (typeof line.start === "number" && line.value != null) {
-              timed.push(formatLrcTime(line.start) + String(line.value));
-            }
+        let response;
+        try {
+          response = subsonicCall(auth, "getLyricsBySongId", { id, enhanced: true });
+        } catch (_) {
+          response = subsonicCall(auth, "getLyricsBySongId", { id });
+        }
+        const entries = response.lyricsList && response.lyricsList.structuredLyrics;
+        if (Array.isArray(entries)) {
+          const tracks = entries.filter(Boolean);
+          const originals = tracks.filter(item => !item.kind || item.kind === "main");
+          const lyrics = originals.map(structuredLrc).find(Boolean);
+          if (lyrics) {
+            const translatedLyrics = tracks.filter(item => item.kind === "translation")
+              .map(structuredLrc).find(lrc => lrc && lrc !== lyrics);
+            return { lyrics, translatedLyrics: translatedLyrics || null };
           }
-          if (timed.length > 0) return { lyrics: timed.join("\n") };
         }
       } catch (_) {}
     }

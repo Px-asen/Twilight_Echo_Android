@@ -53,8 +53,18 @@ Android 13 及以上首次打开更新后的应用时，会请求系统通知权
 - **登录**：`authType: 'qr'` 显示宿主生成的二维码，每 5 秒按插件的 `qrStatusCodes` 自动检查，最长 10 分钟；过期、被拒绝或失败时提示刷新。`oauth`（如 YouTube Music）另有“在浏览器中授权”，只打开 HTTPS 地址。`settings`（如 Navidrome、Jellyfin）填写服务器地址和账号后调用 `loginWithServer`，只授权这一台服务器，局域网和 HTTP 地址也可以。账号输入只留在内存。
 - **插件设置**：插件注册的设置面板列在账号页下方。表单规则与桌面一致：最多 40 个字段，支持文本、密码、网址、选择和开关，提示必填项，已保存的密码不回显。保存后重新检查账号。
 - **播放**：歌曲以 `provider://<音源 ID>/<歌曲 ID>?t=…` 进入队列，播放时再由插件解析地址；需要登录或会员的歌曲由插件报告原因。`twilight.ui.notify()` 的提示显示在当前页面。
+- **QQ 音乐“我喜欢”**：登录后，播放器和 4×2 桌面小组件的爱心对应 QQ 音乐账号里的“我喜欢”。已安装旧版音源的用户请在 **设置 → 插件与音源 → QQ 音乐音源** 更新到 0.4.7 或更高版本，无需卸载。
 
 二维码显示在手机上，需要用另一台设备上的 App 扫描，或截图后在 App 的扫一扫里从相册识别（是否支持取决于该 App），与网易云相同。
+
+### 双语歌词
+
+在歌词页底部打开 **译文**。QQ 音乐等音源插件可在 `getLyrics` 中用 `lyrics` 返回同步原文，用 `translatedLyrics` 返回可选的同步译文。播放器按时间戳对齐两份歌词。译文取决于曲目和音源提供的数据。
+
+- **Subsonic／Navidrome** 会使用服务器返回的第一条有效同步译轨。服务器需支持 OpenSubsonic 的 `getLyricsBySongId` 增强歌词，并将该轨标记为 `translation`。
+- **WebDAV** 同目录下的 `曲名.lrc` 对应原文，`曲名.translated.lrc` 对应译文。例如 `Sparkle.flac` 可以搭配 `Sparkle.lrc` 和 `Sparkle.translated.lrc`。
+
+已经安装 Subsonic／Navidrome 或 WebDAV 的用户可以在 **设置 → 插件与音源** 更新对应的内置插件。
 
 ## 运行边界
 

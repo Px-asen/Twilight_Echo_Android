@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 class TwilightMediaSessionService : MediaLibraryService() {
 
     private var mediaSession: MediaLibrarySession? = null
+    private var desktopLyrics: DesktopLyrics? = null
     private val libraryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     @OptIn(UnstableApi::class)
@@ -77,6 +78,11 @@ class TwilightMediaSessionService : MediaLibraryService() {
             builder.setSessionActivity(sessionActivityPendingIntent)
         }
         mediaSession = builder.build()
+        desktopLyrics = DesktopLyrics(this, playbackHost, libraryScope)
+
+        libraryScope.launch {
+            playbackHost.plugins.qqFavoriteChanges.collect { notifyActiveWidgets() }
+        }
 
         libraryScope.launch {
             playbackHost.mediaSessionCoreClient.snapshot
@@ -211,8 +217,15 @@ class TwilightMediaSessionService : MediaLibraryService() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        desktopLyrics?.configurationChanged()
+    }
+
     @OptIn(UnstableApi::class)
     override fun onDestroy() {
+        desktopLyrics?.close()
+        desktopLyrics = null
         mediaSession?.run {
             player.release()
             release()

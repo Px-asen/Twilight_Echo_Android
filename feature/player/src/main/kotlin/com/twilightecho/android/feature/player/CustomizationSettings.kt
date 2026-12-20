@@ -1,11 +1,24 @@
 package com.twilightecho.android.feature.player
 
 import android.os.Build
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import com.twilightecho.android.ui.theme.LocalEchoTone
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -63,6 +77,7 @@ internal fun LazyListScope.appearanceSettings(state: PlayerUiState, actions: Pla
             )
         }
     }
+    interfaceGroup(settings, actions, ::edit)
     item {
         val motionEnabled = rememberMotionEnabled()
         PreferenceGroup("配色") {
@@ -88,10 +103,11 @@ internal fun LazyListScope.appearanceSettings(state: PlayerUiState, actions: Pla
     item {
         val motionEnabled = rememberMotionEnabled()
         PreferenceGroup("背景") {
+            val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             PreferenceChoices(BackgroundStyle.entries, settings.backgroundStyle,
                 { when (it) { BackgroundStyle.COVER -> "封面"; BackgroundStyle.IMAGE -> "图片"; BackgroundStyle.SOLID -> "纯色" } },
                 { choice ->
-                    if (choice == BackgroundStyle.IMAGE && settings.backgroundImagePath == null) actions.pickBackground()
+                    if (choice == BackgroundStyle.IMAGE && settings.imageFor(landscape) == null) actions.pickBackground(landscape)
                     else edit { it.copy(backgroundStyle = choice) }
                 }, "background", enabled = !state.isImportingBackground)
             AnimatedContent(
@@ -105,14 +121,39 @@ internal fun LazyListScope.appearanceSettings(state: PlayerUiState, actions: Pla
                     BackgroundStyle.SOLID -> ColorSetting("背景颜色", settings.backgroundArgb, "backgroundColor") { color ->
                         edit { it.copy(backgroundArgb = color) }
                     }
-                    BackgroundStyle.IMAGE -> {
-                        val image = rememberBackgroundImage(settings.backgroundImagePath)
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            image?.let { Image(it, null, Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop) }
-                            TextButton(actions.pickBackground, enabled = !state.isImportingBackground, modifier = Modifier.padding(start = 8.dp)
-                                .testTag("replaceBackground")) { Text("更换图片", style = MaterialTheme.typography.bodyLarge) }
+                    BackgroundStyle.IMAGE -> Column {
+                        val separate = settings.backgroundImagePath != null && settings.landscapeBackgroundImagePath != null
+                        for (wide in listOf(false, true)) {
+                            val image = rememberBackgroundImage(settings.imageFor(wide))
+                            val label = if (wide) "横屏背景" else "竖屏背景"
+                            Row(Modifier.fillMaxWidth().clickable(enabled = !state.isImportingBackground,
+                                onClickLabel = "更换图片") { actions.pickBackground(wide) }
+                                .testTag(if (wide) "replaceLandscapeBackground" else "replaceBackground")
+                                .padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+                                    image?.let { Image(it, null, (if (wide) Modifier.size(72.dp, 42.dp) else Modifier.size(42.dp, 72.dp))
+                                        .clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop) }
+                                }
+                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                    Text(label, style = MaterialTheme.typography.titleMedium)
+                                    Text(if (separate) "更换图片" else "共用图片 · 点击更换", style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (separate) EchoTextButton({ actions.shareBackground(wide) }, enabled = !state.isImportingBackground) {
+                                    Text("恢复共用")
+                                }
+                            }
                         }
                     }
+                }
+            }
+            if (settings.backgroundStyle != BackgroundStyle.SOLID) {
+                val transparency = LocalBackgroundVisuals.current.transparency
+                DisposableEffect(transparency) { onDispose { transparency.intValue = settings.backgroundTransparencyPercent } }
+                PreferenceSlider("背景透明度", settings.backgroundTransparencyPercent.toFloat(), 0f..100f,
+                    "${settings.backgroundTransparencyPercent}%", "backgroundTransparency", suffix = "%",
+                    onPreview = { transparency.intValue = it.roundToInt() }) { value ->
+                    edit { it.copy(backgroundTransparencyPercent = value.roundToInt()) }
                 }
             }
             AnimatedVisibility(
@@ -120,15 +161,23 @@ internal fun LazyListScope.appearanceSettings(state: PlayerUiState, actions: Pla
                 enter = TwilightMotion.sectionExpand(motionEnabled),
                 exit = TwilightMotion.sectionCollapse(motionEnabled)
             ) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp))
+                EchoProgressLine(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp))
             }
         }
     }
+    item { ResetPreferences("重置外观", "resetAppearance") { edit { AppearancePreferences(backgroundImagePath = it.backgroundImagePath,
+        landscapeBackgroundImagePath = it.landscapeBackgroundImagePath) } } }
+}
+
+/** How the app sits on the screen: reached often, so it follows the theme rather than trailing the colour pages. */
+private fun LazyListScope.interfaceGroup(settings: AppearancePreferences, actions: PlayerActions,
+    edit: ((AppearancePreferences) -> AppearancePreferences) -> Unit) {
     item {
         PreferenceGroup("界面") {
             SettingsSwitch("沉浸模式", "隐藏顶部状态栏，下滑可临时显示", settings.immersiveMode) {
                 edit { it.copy(immersiveMode = !it.immersiveMode) }
             }
+            PlayerBrightnessControl(settings, actions)
             CustomizationSwitch(
                 title = "滑动封面切歌",
                 subtitle = "开启时左右滑动封面切换曲目，关闭时滑动切换歌词页",
@@ -145,7 +194,6 @@ internal fun LazyListScope.appearanceSettings(state: PlayerUiState, actions: Pla
                 "contentOpacity") { value -> edit { it.copy(contentOpacity = value.roundToInt() / 100f) } }
         }
     }
-    item { ResetPreferences("重置外观", "resetAppearance") { edit { AppearancePreferences(backgroundImagePath = it.backgroundImagePath) } } }
 }
 
 internal fun LazyListScope.lyricsSettings(state: PlayerUiState, actions: PlayerActions) {
@@ -217,7 +265,9 @@ internal fun LazyListScope.lyricsSettings(state: PlayerUiState, actions: PlayerA
     item {
         val motionEnabled = rememberMotionEnabled()
         PreferenceGroup("译文") {
-            SettingsSwitch("显示译文", "", settings.showTranslation) { edit { it.copy(showTranslation = !it.showTranslation) } }
+            CustomizationSwitch("显示译文", "", settings.showTranslation, "showTranslation") {
+                edit { it.copy(showTranslation = !it.showTranslation) }
+            }
             AnimatedVisibility(
                 visible = settings.showTranslation,
                 enter = TwilightMotion.sectionExpand(motionEnabled),
@@ -231,7 +281,9 @@ internal fun LazyListScope.lyricsSettings(state: PlayerUiState, actions: PlayerA
         }
     }
     item {
-        // Keep "显示译文" as the sole Switch/isToggleable() node in settings-LYRICS for CustomizationSettingsTest.
+        PreferenceGroup("桌面歌词") { DesktopLyricsSettings(state.preferences.desktopLyrics, actions) }
+    }
+    item {
         PreferenceGroup("罗马音与同步") {
             PreferenceChoices(
                 options = listOf(false, true),
@@ -251,19 +303,19 @@ internal fun LazyListScope.lyricsSettings(state: PlayerUiState, actions: PlayerA
                     )
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    EchoQuietButton(
                         onClick = { edit { it.copy(lyricOffsetMs = adjustLyricOffsetMs(it.lyricOffsetMs, -500L)) } },
                         modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("settingsLyricOffsetMinus")
                     ) {
                         Text("-0.5s", maxLines = 1)
                     }
-                    TextButton(
+                    EchoTextButton(
                         onClick = { edit { it.copy(lyricOffsetMs = 0L) } },
                         modifier = Modifier.heightIn(min = 44.dp).testTag("settingsLyricOffsetReset")
                     ) {
                         Text("归零", maxLines = 1)
                     }
-                    OutlinedButton(
+                    EchoQuietButton(
                         onClick = { edit { it.copy(lyricOffsetMs = adjustLyricOffsetMs(it.lyricOffsetMs, 500L)) } },
                         modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("settingsLyricOffsetPlus")
                     ) {
@@ -274,6 +326,48 @@ internal fun LazyListScope.lyricsSettings(state: PlayerUiState, actions: PlayerA
         }
     }
     item { ResetPreferences("重置歌词样式", "resetLyrics") { edit { LyricsPreferences() } } }
+}
+
+@Composable
+private fun DesktopLyricsSettings(settings: DesktopLyricsPreferences, actions: PlayerActions) {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
+    fun enable(value: Boolean) = actions.editPreferences { it.copy(desktopLyrics = it.desktopLyrics.copy(enabled = value)) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        granted = Settings.canDrawOverlays(context)
+        enable(granted)
+        message = if (granted) null else "未获得悬浮窗权限，桌面歌词未开启"
+    }
+    LifecycleResumeEffect(context) {
+        granted = Settings.canDrawOverlays(context)
+        if (granted) message = null
+        if (!granted && settings.enabled) enable(false)
+        onPauseOrDispose { }
+    }
+    CustomizationSwitch("后台显示歌词", message ?: if (granted) "悬浮窗权限已授予" else "需要允许在其他应用上层显示", settings.enabled && granted,
+        "desktopLyricsEnabled") {
+        if (settings.enabled || granted) enable(!settings.enabled)
+        else {
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+            runCatching { permission.launch(intent) }.onFailure {
+                runCatching { permission.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) }
+                    .onFailure { message = "请在系统设置中手动开启悬浮窗权限" }
+            }
+        }
+    }
+    if (granted && settings.enabled) CustomizationSwitch("锁定位置并穿透触摸", "锁定后可在这里解锁", settings.locked,
+        "desktopLyricsLocked") {
+        actions.editPreferences { it.copy(desktopLyrics = it.desktopLyrics.copy(locked = !it.desktopLyrics.locked)) }
+    }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    EchoDivider(Modifier.padding(horizontal = 18.dp), thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+    SettingsItem(null, "桌面歌词样式", "${settings.style.alignment.label} · ${settings.style.font.label} · ${settings.style.fontSizeSp} sp · 背景不透明度 ${settings.style.backgroundOpacityPercent}%",
+        modifier = Modifier.testTag("desktopLyricsStyle"), onClick = { editing = true })
+    if (editing) DesktopLyricsStyleSheet(settings.style, dismiss = { editing = false }) { style ->
+        actions.editPreferences { it.copy(desktopLyrics = it.desktopLyrics.copy(style = style)) }
+    }
 }
 
 internal fun LazyListScope.streamingQualitySettings(state: PlayerUiState, actions: PlayerActions) {
@@ -288,7 +382,7 @@ internal fun LazyListScope.streamingQualitySettings(state: PlayerUiState, action
                             .testTag("quality-${quality.name}").padding(horizontal = 18.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(quality.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            RadioButton(selected, onClick = null, modifier = Modifier.size(44.dp))
+                            EchoRadio(selected, onClick = null, modifier = Modifier.size(44.dp))
                         }
                     }
                 }
@@ -304,46 +398,60 @@ internal fun LazyListScope.streamingQualitySettings(state: PlayerUiState, action
 
 @Composable
 private fun PreferenceGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 12.dp)) {
-        SectionHeading(title, modifier = Modifier.padding(bottom = 12.dp))
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 8.dp)) {
+        SectionHeading(title, modifier = Modifier.padding(bottom = 8.dp))
         GlassCard(Modifier.fillMaxWidth(), content = content)
     }
 }
 
 @Composable
-private fun <T> PreferenceChoices(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit,
+internal fun <T> PreferenceChoices(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit,
     tag: String, enabled: Boolean = true) {
     val motionEnabled = rememberMotionEnabled()
-    Row(Modifier.fillMaxWidth().padding(8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val tone = LocalEchoTone.current
+    // One accent capsule slides between equal segments, stretching a little on the way like a drop of ink.
+    val index = options.indexOf(selected).coerceAtLeast(0).toFloat()
+    val lead by animateFloatAsState(index, if (motionEnabled) EchoSpring.travel() else snap(), label = "prefChoiceLead")
+    val trail by animateFloatAsState(index, if (motionEnabled) spring(dampingRatio = 0.9f, stiffness = 220f) else snap(),
+        label = "prefChoiceTrail")
+    val capsule = tone.accent
+    val track = tone.ink.copy(alpha = if (tone.dark) 0.07f else 0.05f)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).clip(EchoShapes.Pill).background(track)
+        .drawBehind {
+            if (options.isEmpty()) return@drawBehind
+            val inset = 4.dp.toPx()
+            val segment = (size.width - inset * 2) / options.size
+            val from = minOf(lead, trail); val to = maxOf(lead, trail)
+            val left = inset + from * segment
+            val width = (to - from + 1f) * segment
+            drawRoundRect(capsule, Offset(left, inset), androidx.compose.ui.geometry.Size(width, size.height - inset * 2),
+                androidx.compose.ui.geometry.CornerRadius((size.height - inset * 2) / 2))
+        }
+        .alpha(if (enabled) 1f else 0.5f)
+        .padding(4.dp).selectableGroup()) {
         options.forEach { option ->
             val active = option == selected
             val interaction = remember { MutableInteractionSource() }
-            val bg by animateColorAsState(
-                if (active) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.13f) else Color.Transparent,
-                tween(if (motionEnabled) 180 else 0),
-                label = "prefChoiceBg"
-            )
             val fg by animateColorAsState(
-                if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                tween(if (motionEnabled) 180 else 0),
+                if (active) tone.onAccent else tone.mute,
+                tween(if (motionEnabled) 220 else 0),
                 label = "prefChoiceFg"
             )
             Box(Modifier.weight(1f).tactilePress(interaction, pressedScale = 0.95f, enabled = enabled)
-                .heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
-                .background(bg)
+                .heightIn(min = 44.dp).clip(EchoShapes.Pill)
                 .selectable(
                     selected = active,
                     interactionSource = interaction,
-                    indication = LocalIndication.current,
+                    indication = null,
                     enabled = enabled,
                     role = Role.RadioButton
                 ) { onSelect(option) }.testTag("$tag-$option")
-                .padding(horizontal = 4.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                .padding(horizontal = 4.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
                 Text(
                     label(option),
                     style = if (options.size >= 4) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
                     color = fg,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -354,7 +462,7 @@ private fun <T> PreferenceChoices(options: List<T>, selected: T, label: (T) -> S
 }
 
 @Composable
-private fun CustomizationSwitch(
+internal fun CustomizationSwitch(
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -367,10 +475,11 @@ private fun CustomizationSwitch(
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            if (subtitle.isNotBlank()) SupportingText(subtitle, Modifier.padding(top = 2.dp))
+            Text(title, style = EchoType.RowTitle)
+            if (subtitle.isNotBlank()) Text(subtitle, Modifier.padding(top = 2.dp), style = EchoType.Support,
+                color = LocalEchoTone.current.mute)
         }
-        Switch(
+        EchoSwitch(
             checked = checked,
             onCheckedChange = { toggle() },
             modifier = Modifier
@@ -383,16 +492,19 @@ private fun CustomizationSwitch(
 }
 
 @Composable
-private fun PreferenceSlider(title: String, value: Float, range: ClosedFloatingPointRange<Float>, display: String,
-    tag: String, steps: Int = 0, onCommit: (Float) -> Unit) {
+internal fun PreferenceSlider(title: String, value: Float, range: ClosedFloatingPointRange<Float>, display: String,
+    tag: String, steps: Int = 0, suffix: String = "", onPreview: ((Float) -> Unit)? = null, onCommit: (Float) -> Unit) {
     var draft by remember(value) { mutableFloatStateOf(value) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+    val tone = LocalEchoTone.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Text(if (draft == value) display else draft.roundToInt().toString(),
-                style = MaterialTheme.typography.bodyLarge.tnum, color = MaterialTheme.colorScheme.primary)
+            Text(title, Modifier.weight(1f), style = EchoType.RowTitle)
+            // The reading sits in a small accent capsule, so the number is what the eye finds first.
+            Text(if (draft == value) display else "${draft.roundToInt()}$suffix",
+                Modifier.clip(EchoShapes.Pill).background(tone.wash).padding(horizontal = 10.dp, vertical = 3.dp),
+                style = MaterialTheme.typography.labelLarge.tnum, fontWeight = FontWeight.Bold, color = tone.accent)
         }
-        Slider(draft, { draft = it }, onValueChangeFinished = { onCommit(draft) }, valueRange = range, steps = steps,
+        EchoSlider(draft, { draft = it; onPreview?.invoke(it) }, onValueChangeFinished = { onCommit(draft) }, valueRange = range, steps = steps,
             colors = twilightSliderColors(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
                 .semantics { contentDescription = title })
     }
@@ -400,20 +512,26 @@ private fun PreferenceSlider(title: String, value: Float, range: ClosedFloatingP
 
 @Composable
 private fun ResetPreferences(label: String, tag: String, reset: () -> Unit) {
-    TextButton(reset, Modifier.padding(horizontal = 20.dp, vertical = 12.dp).testTag(tag)) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), contentAlignment = Alignment.Center) {
+        EchoTextButton(reset, Modifier.testTag(tag)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
 @Composable
-private fun ColorSetting(title: String, argb: Int, tag: String, onSelect: (Int) -> Unit) {
+internal fun ColorSetting(title: String, argb: Int, tag: String, onSelect: (Int) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val motionEnabled = rememberMotionEnabled()
     val swatchColor by animateColorAsState(Color(argb), tween(if (motionEnabled) 180 else 0), label = "swatchColor")
-    Row(Modifier.fillMaxWidth().clickable { open = true }.testTag(tag).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Box(Modifier.size(36.dp).clip(CircleShape).background(swatchColor)
-            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f), CircleShape))
+    val tone = LocalEchoTone.current
+    Row(Modifier.fillMaxWidth().clickable { open = true }.testTag(tag).padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = EchoType.RowTitle)
+        Text(colorHex(argb), Modifier.padding(end = 12.dp), style = MaterialTheme.typography.labelLarge.tnum, color = tone.mute)
+        // A ringed chip: the colour itself, set off from the card by a hairline gap.
+        Box(Modifier.size(34.dp).border(1.5.dp, swatchColor.copy(alpha = 0.55f), CircleShape).padding(4.dp)
+            .clip(CircleShape).background(swatchColor))
     }
     if (open) ColorPickerDialog(title, argb, { open = false }) { onSelect(it); open = false }
 }
@@ -428,7 +546,7 @@ private fun ColorPickerDialog(title: String, initial: Int, dismiss: () -> Unit, 
     fun choose(color: Int) { argb = color; hex = colorHex(color) }
     val presets = listOf("珊瑚红" to 0xFFFA2D48, "琥珀" to 0xFFF0AB4F, "竹绿" to 0xFF74C69D,
         "海蓝" to 0xFF60A5FA, "暖白" to 0xFFF4F0E8, "石墨" to 0xFF1C1C1E)
-    AlertDialog(onDismissRequest = dismiss, title = { Text(title) }, modifier = Modifier.testTag("colorPicker"),
+    EchoDialog(onDismissRequest = dismiss, title = { Text(title) }, modifier = Modifier.testTag("colorPicker"),
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).background(previewColor))
@@ -448,7 +566,7 @@ private fun ColorPickerDialog(title: String, initial: Int, dismiss: () -> Unit, 
                             .semantics { contentDescription = name })
                     }
                 }
-                OutlinedTextField(hex, { input ->
+                EchoTextField(hex, { input ->
                     hex = input.take(7).uppercase()
                     parseColorHex(hex)?.let { argb = it }
                 }, label = { Text("色值") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
@@ -457,7 +575,7 @@ private fun ColorPickerDialog(title: String, initial: Int, dismiss: () -> Unit, 
                 listOf("色相", "饱和度", "亮度").forEachIndexed { index, label ->
                     Column {
                         Text(label, style = MaterialTheme.typography.bodyLarge)
-                        Slider(hsv[index], { value ->
+                        EchoSlider(hsv[index], { value ->
                             val next = hsv.copyOf(); next[index] = value
                             choose(android.graphics.Color.HSVToColor(next))
                         }, valueRange = if (index == 0) 0f..359f else 0f..1f, colors = twilightSliderColors(),
@@ -465,9 +583,9 @@ private fun ColorPickerDialog(title: String, initial: Int, dismiss: () -> Unit, 
                     }
                 }
             }
-        }, confirmButton = { TextButton({ apply(argb) }, enabled = parseColorHex(hex) != null, modifier = Modifier.testTag("applyColor")) {
+        }, confirmButton = { EchoTextButton({ apply(argb) }, enabled = parseColorHex(hex) != null, modifier = Modifier.testTag("applyColor")) {
             Text("应用", style = MaterialTheme.typography.bodyLarge)
-        } }, dismissButton = { TextButton(dismiss) { Text("取消", style = MaterialTheme.typography.bodyLarge) } })
+        } }, dismissButton = { EchoTextButton(dismiss) { Text("取消", style = MaterialTheme.typography.bodyLarge) } })
 }
 
 internal fun colorHex(argb: Int) = "#%06X".format(argb and 0xFFFFFF)

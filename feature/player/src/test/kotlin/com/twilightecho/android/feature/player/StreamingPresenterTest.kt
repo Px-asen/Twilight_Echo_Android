@@ -2,6 +2,7 @@ package com.twilightecho.android.feature.player
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
+import com.twilightecho.android.coreclient.CollectionSort
 import com.twilightecho.android.coreclient.CoreTrackView
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -188,6 +189,38 @@ class StreamingPresenterTest {
         presenter.page(100); runCurrent()
         assertEquals(100, calls.last().second[1].jsonPrimitive.int)
         assertEquals(100, calls.last().second[2].jsonPrimitive.int)
+    }
+
+    @Test fun largePlaylistLoadsOnePageOnOpenAndStillSortsAndSearchesAll4460Songs() = runTest {
+        val offsets = mutableListOf<Int>()
+        val presenter = StreamingPresenter(backgroundScope) { method, args ->
+            if (method != "fetchPlaylistTracksPage") respond(method, args) else {
+                val offset = args[1].jsonPrimitive.int
+                offsets += offset
+                assertEquals(100, args[2].jsonPrimitive.int)
+                val end = minOf(4460, offset + 100)
+                buildJsonObject {
+                    put("total", 4460); put("hasMore", end < 4460); put("nextOffset", end)
+                    putJsonArray("tracks") { for (id in (offset + 1)..end) add(parse(song(id))) }
+                }
+            }
+        }
+        presenter.availability(true, true); runCurrent()
+        presenter.openCollection(StreamingCollection("11", "playlist", "雷霆")); runCurrent()
+        fun detail() = requireNotNull(presenter.state.value.detail)
+        assertEquals(listOf(0), offsets)
+        assertEquals(4460, detail().total)
+        assertEquals(100, detail().tracks.size)
+        assertNull(detail().playlistTracks)
+        presenter.page(4400); runCurrent()
+        assertEquals(60, detail().tracks.size)
+        assertNull(detail().nextOffset)
+        presenter.playlistSort(CollectionSort(descending = true)); runCurrent()
+        assertEquals("4460", detail().tracks.first().ncmSongId)
+        presenter.playlistQuery("歌曲 4459"); runCurrent()
+        assertEquals("4459", detail().tracks.single().ncmSongId)
+        presenter.closeDetail()
+        assertNull(presenter.state.value.detail)
     }
 
     @Test fun latePrivateResponsesCannotCrossAccountOrDisableBoundaries() = runTest {

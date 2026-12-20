@@ -4,9 +4,12 @@ package com.twilightecho.android.feature.player
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
@@ -21,7 +24,12 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -42,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.twilightecho.android.coreclient.*
 import com.twilightecho.android.ui.components.*
+import com.twilightecho.android.ui.theme.LocalEchoTone
 import com.twilightecho.android.ui.theme.LocalTwilightAccents
 import com.twilightecho.android.ui.theme.TwilightEchoTheme
 import com.twilightecho.android.ui.theme.TwilightTokens
@@ -51,7 +60,9 @@ import java.time.LocalTime
 internal fun TrackArt(track: CoreTrackView?, modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Fit) {
     val art = rememberPlayerArtwork(track, size = 256, extractColors = false)
-    ArtworkImage(art, modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
+    // Without a cover, a flat composition in the page colours stands in, as on the desktop.
+    if (!art.isRealEmbeddedArt && track != null) ArtworkComposition(track.title, modifier)
+    else ArtworkImage(art, modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .then(if (art.isRealEmbeddedArt) Modifier.testTag("loadedTrackArtwork") else Modifier), contentScale)
 }
 
@@ -76,15 +87,13 @@ internal fun HomeTabScreen(state: PlayerUiState, actions: PlayerActions) {
     var creating by rememberSaveable { mutableStateOf(false) }
     LazyColumn(contentPadding = PaddingValues(bottom = LocalDockInset.current + 24.dp),
         modifier = Modifier.fillMaxSize().testTag("home")) {
-        item(key = "greeting", contentType = "heading") { PageHeading(greeting(), modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) }
-        if (state.homeProviders.size > 1) {
-            item(key = "home-provider-switcher", contentType = "providers") {
-                HomeProviderSwitcher(
-                    providers = state.homeProviders,
-                    selectedPluginId = state.activeHomePluginId,
-                    onSelect = actions.selectHomeProvider
-                )
+        item(key = "greeting", contentType = "heading") {
+            EchoGreeting(greeting(), Modifier.padding(start = 20.dp, end = 12.dp, top = 8.dp)) {
+                if (state.homeProviders.size > 1) HomeSourcePicker(state.homeProviders, state.activeHomePluginId, actions.selectHomeProvider)
             }
+        }
+        item(key = "echo-stage", contentType = "stage") {
+            EchoHomeStage(state, actions, Modifier.padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp))
         }
         if (!state.isNcmHomeActive) {
             providerHomeItems(
@@ -143,31 +152,12 @@ private fun HomeAccessPrompt(state: StreamingUiState, actions: StreamingActions)
 private fun HomeShortcuts(state: StreamingUiState, actions: StreamingActions) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        HomeShortcut(TwilightIcons.HeartFilled, TwilightTokens.FavoriteRose, "我喜欢的音乐",
-            state.likedPlaylist?.count?.takeIf { it > 0 }?.let { "$it 首" },
-            Modifier.weight(1f).testTag("home-liked")) { actions.group(StreamingLibraryGroup.LIKED) }
-        HomeShortcut(TwilightIcons.RepeatSequence, MaterialTheme.colorScheme.primary, "最近播放", null,
-            Modifier.weight(1f).testTag("home-recent")) { actions.group(StreamingLibraryGroup.RECENT) }
+        EchoFieldTile("我喜欢的音乐", state.likedPlaylist?.count?.takeIf { it > 0 }?.let { "$it 首" }, TwilightIcons.HeartFilled, 0,
+            { actions.group(StreamingLibraryGroup.LIKED) }, Modifier.weight(1f).testTag("home-liked"), riseIndex = 2)
+        EchoFieldTile("最近播放", null, TwilightIcons.RepeatSequence, 1,
+            { actions.group(StreamingLibraryGroup.RECENT) }, Modifier.weight(1f).testTag("home-recent"), riseIndex = 3)
     }
 }
-
-@Composable
-private fun HomeShortcut(icon: ImageVector, tint: Color, title: String, subtitle: String?, modifier: Modifier,
-    onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Row(modifier.tactilePress(interaction, pressedScale = 0.96f)
-        .clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
-        .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
-        .heightIn(min = 68.dp)
-        .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(24.dp), tint = tint)
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) SupportingText(subtitle, maxLines = 1)
-        }
-    }
-}
-
 /** A row of playlist covers. The title opens the whole list when there is one; [create] ends the row with a new playlist. */
 @Composable
 internal fun HomePlaylistShelf(title: String, playlists: List<StreamingCollection>, pinnedIds: List<String>,
@@ -205,14 +195,20 @@ internal fun HomePlaylistShelf(title: String, playlists: List<StreamingCollectio
         if (create != null) item(key = "create", contentType = "create") {
             val createInteraction = remember { MutableInteractionSource() }
             Column(Modifier.width(148.dp).tactilePress(createInteraction, pressedScale = 0.96f)
-                .clip(RoundedCornerShape(16.dp))
-                .clickable(interactionSource = createInteraction, indication = LocalIndication.current, role = Role.Button, onClick = create)
+                .clip(EchoShapes.Cover)
+                .clickable(interactionSource = createInteraction, indication = null, role = Role.Button, onClick = create)
                 .padding(bottom = 6.dp).testTag("home-create-playlist")) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
-                    Icon(TwilightIcons.Plus, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                // An empty sleeve waiting for a cover: rings round the accent's plus.
+                val tone = com.twilightecho.android.ui.theme.LocalEchoTone.current
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(EchoShapes.Cover).background(tone.ink.copy(alpha = if (tone.dark) 0.06f else 0.045f)),
+                    contentAlignment = Alignment.Center) {
+                    EchoRings(tone.accent.copy(alpha = 0.4f), Modifier.fillMaxSize(), count = 3, running = false, innerFraction = 0.42f)
+                    Box(Modifier.size(46.dp).clip(CircleShape).background(tone.accent), contentAlignment = Alignment.Center) {
+                        Icon(TwilightIcons.Plus, null, Modifier.size(24.dp), tint = tone.onAccent)
+                    }
                 }
-                Text("新建歌单", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
+                Text("新建歌单", style = MaterialTheme.typography.titleSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                    modifier = Modifier.padding(top = 10.dp))
             }
         }
     }
@@ -285,11 +281,13 @@ internal fun LibraryTabScreen(state: PlayerUiState, actions: PlayerActions,
                     state.libraryError != null && state.libraryTracks.isEmpty() -> null
                     else -> "${state.libraryTrackCount} 首歌曲 · ${state.albums.size} 张专辑"
                 }, Modifier.padding(start = 20.dp, end = 12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                        GlassIconButton(TwilightIcons.Download, "离线音乐", { actions.offlineDownloadsOpen(true) },
+                            Modifier.testTag("offlineDownloadsOpen"))
                         if (!streamingTab && state.libraryDevices.isNotEmpty())
                             LibraryDeviceMenu(state, actions.selectLibraryDevice, onConnectComputer)
                         when {
-                            !streamingTab && computer != null -> TextButton(actions.openDesktopWorkspace,
+                            !streamingTab && computer != null -> EchoTextButton(actions.openDesktopWorkspace,
                                 enabled = (state.librarySource as? LibrarySource.Desktop)?.connected == true,
                                 modifier = Modifier.testTag("desktopLibraryManage")) { Text("管理") }
                             streamingTab && state.streaming.access == StreamingAccess.READY ->
@@ -307,20 +305,37 @@ internal fun LibraryTabScreen(state: PlayerUiState, actions: PlayerActions,
                     }
                 }
                 if (!streamingTab) {
-                    TextButton({ actions.offlineDownloadsOpen(true) }, modifier = Modifier.padding(horizontal = 12.dp).testTag("offlineDownloadsOpen")) { Text("离线音乐") }
                     val headerMotion = rememberMotionEnabled()
                     AnimatedVisibility(
                         visible = state.isScanningLocalMusic,
                         enter = TwilightMotion.sectionExpand(headerMotion),
                         exit = TwilightMotion.sectionCollapse(headerMotion)
                     ) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        EchoProgressLine(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
                     }
                     state.scanStatusMessage?.let { SupportingText(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
                 }
                 PillTabs(LibrarySectionTab.entries, tab, { it.label }, actions.selectLibraryTab,
                     Modifier.testTag("libraryTabs"), tag = { "libraryTab-${it.name}" })
+                // Songs start with the two ways to hear all of them; they scroll away with the heading.
+                val motion = rememberMotionEnabled()
+                val tracks = state.libraryTracks
+                AnimatedVisibility(
+                    visible = tab == LibrarySectionTab.SONGS && tracks.isNotEmpty() && !catalog,
+                    enter = TwilightMotion.sectionExpand(motion),
+                    exit = TwilightMotion.sectionCollapse(motion)
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StageAction("播放", TwilightIcons.Play, solid = true, enabled = true,
+                            onClick = { tracks.firstOrNull()?.let { actions.playTracks(tracks, it.id) } },
+                            modifier = Modifier.weight(1f).testTag("libraryPlayAll"), minHeight = 46.dp)
+                        StageAction("随机播放", TwilightIcons.Shuffle, solid = false, enabled = tracks.size > 1,
+                            onClick = { tracks.shuffled().let { actions.playTracks(it, it.first().id) } },
+                            modifier = Modifier.weight(1f).testTag("libraryShuffle"), minHeight = 46.dp)
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
             }
         }
@@ -345,7 +360,7 @@ internal fun LibraryTabScreen(state: PlayerUiState, actions: PlayerActions,
             return@Column
         }
         if (state.libraryError != null) {
-            TextButton(onClick = actions.refreshLibrary, modifier = Modifier.padding(horizontal = 20.dp)) {
+            EchoTextButton(onClick = actions.refreshLibrary, modifier = Modifier.padding(horizontal = 20.dp)) {
                 Text("加载失败，点击重试", color = MaterialTheme.colorScheme.error)
             }
         }
@@ -421,10 +436,11 @@ internal fun LibraryTabScreen(state: PlayerUiState, actions: PlayerActions,
             LibrarySectionTab.PLAYLISTS -> {
                 if (state.playlists.isEmpty()) EmptyState("留住喜欢的旋律", "为自己的音乐创建一张歌单。",
                     TwilightIcons.Library, actionLabel = "新建歌单", onAction = { createDialog = true })
-                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = dock + 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(state.playlists, key = { it.id }, contentType = { "playlist" }) { playlist ->
-                        CollectionRow(playlist.name, "${playlist.trackCount} 首歌曲", cover(playlist.trackIds)) {
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = dock + 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    itemsIndexed(state.playlists, key = { _, it -> it.id }, contentType = { _, _ -> "playlist" }) { index, playlist ->
+                        CollectionRow(playlist.name, "${playlist.trackCount} 首歌曲", cover(playlist.trackIds),
+                            Modifier.echoRise(index.coerceAtMost(8), 16.dp)) {
                             onOpenCollection("playlist", playlist.id)
                         }
                     }
@@ -432,14 +448,13 @@ internal fun LibraryTabScreen(state: PlayerUiState, actions: PlayerActions,
             }
         }
     }
-    if (createDialog) AlertDialog(onDismissRequest = { createDialog = false },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(28.dp),
+    if (createDialog) EchoDialog(onDismissRequest = { createDialog = false },
         title = { Text("新建歌单") },
-        text = { OutlinedTextField(state.newPlaylistNameDraft, actions.playlistName,
-            label = { Text("歌单名称") }, singleLine = true, shape = RoundedCornerShape(16.dp),
+        text = { EchoTextField(state.newPlaylistNameDraft, actions.playlistName,
+            label = { Text("歌单名称") }, singleLine = true, shape = EchoShapes.Field,
             modifier = Modifier.testTag("playlistName")) },
-        confirmButton = { TextButton(onClick = { actions.createPlaylist(); createDialog = false }) { Text("创建") } },
-        dismissButton = { TextButton(onClick = { createDialog = false }) { Text("取消") } })
+        confirmButton = { EchoTextButton(onClick = { actions.createPlaylist(); createDialog = false }) { Text("创建") } },
+        dismissButton = { EchoTextButton(onClick = { createDialog = false }) { Text("取消") } })
     if (streamingCreate) StreamingPlaylistNameDialog({ streamingCreate = false }) { name ->
         streamingCreate = false
         actions.streaming.createPlaylist(name, emptyList())
@@ -451,18 +466,22 @@ internal fun LibraryTabScreen(state: PlayerUiState, actions: PlayerActions,
 private fun LibraryDeviceMenu(state: PlayerUiState, select: (String) -> Unit, onConnectComputer: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
+    val tone = LocalEchoTone.current
     val interaction = remember { MutableInteractionSource() }
     val current = state.libraryDevices.find { it.id == state.libraryDevice } ?: state.libraryDevices.first()
+    // The chevron turns over while the menu is open.
+    val turn by animateFloatAsState(if (open) 180f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "deviceChevron")
     Box {
         Row(Modifier.tactilePress(interaction, pressedScale = 0.94f)
-            .heightIn(min = 40.dp).clip(RoundedCornerShape(50)).background(colors.surfaceContainerHigh)
-            .clickable(interactionSource = interaction, indication = LocalIndication.current, onClickLabel = "选择显示哪台设备的音乐", role = Role.DropdownList) { open = true }
-            .padding(start = 14.dp, end = 8.dp).testTag("libraryDevice"), verticalAlignment = Alignment.CenterVertically) {
-            Text(current.label, Modifier.widthIn(max = 112.dp), style = MaterialTheme.typography.labelLarge,
+            .heightIn(min = 40.dp).clip(EchoShapes.Pill).background(tone.ink.copy(alpha = if (tone.dark) 0.09f else 0.06f))
+            .clickable(interactionSource = interaction, indication = null, onClickLabel = "选择显示哪台设备的音乐", role = Role.DropdownList) { open = true }
+            .padding(start = 14.dp, end = 10.dp).testTag("libraryDevice"), verticalAlignment = Alignment.CenterVertically) {
+            Text(current.label, Modifier.widthIn(max = 112.dp), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(TwilightIcons.ChevronDown, null, Modifier.padding(start = 2.dp).size(18.dp), tint = colors.onSurfaceVariant)
+            Icon(TwilightIcons.ChevronDown, null, Modifier.padding(start = 4.dp).size(16.dp).graphicsLayer { rotationZ = turn },
+                tint = tone.mute)
         }
-        DropdownMenu(open, { open = false }, shape = RoundedCornerShape(16.dp), containerColor = colors.surfaceContainerHigh) {
+        EchoMenu(open, { open = false }) {
             state.libraryDevices.forEach { option ->
                 val selected = option.id == current.id
                 DropdownMenuItem(text = {
@@ -478,7 +497,7 @@ private fun LibraryDeviceMenu(state: PlayerUiState, select: (String) -> Unit, on
                         else -> TwilightIcons.Computer
                     }, null, Modifier.size(20.dp), tint = if (selected) colors.primary else colors.onSurfaceVariant) })
             }
-            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = colors.outlineVariant.copy(alpha = 0.6f))
+            EchoDivider(Modifier.padding(vertical = 4.dp))
             DropdownMenuItem(text = { Text("连接电脑…", style = MaterialTheme.typography.bodyLarge) },
                 onClick = { open = false; onConnectComputer() },
                 leadingIcon = { Icon(TwilightIcons.Plus, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant) })
@@ -570,8 +589,8 @@ private fun CollectionDetailBody(
         if (collection?.kind == "artist") actions.loadLibraryArtist(collection.id, false)
     }
     val dock = LocalDockInset.current
-    // Each album, artist or playlist page takes its own Monet palette from its cover.
-    TwilightEchoTheme(seed = artwork.seedColor ?: LocalTwilightAccents.current.seed) {
+    // Each album, artist or playlist page takes its own palette from its cover.
+    CoverTheme(artwork) {
       AmbientBackground(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().testTag("collection"), contentPadding = PaddingValues(bottom = dock + 8.dp)) {
             if (collection == null) {
@@ -591,10 +610,10 @@ private fun CollectionDetailBody(
                     if (sourceArtists.isNotEmpty()) {
                         var chooseArtist by remember(collection.id) { mutableStateOf(false) }
                         Box(Modifier.padding(horizontal = 12.dp)) {
-                            TextButton(onClick = {
+                            EchoTextButton(onClick = {
                                 if (sourceArtists.size == 1) actions.openEntity(sourceArtists.single().first) else chooseArtist = true
                             }, modifier = Modifier.testTag("desktopArtistManage")) { Text("整理电脑上的艺人资料") }
-                            DropdownMenu(chooseArtist, { chooseArtist = false }) {
+                            EchoMenu(chooseArtist, { chooseArtist = false }) {
                                 sourceArtists.forEach { (entity, source) ->
                                     DropdownMenuItem(text = { Text("${entity.title} · 来自「$source」") }, onClick = {
                                         chooseArtist = false; actions.openEntity(entity)
@@ -611,7 +630,7 @@ private fun CollectionDetailBody(
                 if (artistAlbums) {
                     items(albums, key = { it.id }) { album ->
                         CollectionRow(album.title, "${album.trackCount} 首歌曲", tracks.firstOrNull { it.id in album.trackIds },
-                            Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) { onOpenSubAlbum(album.id) }
+                            Modifier.padding(horizontal = 12.dp, vertical = 1.dp)) { onOpenSubAlbum(album.id) }
                     }
                     if (albums.isEmpty()) item { EmptyState("暂无专辑", "音乐库中还没有这位歌手的专辑。") }
                     return@LazyColumn
@@ -662,40 +681,40 @@ private fun CollectionDetailBody(
         }
       }
     }
-    if (confirmDelete && collection != null) AlertDialog(onDismissRequest = { confirmDelete = false },
+    if (confirmDelete && collection != null) EchoDialog(onDismissRequest = { confirmDelete = false },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(28.dp),
         title = { Text("删除“${collection.title}”？") }, text = { Text("只删除歌单，不会删除本地音乐文件。") },
-        confirmButton = { TextButton(onClick = { actions.deletePlaylist(collection.id); confirmDelete = false; onBack() }) {
+        confirmButton = { EchoTextButton(onClick = { actions.deletePlaylist(collection.id); confirmDelete = false; onBack() }) {
             Text("删除", color = MaterialTheme.colorScheme.error)
-        } }, dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } })
+        } }, dismissButton = { EchoTextButton(onClick = { confirmDelete = false }) { Text("取消") } })
 }
 
 /** The cover, title and play buttons on the page's own plain background. */
 @Composable
 private fun CollectionHero(collection: UiCollection, tracks: List<CoreTrackView>, artwork: TrackArtworkVisual,
     state: PlayerUiState, actions: PlayerActions, onBack: () -> Unit, complete: Boolean, onDelete: () -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
-    Column(Modifier.fillMaxWidth().padding(bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            GlassIconButton(TwilightIcons.ArrowBack, LocalCollectionBackLabel.current, onBack)
-            Spacer(Modifier.weight(1f))
+    val playingHere = state.isPlaying && state.currentTrack?.id?.let { id -> tracks.any { it.id == id } } == true
+    Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+        EchoTopBar(onBack, LocalCollectionBackLabel.current) {
+            if (collection.kind == "playlist" && state.currentTrack != null)
+                GlassIconButton(TwilightIcons.PlaylistAdd, "加入当前歌曲", { actions.addToPlaylist(collection.id) })
             if (collection.kind == "playlist") GlassIconButton(TwilightIcons.Trash, "删除歌单", onDelete)
         }
-        ArtworkImage(artwork, Modifier.padding(top = 4.dp).fillMaxWidth(0.66f).widthIn(max = 280.dp)
-            .aspectRatio(1f).shadow(24.dp, shape).clip(shape),
-            ContentScale.Crop)
-        Text(collection.title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), textAlign = TextAlign.Center,
-            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 22.dp, bottom = 4.dp))
-        SupportingText(listOf(collection.subtitle, "${collection.ids.size} 首歌曲").filter { it.isNotBlank() }.joinToString(" · "))
-        Row(Modifier.padding(top = 22.dp, start = 20.dp, end = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PillButton("播放全部", { tracks.firstOrNull()?.let { actions.playTracks(tracks, it.id) } },
-                icon = TwilightIcons.Play, enabled = tracks.isNotEmpty() && complete)
-            if (tracks.size > 1) PillButton("随机", { tracks.shuffled().let { actions.playTracks(it, it.first().id) } },
-                icon = TwilightIcons.Shuffle, tonal = true,
-                enabled = complete)
-            if (collection.kind == "playlist" && state.currentTrack != null)
-                PillButton("加入当前歌曲", { actions.addToPlaylist(collection.id) }, icon = TwilightIcons.Plus, tonal = true)
-        }
+        EchoCollectionStage(
+            kind = if (collection.kind == "album") "专辑" else "歌单",
+            title = collection.title,
+            meta = listOf(collection.subtitle.takeIf { collection.kind == "album" }.orEmpty(), "${collection.ids.size} 首歌曲",
+                tracks.takeIf { it.isNotEmpty() }?.let { formatDurationSeconds(it.sumOf { t -> t.duration }) }.orEmpty())
+                .filter { it.isNotBlank() }.joinToString(" · "),
+            artwork = artwork,
+            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp),
+            placeholderIcon = if (collection.kind == "album") TwilightIcons.AlbumDisc else TwilightIcons.Queue,
+            playing = playingHere,
+            onPlay = { tracks.firstOrNull()?.let { actions.playTracks(tracks, it.id) } },
+            playEnabled = tracks.isNotEmpty() && complete,
+            onShuffle = if (tracks.size > 1) ({ tracks.shuffled().let { actions.playTracks(it, it.first().id) } }) else null,
+            shuffleEnabled = complete
+        )
     }
 }
 
@@ -746,13 +765,20 @@ internal fun SearchTabScreen(state: PlayerUiState, actions: PlayerActions) {
                     else -> actions.searchProvider(id)
                 }
             }, Modifier.padding(bottom = 12.dp).testTag("searchSources"), tag = { "search-source-$it" })
+            // A flat pill; focus draws the accent round it and tints the glass.
+            val tone = LocalEchoTone.current
+            val fieldInteraction = remember { MutableInteractionSource() }
+            val focused by fieldInteraction.collectIsFocusedAsState()
+            val ring by animateFloatAsState(if (focused) 1f else 0f, tween(if (motionEnabled) 220 else 0), label = "searchRing")
+            val fieldFill = tone.ink.copy(alpha = if (tone.dark) 0.08f else 0.055f)
             TextField(value = state.searchQuery, onValueChange = actions.query, singleLine = true,
+                interactionSource = fieldInteraction,
                 placeholder = { Text(when (state.searchSource) {
                     SearchSource.NETEASE -> "搜索网易云音乐"
                     SearchSource.PROVIDER -> "搜索${state.providerSearch.provider?.name.orEmpty()}"
                     SearchSource.LIBRARY -> "歌曲、歌手、专辑"
-                }) },
-                leadingIcon = { Icon(TwilightIcons.Search, null) },
+                }, color = tone.mute) },
+                leadingIcon = { Icon(TwilightIcons.Search, null, Modifier.size(22.dp)) },
                 trailingIcon = {
                     AnimatedVisibility(
                         visible = state.searchQuery.isNotEmpty(),
@@ -762,13 +788,23 @@ internal fun SearchTabScreen(state: PlayerUiState, actions: PlayerActions) {
                         QuietIconButton(TwilightIcons.Close, "清除搜索", { actions.query("") })
                     }
                 },
-                shape = RoundedCornerShape(28.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                shape = EchoShapes.Pill, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); actions.submitSearch() }),
-                colors = TextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.8f),
+                colors = TextFieldDefaults.colors(focusedContainerColor = fieldFill,
+                    unfocusedContainerColor = fieldFill,
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                    focusedLeadingIconColor = MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(min = 56.dp)
+                    focusedLeadingIconColor = tone.accent, unfocusedLeadingIconColor = tone.mute,
+                    cursorColor = tone.accent),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(min = 54.dp)
+                    .drawWithContent {
+                        drawContent()
+                        if (ring > 0.01f) {
+                            val w = 1.6.dp.toPx()
+                            drawRoundRect(tone.accent.copy(alpha = 0.9f * ring), Offset(w / 2, w / 2),
+                                Size(size.width - w, size.height - w), CornerRadius(size.height / 2), style = Stroke(w))
+                        }
+                    }
                     .focusRequester(focusRequester).testTag("searchInput"))
             AnimatedContent(
                 targetState = state.searchSource,
@@ -817,42 +853,36 @@ internal fun TrackRow(
     index: Int? = null,
     onLongClick: (() -> Unit)? = null
 ) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp))
-        .background(if (current) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent)
-        .songRowClickable(track = track, onClick = onClick, onLongClick = onLongClick)
-        .padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 52.dp).testTag("track-${track.id}"),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (index != null) Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) {
-            if (current) PlayingBars(playing, MaterialTheme.colorScheme.primary)
-            else Text(index.toString(), style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        else TrackArt(track, Modifier.size(50.dp).clip(RoundedCornerShape(12.dp)), ContentScale.Crop)
-        Column(Modifier.weight(1f)) {
-            Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-            SupportingText(track.artist.ifBlank { "未知艺术家" }, Modifier.padding(top = 2.dp), maxLines = 1)
-        }
-        if (current && playing && index == null) Icon(TwilightIcons.SignalWave, "正在播放",
-            Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-        else if (favorite) Icon(TwilightIcons.HeartFilled, "已收藏",
-            Modifier.size(16.dp), tint = TwilightTokens.FavoriteRose)
-        Text(formatDurationSeconds(track.duration), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    EchoTrackRow(track, current, playing, onClick, Modifier.testTag("track-${track.id}"), index = index,
+        favorite = favorite, subtitle = songByline(track, withAlbum = index == null), onLongClick = onLongClick)
 }
 
+/**
+ * A playlist or album as one flat row: its cover, its name, a quiet count and the chevron, which leans
+ * forward while the finger is down. No card; a soft wash marks the press.
+ */
 @Composable
 private fun CollectionRow(title: String, subtitle: String, track: CoreTrackView?, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    GlassCard(modifier.fillMaxWidth(), RoundedCornerShape(22.dp), onClick = onClick) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            TrackArt(track, Modifier.size(68.dp).clip(RoundedCornerShape(16.dp)), ContentScale.Crop)
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                SupportingText(subtitle, Modifier.padding(top = 4.dp))
-            }
-            Icon(TwilightIcons.ArrowRight, null, Modifier.padding(end = 8.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    val tone = LocalEchoTone.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val wash by animateColorAsState(tone.ink.copy(alpha = if (pressed) 0.06f else 0f), tween(140), label = "collectionWash")
+    val lean by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 600f), label = "collectionLean")
+    val art = rememberPlayerArtwork(track, size = 256, extractColors = false)
+    Row(modifier.fillMaxWidth().tactilePress(interaction, 0.985f).clip(EchoShapes.Card)
+        .drawBehind { if (wash.alpha > 0.001f) drawRect(wash) }
+        .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+        .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        val cover = Modifier.size(62.dp).clip(EchoShapes.Cover)
+        if (art.isRealEmbeddedArt) ArtworkImage(art, cover, ContentScale.Crop) else ArtworkComposition(title, cover)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = EchoType.RowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, Modifier.padding(top = 3.dp), style = EchoType.Support, color = tone.mute, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
         }
+        ForwardChevron(if (pressed) tone.accent else tone.mute,
+            Modifier.padding(end = 6.dp).graphicsLayer { translationX = lean * 4.dp.toPx() })
     }
 }
 
@@ -860,7 +890,7 @@ private fun CollectionRow(title: String, subtitle: String, track: CoreTrackView?
 internal fun LoadingContent(label: String) {
     Column(Modifier.fillMaxWidth().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        CircularProgressIndicator(Modifier.size(30.dp), strokeWidth = 2.5.dp, color = MaterialTheme.colorScheme.primary,
+        EchoSpinner(Modifier.size(30.dp), strokeWidth = 2.5.dp, color = MaterialTheme.colorScheme.primary,
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
         SupportingText(label)
     }
