@@ -341,6 +341,7 @@ internal class ProviderMediaReader(
         private var written = 0L
         private var done = false
         private var released = false
+        private var finishing = false
         private var failure: IOException? = null
 
         init {
@@ -390,7 +391,7 @@ internal class ProviderMediaReader(
                         }
                         done = true
                         grown.signalAll()
-                        if (released) release()
+                        if (released || finishing) release()
                     }
                 }
             }
@@ -408,17 +409,16 @@ internal class ProviderMediaReader(
         }
 
         fun close() {
-            var allowCompletion = false
             lock.withLock {
                 // A caller can close immediately after the last requested bytes arrive while
                 // the spool thread is still reading EOF and promoting the complete file.
-                // Let a declared-length body finish so the cache is not timing-dependent.
-                allowCompletion = !done && declared >= 0L && written >= declared
-                if (!allowCompletion) released = true
+                // Let a declared-length body finish; the spool thread then releases it.
+                finishing = !done && declared >= 0L && written >= declared
+                released = !finishing
                 grown.signalAll()
                 if (done) release()
             }
-            if (!allowCompletion) response.close()
+            if (!finishing) response.close()
         }
         private fun release() {
             runCatching { data.close() }

@@ -72,10 +72,31 @@ class StreamingMediaCacheTest {
     private val song = CachedSong("music", "account", "平台", "lossless", "provider://music/1", "星空", "乐队")
     private fun session(cache: StreamingMediaCache) = OnlinePlayback("online-1", song, cache) { true }
 
+    private fun waitUntil(what: String, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (!condition()) {
+            assertTrue("timed out: $what", System.nanoTime() < deadline)
+            Thread.sleep(2)
+        }
+    }
+
+    @Test fun closingAsAWholeStreamFinishesStillCachesItAndReleasesTheEntry() {
+        val cache = StreamingMediaCache(cacheDir, tempDir)
+        val file = File(cacheDir, "online-1.media")
+        // Closing races with the last bytes, so repeat it until both orders have been seen.
+        repeat(200) { round ->
+            newReader(cache, "/whole", song.trackId, session(cache)).use { it.readAll(currentAudio.size) }
+            waitUntil("cached, round $round") { cache.entriesSnapshot().isNotEmpty() }
+            cache.removeSongs { true }
+            waitUntil("released, round $round") { !file.exists() }
+        }
+    }
+
     @Test fun onlinePlaybackReopensAfterRestartWithoutResolvingOrProbingAndClearsWhilePlaying() {
         for (path in listOf("/ranged", "/whole")) {
             val cache = StreamingMediaCache(cacheDir, tempDir)
             newReader(cache, path, song.trackId, session(cache)).use { assertArrayEquals(currentAudio, it.readAll(currentAudio.size)) }
+            waitUntil("cached $path") { cache.entriesSnapshot().isNotEmpty() }
             val restarted = StreamingMediaCache(cacheDir, tempDir)
             restarted.initialize()
             assertEquals(song, restarted.completeEntries.value.single().song)
@@ -253,7 +274,7 @@ class StreamingMediaCacheTest {
             assertEquals(currentAudio.size.toLong(), reader.size())
             assertArrayEquals(currentAudio, reader.readAll(currentAudio.size))
         }
-        assertEquals(currentAudio.size.toLong(), cache.usageBytes())
+        waitUntil("cached") { cache.usageBytes() == currentAudio.size.toLong() }
 
         // Second play serves directly from cache.
         requests.clear()
