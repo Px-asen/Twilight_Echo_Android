@@ -54,6 +54,7 @@ import com.twilightecho.android.ui.theme.LocalEchoTone
 import com.twilightecho.android.ui.theme.LocalTwilightAccents
 import com.twilightecho.android.ui.theme.TwilightEchoTheme
 import com.twilightecho.android.ui.theme.TwilightTokens
+import java.time.LocalDate
 import java.time.LocalTime
 
 @Composable
@@ -74,6 +75,25 @@ private fun greeting(): String = when (LocalTime.now().hour) {
     else -> "夜深了"
 }
 
+private val Weekdays = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+
+@Composable
+private fun HomeGreeting(state: PlayerUiState, actions: PlayerActions) {
+    val today = remember { LocalDate.now() }
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 22.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(greeting(), Modifier.echoRise(0, 14.dp), style = EchoType.PageTitle)
+            Text("${today.monthValue}月${today.dayOfMonth}日 ${Weekdays[today.dayOfWeek.value - 1]}",
+                Modifier.padding(top = 2.dp).echoRise(1, 14.dp),
+                style = EchoType.Support.copy(fontWeight = FontWeight.Medium), color = LocalEchoTone.current.mute)
+        }
+        if (state.homeProviders.size > 1) {
+            HomeSourcePicker(state.homeProviders, state.activeHomePluginId, actions.selectHomeProvider)
+        }
+    }
+}
+
 /**
  * Home is the streaming page: today's picks, liked and recent songs, then the account's own,
  * collected and recommended playlists. Songs on the phone and computers live in the library.
@@ -88,12 +108,7 @@ internal fun HomeTabScreen(state: PlayerUiState, actions: PlayerActions) {
     LazyColumn(contentPadding = PaddingValues(bottom = LocalDockInset.current + 24.dp),
         modifier = Modifier.fillMaxSize().testTag("home")) {
         item(key = "greeting", contentType = "heading") {
-            EchoGreeting(greeting(), Modifier.padding(start = 20.dp, end = 12.dp, top = 8.dp)) {
-                if (state.homeProviders.size > 1) HomeSourcePicker(state.homeProviders, state.activeHomePluginId, actions.selectHomeProvider)
-            }
-        }
-        item(key = "echo-stage", contentType = "stage") {
-            EchoHomeStage(state, actions, Modifier.padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp))
+            HomeGreeting(state, actions)
         }
         if (!state.isNcmHomeActive) {
             providerHomeItems(

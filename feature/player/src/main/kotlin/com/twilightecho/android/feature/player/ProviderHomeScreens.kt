@@ -85,8 +85,7 @@ internal fun HomeSourcePicker(providers: List<HomeProviderOption>, selectedPlugi
         .clip(EchoShapes.Pill)
         .clickable(interaction, indication = null, onClickLabel = "切换音源", role = Role.Button) { open = true }
         .testTag("home-source").padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(parseProviderAccent(current.colorHex, tone.accent)))
-        Text(current.name, Modifier.weight(1f, fill = false).padding(start = 8.dp, end = 2.dp),
+        Text(current.name, Modifier.weight(1f, fill = false).padding(end = 2.dp),
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), color = tone.ink,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Icon(TwilightIcons.ChevronDown, null, Modifier.size(20.dp).graphicsLayer { rotationZ = turn }, tint = tone.mute)
@@ -219,7 +218,7 @@ internal fun LazyListScope.providerHomeItems(
         }
     }
 
-    if (!ready) {
+    if (!ready && !state.accountLoading) {
         item(key = "provider-login-strip-${state.pluginId}") {
             ProviderLoginBanner(name, state.colorHex, actions.account)
         }
@@ -338,7 +337,7 @@ private fun ProviderHomeAccountButton(state: ProviderHomeUiState, actions: Provi
     val colors = MaterialTheme.colorScheme
     val name = state.providerName.ifBlank { "音源" }
     val onClick = if (state.access == StreamingAccess.ERROR) actions.refresh else actions.account
-    val enabled = state.access != StreamingAccess.LOADING
+    val enabled = state.access != StreamingAccess.LOADING && !state.accountLoading
     val interaction = remember { MutableInteractionSource() }
     if (state.access == StreamingAccess.READY) {
         Box(
@@ -353,9 +352,10 @@ private fun ProviderHomeAccountButton(state: ProviderHomeUiState, actions: Provi
         }
     } else {
         Text(
-            when (state.access) {
-                StreamingAccess.ERROR -> "重试"
-                StreamingAccess.LOADING -> "连接中"
+            when {
+                state.accountLoading -> "连接中"
+                state.access == StreamingAccess.ERROR -> "重试"
+                state.access == StreamingAccess.LOADING -> "连接中"
                 else -> "登录$name"
             },
             Modifier.tactilePress(interaction, pressedScale = 0.94f, enabled = enabled)

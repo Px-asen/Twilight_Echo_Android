@@ -175,33 +175,46 @@ class UiDesignTest {
         rule.onNodeWithText("系统硬件格式").assertDoesNotExist()
     }
 
-    @Test fun homeLeadsWithTheCoverAndPicksItsSourceFromASheet() {
-        val names = listOf("网易云音乐" to "#E5393E", "QQ 音乐" to "#31C27C", "酷狗音乐" to "#2CA2F9")
+    @Test fun homeLeadsWithDiscoveryAndKeepsPlaybackInTheMiniPlayer() {
+        val ncm = HomeProviderOption("com.twilightecho.provider.ncm", "ncm", "网易云音乐", "#E5393E")
+        val qq = HomeProviderOption("com.twilightecho.provider.qqmusic", "qq", "QQ 音乐", "#31C27C")
         start { it.copy(activeMainTab = MainDestinationTab.HOME, isPlaying = true,
-            activeHomePluginId = "source-0",
-            homeProviders = names.mapIndexed { i, (name, color) -> HomeProviderOption("source-$i", "s$i", name, color) }) }
-        rule.onNodeWithTag("echoStage").assertIsDisplayed()
+            activeHomePluginId = ncm.pluginId, homeProviders = listOf(ncm, qq),
+            providerHome = ProviderHomeUiState(pluginId = qq.pluginId, providerId = qq.providerId, providerName = qq.name,
+                colorHex = qq.colorHex, supportsSearch = true, access = StreamingAccess.READY,
+                sections = listOf(ProviderHomeSectionUi("daily", "每日推荐", tracks = it.libraryTracks.drop(1), loaded = true),
+                    ProviderHomeSectionUi("soaring", "巅峰 · 飙升榜", tracks = it.libraryTracks.reversed(), loaded = true)))) }
+        rule.onNodeWithTag("echoStage").assertDoesNotExist()
+        rule.onNodeWithTag("home-recommendations").assertIsDisplayed()
+        rule.onNodeWithTag("miniPlayer").assertIsDisplayed()
         rule.onNodeWithText("QQ 音乐").assertDoesNotExist()
-        shot("home-cover-stage")
         rule.onNodeWithTag("home-source").assertTextContains("网易云音乐").performClick()
-        rule.onNodeWithTag("home-provider-source-0").assertIsSelected()
+        rule.onNodeWithTag("home-provider-${ncm.pluginId}").assertIsSelected()
         shot("home-source-sheet")
-        rule.onNodeWithTag("home-provider-source-1").performClick()
+        rule.onNodeWithTag("home-provider-${qq.pluginId}").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("home-source-sheet").assertDoesNotExist()
         rule.onNodeWithTag("home-source").assertTextContains("QQ 音乐")
+        rule.onNodeWithTag("provider-home-sections").assertIsDisplayed()
+        rule.onNodeWithTag("echoStage").assertDoesNotExist()
+        shot("home-discovery")
+        val inMiniPlayer = hasAnyAncestor(hasTestTag("miniPlayer"))
+        rule.onNode(inMiniPlayer and hasContentDescription("暂停"), useUnmergedTree = true).performClick()
+        rule.onNode(inMiniPlayer and hasContentDescription("播放"), useUnmergedTree = true).performClick()
         rule.runOnIdle { fontScale = 1.5f }
-        rule.onNodeWithTag("stagePlayPause").assertIsDisplayed()
-        shot("home-cover-large-text")
+        rule.onNodeWithTag("home-source").assertIsDisplayed()
+        shot("home-discovery-large-text")
         rule.runOnIdle { fontScale = 1f
             ui.value = ui.value.copy(currentTrack = CoreTrackView("bare", title = "没有封面的歌", artist = "北岸"), isPlaying = false) }
         shot("home-no-cover")
         rule.runOnIdle { ui.value = ui.value.copy(currentTrack = null, homeProviders = ui.value.homeProviders.take(1)) }
         rule.onNodeWithTag("home-source").assertDoesNotExist()
+        rule.onNodeWithTag("echoStage").assertDoesNotExist()
+        rule.onNodeWithTag("home-recommendations").assertIsDisplayed()
         shot("home-nothing-playing")
         rule.runOnIdle { ui.value = ui.value.copy(currentTrack = ui.value.libraryTracks[2],
             preferences = ui.value.preferences.copy(appearance = ui.value.preferences.appearance.copy(themeMode = ThemeMode.LIGHT))) }
-        shot("home-cover-light")
+        shot("home-discovery-light")
     }
     @Test fun p0IdleAudioPathOffersOneClearAction() {
         start { it.copy(homeAvailable = false, activeMainTab = MainDestinationTab.SETTINGS,

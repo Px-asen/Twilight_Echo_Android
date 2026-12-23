@@ -5,6 +5,7 @@ import com.twilightecho.android.coreclient.CollectionSortField
 import com.twilightecho.android.plugins.MobileProvider
 import com.twilightecho.android.plugins.PluginEntry
 import com.twilightecho.android.plugins.ProviderPanel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -170,6 +171,73 @@ class ProviderHomePresenterTest {
         assertTrue(signedIn.sections.all { it.loaded && it.tracks.isNotEmpty() })
         assertEquals("我喜欢", signedIn.likedPlaylist?.title)
         assertEquals(1, signedIn.playlists.size)
+    }
+
+    @Test
+    fun publicHomeAppearsBeforeSlowAccountCheckCompletes() = runTest {
+        val accountResult = CompletableDeferred<JsonElement>()
+        val presenter = ProviderHomePresenter(
+            scope = backgroundScope,
+            describeProvider = { qqProvider() },
+            callProvider = { _, method, args ->
+                when (method) {
+                    "checkLogin" -> accountResult.await()
+                    "fetchRecommendSongs" -> {
+                        val kind = args.firstOrNull()?.jsonPrimitive?.content.orEmpty()
+                        parse("""[{"id":"song-$kind","title":"$kind"}]""")
+                    }
+                    "fetchRecommendPlaylists" -> JsonArray(emptyList())
+                    else -> JsonArray(emptyList())
+                }
+            },
+            runCommand = { _, _, _ -> parse("""{"ok":true}""") }
+        )
+
+        presenter.selectProvider(qqPluginId, "QQ 音乐")
+        runCurrent()
+
+        val loading = presenter.state.value
+        assertEquals(StreamingAccess.LOGGED_OUT, loading.access)
+        assertTrue(loading.accountLoading)
+        assertTrue(loading.sections.first { it.id == "up" }.loaded)
+        assertEquals(1, loading.sections.first { it.id == "up" }.tracks.size)
+
+        accountResult.complete(parse("""{"loggedIn":false}"""))
+        runCurrent()
+
+        val signedOut = presenter.state.value
+        assertFalse(signedOut.accountLoading)
+        assertEquals(StreamingAccess.LOGGED_OUT, signedOut.access)
+        assertTrue(signedOut.sections.first { it.id == "up" }.loaded)
+    }
+
+    @Test
+    fun aggregatedPublicHomeUpdatesSectionsAndPlaylistsTogether() = runTest {
+        val provider = qqProvider().copy(methods = qqProvider().methods + "fetchHomeSections")
+        val presenter = ProviderHomePresenter(
+            scope = backgroundScope,
+            describeProvider = { provider },
+            callProvider = { _, method, _ ->
+                when (method) {
+                    "checkLogin" -> parse("""{"loggedIn":false}""")
+                    "fetchHomeSections" -> parse(
+                        """{"sections":{"up":{"tracks":[{"id":"s1","title":"榜单歌曲"}]}},
+                            "recommendedPlaylists":[{"id":"p1","name":"推荐歌单","trackCount":10}]}"""
+                    )
+                    else -> error("unexpected provider call: $method")
+                }
+            },
+            runCommand = { _, _, _ -> parse("""{"ok":true}""") }
+        )
+
+        presenter.selectProvider(qqPluginId, "QQ 音乐")
+        runCurrent()
+
+        val state = presenter.state.value
+        assertTrue(state.sections.first { it.id == "up" }.loaded)
+        assertEquals("榜单歌曲", state.sections.first { it.id == "up" }.tracks.single().title)
+        assertEquals("推荐歌单", state.recommendedPlaylists.single().title)
+        assertFalse(state.recommendedLoading)
     }
 
     @Test fun qqLikedShortcutAndOpenDetailReflectConfirmedChanges() = runTest {

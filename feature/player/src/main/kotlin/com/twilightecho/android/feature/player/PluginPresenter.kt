@@ -107,7 +107,8 @@ internal class PluginPresenter(private val scope: CoroutineScope, val repository
         val category = state.value.searchCategory
         browseHistory.clear()
         mutable.update { it.copy(tracks = emptyList(), playlists = emptyList(), collections = emptyList(), collection = null,
-            pageKind = "search", title = "搜索结果", total = 0, offset = offset, nextOffset = null, submittedQuery = query) }
+            pageKind = "search", title = "搜索结果", sectionDescription = "", total = 0, offset = offset,
+            nextOffset = null, submittedQuery = query) }
         load {
             if (state.value.generic) { genericSearch(query, category, offset); return@load }
             val result = call(category.method, JsonPrimitive(query), JsonPrimitive(30), JsonPrimitive(offset)).jsonObject

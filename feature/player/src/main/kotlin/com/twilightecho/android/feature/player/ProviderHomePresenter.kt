@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -21,6 +22,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
@@ -64,6 +66,8 @@ data class ProviderHomeUiState(
     val requiresDisclaimer: Boolean = false,
     val disclaimerNotice: String? = null,
     val profile: NcmProfile? = null,
+    /** Account lookup runs after public Home content starts loading. */
+    val accountLoading: Boolean = false,
     val accountError: String? = null,
     val sections: List<ProviderHomeSectionUi> = emptyList(),
     val likedPlaylist: StreamingCollection? = null,
@@ -166,6 +170,8 @@ internal class ProviderHomePresenter(
     private var activePluginId: String = ""
     private var session = 0L
     private var accountJob: Job? = null
+    private var accountCheckJob: Job? = null
+    private var homeJob: Job? = null
     private var libraryJob: Job? = null
     private var recommendedJob: Job? = null
     private var detailJob: Job? = null
@@ -228,7 +234,7 @@ internal class ProviderHomePresenter(
 
     private fun saveToCache() {
         val current = state.value
-        if (current.pluginId.isNotBlank() && current.access != StreamingAccess.LOADING) {
+        if (current.pluginId.isNotBlank() && current.access != StreamingAccess.LOADING && !current.accountLoading) {
             cache[current.pluginId] = current.copy(
                 detail = null,
                 libraryLoading = false,
@@ -242,6 +248,8 @@ internal class ProviderHomePresenter(
         session++
         detailRequest++
         accountJob?.cancel(); accountJob = null
+        accountCheckJob?.cancel(); accountCheckJob = null
+        homeJob?.cancel(); homeJob = null
         libraryJob?.cancel(); libraryJob = null
         recommendedJob?.cancel(); recommendedJob = null
         detailJob?.cancel(); detailJob = null
@@ -305,12 +313,10 @@ internal class ProviderHomePresenter(
                     return@launch
                 }
 
-                val profile = if ("checkLogin" in provider.methods) {
-                    providerAccount(callProvider(pluginId, "checkLogin", JsonArray(emptyList())))
-                } else null
-                if (origin != session) return@launch
-                val loggedIn = profile != null
-                val readyState = ProviderHomeUiState(
+                // Publish a usable public-home state before the account request. QQ's public
+                // charts do not need login, and waiting for checkLogin made the entire Home
+                // screen look blocked on a slow or expired account session.
+                val initialState = ProviderHomeUiState(
                     pluginId = pluginId,
                     providerId = provider.id,
                     providerName = displayName,
@@ -320,24 +326,67 @@ internal class ProviderHomePresenter(
                     supportsLibrary = "fetchUserLibrary" in provider.methods,
                     supportsRecommendPlaylists = "fetchRecommendPlaylists" in provider.methods,
                     supportsSearch = provider.searchable(),
-                    access = if (loggedIn) StreamingAccess.READY else StreamingAccess.LOGGED_OUT,
+                    access = StreamingAccess.LOGGED_OUT,
                     requiresDisclaimer = false,
-                    profile = profile,
+                    accountLoading = "checkLogin" in provider.methods,
                     sections = baseSections
                 )
-                mutable.value = readyState
-                cache[pluginId] = readyState
+                mutable.value = initialState
+                cache[pluginId] = initialState
 
-                if (loggedIn || !meta.requiresLogin) {
-                    defs.filter { loggedIn || !it.requiresLogin }.forEach { def ->
-                        loadSection(pluginId, provider, def, origin)
-                    }
-                    if ("fetchRecommendPlaylists" in provider.methods) {
-                        loadRecommendedPlaylists(pluginId, origin)
-                    }
+                if (!meta.requiresLogin) {
+                    startPublicHome(pluginId, provider, defs, origin)
                 }
-                if (loggedIn && "fetchUserLibrary" in provider.methods) {
-                    loadUserLibrary(pluginId, force = force, origin = origin)
+
+                if ("checkLogin" in provider.methods) {
+                    // Let the first public request enter the repository before account
+                    // checking. The repository serializes plugin IPC, so this ordering is
+                    // what makes public Home content win the first response slot.
+                    yield()
+                    accountCheckJob?.cancel()
+                    accountCheckJob = scope.launch {
+                        try {
+                            val profile = providerAccount(
+                                callProvider(pluginId, "checkLogin", JsonArray(emptyList()))
+                            )
+                            if (origin != session) return@launch
+                            val loggedIn = profile != null
+                            mutable.update {
+                                it.copy(
+                                    access = if (loggedIn) StreamingAccess.READY else StreamingAccess.LOGGED_OUT,
+                                    profile = profile,
+                                    accountLoading = false,
+                                    accountError = null
+                                )
+                            }
+                            if (loggedIn) {
+                                loadLoggedInHome(pluginId, provider, defs, force, origin)
+                            }
+                            saveToCache()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            if (origin == session) {
+                                val name = mutable.value.providerName.ifBlank { displayName }
+                                mutable.update {
+                                    it.copy(
+                                        access = StreamingAccess.LOGGED_OUT,
+                                        accountLoading = false,
+                                        accountError = friendlyProviderError(e.message, name)
+                                    )
+                                }
+                                saveToCache()
+                            }
+                        }
+                    }
+                } else {
+                    mutable.update {
+                        it.copy(
+                            access = if (meta.requiresLogin) StreamingAccess.LOGGED_OUT else StreamingAccess.READY,
+                            accountLoading = false
+                        )
+                    }
+                    saveToCache()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -383,6 +432,100 @@ internal class ProviderHomePresenter(
             return disclaimer
         }
         return null
+    }
+
+    private fun startPublicHome(
+        pluginId: String,
+        provider: MobileProvider,
+        defs: List<ProviderSection>,
+        origin: Long
+    ) {
+        val publicDefs = defs.filterNot { it.requiresLogin }
+        if ("fetchHomeSections" in provider.methods && publicDefs.isNotEmpty()) {
+            loadAggregatedHome(pluginId, provider, publicDefs, origin)
+        } else {
+            publicDefs.forEach { def -> loadSection(pluginId, provider, def, origin) }
+            if ("fetchRecommendPlaylists" in provider.methods) {
+                loadRecommendedPlaylists(pluginId, origin)
+            }
+        }
+    }
+
+    private fun loadLoggedInHome(
+        pluginId: String,
+        provider: MobileProvider,
+        defs: List<ProviderSection>,
+        force: Boolean,
+        origin: Long
+    ) {
+        defs.forEach { def ->
+            val current = state.value.sections.firstOrNull { it.id == def.id }
+            val missing = current == null || (!current.loaded && !current.loading && current.error == null)
+            if (def.requiresLogin || missing) loadSection(pluginId, provider, def, origin)
+        }
+        if ("fetchRecommendPlaylists" in provider.methods && state.value.recommendedPlaylists.isEmpty() && !state.value.recommendedLoading) {
+            loadRecommendedPlaylists(pluginId, origin)
+        }
+        if ("fetchUserLibrary" in provider.methods) {
+            loadUserLibrary(pluginId, force = force, origin = origin)
+        }
+    }
+
+    private fun loadAggregatedHome(
+        pluginId: String,
+        provider: MobileProvider,
+        defs: List<ProviderSection>,
+        origin: Long
+    ) {
+        homeJob?.cancel()
+        defs.forEach { def -> updateSection(def.id) { it.copy(loading = true, error = null) } }
+        mutable.update { it.copy(recommendedLoading = "fetchRecommendPlaylists" in provider.methods) }
+        homeJob = scope.launch {
+            try {
+                val raw = callProvider(pluginId, "fetchHomeSections", JsonArray(emptyList()))
+                if (origin != session) return@launch
+                val result = raw as? JsonObject ?: error("QQ 音乐首页响应格式无效")
+                val sections = result["sections"] as? JsonObject
+                defs.forEach { def ->
+                    val entry = sections?.get(def.id) as? JsonObject
+                    val tracks = providerTrackArray(entry?.get("tracks"))
+                        .providerTracks(provider.id, "home-${provider.id}-${def.id}")
+                    val error = (entry?.get("error") as? JsonPrimitive)?.contentOrNull
+                    updateSection(def.id) {
+                        it.copy(
+                            tracks = tracks,
+                            loading = false,
+                            loaded = error == null && entry != null,
+                            error = error
+                        )
+                    }
+                }
+                val playlistValue = result["recommendedPlaylists"]
+                val playlists = if (playlistValue is JsonArray) {
+                    providerPlaylists(playlistValue).map { it.toStreamingCollection() }
+                } else emptyList()
+                mutable.update {
+                    it.copy(
+                        recommendedPlaylists = playlists,
+                        recommendedLoading = false
+                    )
+                }
+                saveToCache()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (origin == session) {
+                    // Keep the older per-section path as a compatibility fallback and retain
+                    // independent retry/error states for providers that expose this method.
+                    defs.forEach { def -> loadSection(pluginId, provider, def, origin) }
+                    if ("fetchRecommendPlaylists" in provider.methods) {
+                        loadRecommendedPlaylists(pluginId, origin)
+                    } else {
+                        mutable.update { it.copy(recommendedLoading = false) }
+                    }
+                }
+            }
+        }
     }
 
     private fun loadSection(pluginId: String, provider: MobileProvider, def: ProviderSection, origin: Long) {

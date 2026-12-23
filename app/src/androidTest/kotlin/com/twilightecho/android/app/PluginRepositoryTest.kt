@@ -18,11 +18,14 @@ class PluginRepositoryTest {
         AndroidPluginRepository(context, disableOnStartup = true).use { repository ->
             repository.initialize()
             val entry = repository.state.value.entries.single { it.id == qq }
-            assertEquals("0.4.7", entry.version)
+            val bundled = context.assets.open("plugins/qqmusic.json").bufferedReader().use {
+                Json.parseToJsonElement(it.readText()).jsonObject
+            }
+            assertEquals(bundled.getValue("version").jsonPrimitive.content, entry.version)
             if (entry.installedVersion != entry.version) repository.install(qq)
             repository.setEnabled(qq, true)
             assertEquals("qq", repository.provider(qq).id)
-            assertTrue(repository.provider(qq).methods.containsAll(listOf("isTrackLiked", "likeTrack")))
+            assertTrue(repository.provider(qq).methods.containsAll(listOf("isTrackLiked", "likeTrack", "searchSongs")))
         }
         AndroidPluginRepository(context, disableOnStartup = true).use { safe ->
             safe.initialize()

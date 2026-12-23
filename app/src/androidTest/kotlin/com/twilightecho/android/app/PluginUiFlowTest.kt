@@ -6,8 +6,11 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.twilightecho.android.playbackhost.AndroidPlaybackHost
+import com.twilightecho.android.plugins.QQ_PLUGIN_ID
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,6 +19,56 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class PluginUiFlowTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    @Test fun liveQqSongsFromHomeAndMainSearch() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = AndroidPlaybackHost.getInstance(context).plugins
+        runBlocking { repository.initialize() }
+        // The disposable fixture must never change an existing account's settings.
+        assumeTrue(repository.state.value.installed.none { it.id == QQ_PLUGIN_ID })
+        runBlocking { repository.install(QQ_PLUGIN_ID) }
+        try {
+            runBlocking {
+                repository.command(QQ_PLUGIN_ID, "qqmusic.settings", buildJsonArray {
+                    addJsonObject { put("disclaimer", "qqmusic-v1") }
+                })
+            }
+            fun waitFor(tag: String) = rule.waitUntil(30_000) {
+                rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            }
+            waitFor("nav-HOME")
+            rule.onNodeWithTag("nav-HOME").performClick()
+            if (repository.state.value.installed.count { it.enabled } > 1) {
+                waitFor("home-source")
+                rule.onNodeWithTag("home-source").performClick()
+                rule.onNodeWithTag("home-provider-$QQ_PLUGIN_ID").performClick()
+            }
+            waitFor("provider-home-search")
+            rule.onNodeWithTag("provider-home-search").performClick()
+            waitFor("providerSearch")
+            rule.onNodeWithTag("providerSearch").performTextReplacement("mope")
+            rule.onNodeWithTag("providerSearch").performImeAction()
+            val song = hasAnyAncestor(hasTestTag("providerResults")) and hasContentDescription("播放 ", substring = true)
+            rule.waitUntil(40_000) {
+                rule.onAllNodesWithTag("plugin-search-category-SONGS").fetchSemanticsNodes().isNotEmpty()
+            }
+            screenshot("qq-home-search.png")
+            rule.onAllNodes(song).onFirst().assertIsDisplayed()
+            rule.onNodeWithContentDescription("返回").performClick()
+            rule.onNodeWithContentDescription("返回").performClick()
+            rule.onNodeWithTag("nav-SEARCH").performClick()
+            waitFor("search-source-$QQ_PLUGIN_ID")
+            rule.onNodeWithTag("search-source-$QQ_PLUGIN_ID").performScrollTo().performClick()
+            rule.onNodeWithTag("searchInput").performTextReplacement("晴天")
+            rule.onNodeWithTag("searchInput").performImeAction()
+            waitFor("provider-search-track-0")
+            rule.onNodeWithTag("provider-search-track-0").assertIsDisplayed().assertTextContains("晴天", substring = true)
+            screenshot("qq-main-search.png")
+        } finally {
+            runBlocking { repository.uninstall(QQ_PLUGIN_ID) }
+        }
+    }
+
     @Test fun homeAndStreamingLibraryOpenTheSharedAccountDirectly() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val repository = AndroidPlaybackHost.getInstance(instrumentation.targetContext).plugins
