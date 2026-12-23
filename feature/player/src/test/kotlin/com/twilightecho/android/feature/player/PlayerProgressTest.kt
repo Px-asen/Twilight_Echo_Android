@@ -7,6 +7,7 @@ import com.twilightecho.android.coreclient.CoreLyricsView
 import com.twilightecho.android.coreclient.CoreResult
 import com.twilightecho.android.coreclient.CoreTrackView
 import com.twilightecho.android.plugins.ProviderLyrics
+import com.twilightecho.android.plugins.providerLyricsResult
 import com.twilightecho.android.playbackhost.canImportOver
 import com.twilightecho.android.playbackhost.ncmLyricsForImport
 import com.twilightecho.android.playbackhost.serializeLyricsViewToLrc
@@ -175,6 +176,17 @@ class PlayerProgressTest {
         }
         val originalOnly = Json.parseToJsonElement("""{"mobileLrc":"$original","translatedLyrics":null}""")
         assertNull(ncmLyricsForImport(originalOnly, cached))
+    }
+
+    @Test fun emptyTimedRowsDoNotPreventTranslationOfCachedQqLyrics() {
+        val cached = CoreLyricsView("provider://qq/qq%3Amid", source = "imported",
+            lines = listOf(CoreLyricLine(53300L, "夕空")))
+        val result = Json.parseToJsonElement(
+            """{"lyrics":"[00:50.00]\n[00:53.30]夕空\n[01:00.00] ","translatedLyrics":"[00:53.30]晚霞"}"""
+        )
+        val lyrics = requireNotNull(providerLyricsResult(result))
+        assertTrue(lyrics.canImportOver(cached))
+        assertEquals("[00:53.300]晚霞", lyrics.translation)
     }
 
     @Test fun providerTranslationsBackfillOnlyMatchingOriginalOnlyLyrics() {

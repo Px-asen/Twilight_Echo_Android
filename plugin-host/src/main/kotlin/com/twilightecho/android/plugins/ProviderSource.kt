@@ -120,7 +120,9 @@ private fun normalizeProviderLrc(value: JsonElement?): String? {
             times += (minutes.toLong() * 60 + seconds.toLong()) * 1000 + millis
             rest = rest.substring(match.range.last + 1)
         }
-        times.forEach { lines += it to rest.trim() }
+        // Core omits empty timed rows. Keep the same timeline when comparing a cached original.
+        val words = rest.trim()
+        if (words.isNotEmpty()) times.forEach { lines += it to words }
     }
     if (lines.none { it.second.isNotEmpty() }) return null
     return lines.sortedBy { it.first }.joinToString("\n") { (time, words) ->

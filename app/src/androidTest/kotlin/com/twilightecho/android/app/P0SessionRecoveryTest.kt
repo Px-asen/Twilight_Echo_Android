@@ -8,6 +8,7 @@ import com.twilightecho.android.adapters.AndroidSessionStoreAdapter
 import com.twilightecho.android.coreclient.*
 import com.twilightecho.android.nativeintegration.NativeAudioEngineAdapter
 import com.twilightecho.android.plugins.providerLyricsResult
+import com.twilightecho.android.plugins.providerTrackView
 import com.twilightecho.android.runtimehost.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
@@ -144,7 +145,9 @@ class P0SessionRecoveryTest {
         try {
             Session(directory).use { session ->
                 session.start()
-                val track = CoreTrackView("provider://qqmusic/lyrics-fixture", title = "Lyrics fixture", duration = 42.0)
+                val track = providerTrackView("qq", buildJsonObject {
+                    put("id", "qq:lyrics-fixture"); put("title", "Lyrics fixture"); put("duration", 42)
+                })
                 session.command(CoreTypedCommand.ReplaceQueue(tracks = listOf(track), play = false))
                 val providerLyrics = requireNotNull(providerLyricsResult(buildJsonObject {
                     put("lyrics", "[00:01.250]First line\n[00:05.000]Second line\n[00:09.000]Third line")

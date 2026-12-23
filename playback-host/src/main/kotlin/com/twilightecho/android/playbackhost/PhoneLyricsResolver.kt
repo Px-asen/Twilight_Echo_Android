@@ -16,28 +16,14 @@ internal class PhoneLyricsResolver(private val playbackHost: AndroidPlaybackHost
     private fun ncmEnabled() = playbackHost.plugins.state.value.installed.any { it.id == NCM_PLUGIN_ID && it.enabled }
 
     suspend fun observe() {
-        var epoch: String? = null
-        combine(
-            coreClient.snapshot.map { Triple(it?.track, it?.epoch, it?.lyricsRevision to it?.lyricsContentRevision) }.distinctUntilChanged(),
-            playbackHost.plugins.state.map { state ->
-                state.installed.filter { it.enabled }.associate { it.id to it.version }
-            }.distinctUntilChanged()
-        ) { snapshot, plugins -> snapshot to plugins }.collectLatest { (snapshot, plugins) ->
-            if (epoch != snapshot.second) {
-                attemptedAutoLyrics.clear()
-                epoch = snapshot.second
-            }
-            snapshot.first?.let { resolveLyricsForTrack(it, plugins) }
-        }
+        val enabledPlugins = playbackHost.plugins.state.map { state ->
+            state.installed.filter { it.enabled }.associate { it.id to it.version }
+        }.distinctUntilChanged()
+        // Importing lyrics must not cancel its own lookup; switching away and back retries a failed one.
+        combine(coreClient.snapshot, enabledPlugins) { snapshot, plugins -> snapshot to plugins }
+            .distinctUntilChangedBy { (snapshot, plugins) -> lyricsLookupKey(snapshot, plugins) }
+            .collectLatest { (snapshot, plugins) -> snapshot?.track?.let { resolveLyricsForTrack(it, plugins) } }
     }
-
-    private val attemptedAutoLyrics: MutableSet<AutoLyricsAttempt> =
-        java.util.Collections.synchronizedSet(LinkedHashSet())
-    private data class AutoLyricsAttempt(
-        val trackId: String,
-        val ncmEnabled: Boolean,
-        val providerVersions: Map<String, String>?
-    )
 
     private suspend fun resolveLyricsForTrack(
         track: CoreTrackView,
@@ -53,33 +39,19 @@ internal class PhoneLyricsResolver(private val playbackHost: AndroidPlaybackHost
             if (!existing.canBackfillTranslation()) return
             if (providerSource == null && (!ncmEnabled || (ncmSongId == null && ncmFallback == null))) return
         }
-        val attempt = AutoLyricsAttempt(track.id, ncmEnabled, enabledPlugins.takeIf { providerSource != null })
-        if (!attemptedAutoLyrics.add(attempt)) return
-        while (attemptedAutoLyrics.size > 256) {
-            val first = synchronized(attemptedAutoLyrics) {
-                attemptedAutoLyrics.firstOrNull()
-            } ?: break
-            attemptedAutoLyrics.remove(first)
-        }
-
-        try {
-            if (providerSource != null) {
-                if (!importProviderLyrics(track.id, providerSource) && existing == null) {
-                    fetchBestEffortOnlineLyrics(track)
-                }
-            } else if (existing != null || track.source?.startsWith("provider://ncm/") == true) {
-                if (ncmEnabled) {
-                    val id = ncmSongId ?: ncmFallback?.let { playbackHost.resolveNcmFallbackMatch(it)?.ncmSongId }
-                        ?.takeIf { it.matches(NCM_DIGITS_REGEX) }
-                    if (id != null && importNcmLyricsById(track.id, id)) return
-                }
-                if (existing == null) fetchOnlineLyricsSilently(track.id)
-            } else {
-                loadMissingLyrics(track)
+        if (providerSource != null) {
+            if (!importProviderLyrics(track.id, providerSource) && currentLyricsFor(track.id) == null) {
+                fetchBestEffortOnlineLyrics(track)
             }
-        } catch (cancel: CancellationException) {
-            attemptedAutoLyrics.remove(attempt)
-            throw cancel
+        } else if (existing != null || track.source?.startsWith("provider://ncm/") == true) {
+            if (ncmEnabled) {
+                val id = ncmSongId ?: ncmFallback?.let { playbackHost.resolveNcmFallbackMatch(it)?.ncmSongId }
+                    ?.takeIf { it.matches(NCM_DIGITS_REGEX) }
+                if (id != null && importNcmLyricsById(track.id, id)) return
+            }
+            if (existing == null) fetchOnlineLyricsSilently(track.id)
+        } else {
+            loadMissingLyrics(track)
         }
     }
 
@@ -170,6 +142,11 @@ internal class PhoneLyricsResolver(private val playbackHost: AndroidPlaybackHost
         }
     }
 }
+
+internal data class LyricsLookupKey(val epoch: String?, val trackId: String?, val source: String?, val plugins: Map<String, String>)
+
+internal fun lyricsLookupKey(snapshot: CoreSnapshot?, plugins: Map<String, String>) =
+    LyricsLookupKey(snapshot?.epoch, snapshot?.track?.id, snapshot?.track?.source, plugins)
 
 private fun CoreLyricsView.canBackfillTranslation(): Boolean =
     source == "imported" && synced && lines.all {

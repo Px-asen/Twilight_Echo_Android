@@ -408,8 +408,17 @@ internal class ProviderMediaReader(
         }
 
         fun close() {
-            response.close()
-            lock.withLock { released = true; grown.signalAll(); if (done) release() }
+            var allowCompletion = false
+            lock.withLock {
+                // A caller can close immediately after the last requested bytes arrive while
+                // the spool thread is still reading EOF and promoting the complete file.
+                // Let a declared-length body finish so the cache is not timing-dependent.
+                allowCompletion = !done && declared >= 0L && written >= declared
+                if (!allowCompletion) released = true
+                grown.signalAll()
+                if (done) release()
+            }
+            if (!allowCompletion) response.close()
         }
         private fun release() {
             runCatching { data.close() }
