@@ -15,6 +15,7 @@ import com.twilightecho.android.coreclient.CueSkip
 import com.twilightecho.android.coreclient.AudioFileMetadata
 import com.twilightecho.android.coreclient.SafDocumentIdentity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -149,21 +150,29 @@ class AndroidMusicFolderScanner(
         }
     }.getOrNull()
 
-    /** Lists all selected folders without probing audio headers/tags yet, for incremental scanning. */
-    suspend fun collectFolders(): CollectedMusicFolders = withContext(Dispatchers.IO) {
+    /**
+     * Lists all selected folders without probing audio headers/tags yet, for incremental scanning. The readers
+     * are used after this returns, so they stop with the calling scan and not with the listing.
+     */
+    suspend fun collectFolders(): CollectedMusicFolders {
+        val scan = currentCoroutineContext()
+        return withContext(Dispatchers.IO) { listFolders { scan.ensureActive() } }
+    }
+
+    private fun listFolders(checkActive: () -> Unit): CollectedMusicFolders {
         val visited = MusicFolderVisits()
         val entries = mutableListOf<ListedFolderEntry>()
         val unreadable = mutableListOf<MusicFolder>()
         for (folder in folders()) {
             val tree = Uri.parse(folder.uri)
-            val reader = TreeReader(tree) { ensureActive() }
+            val reader = TreeReader(tree, checkActive)
             val readable = walk(tree, visited) { listed ->
-                ensureActive()
+                checkActive()
                 entries += ListedFolderEntry(listed, reader)
             }
             if (!readable) unreadable += folder
         }
-        CollectedMusicFolders(entries, unreadable)
+        return CollectedMusicFolders(entries, unreadable)
     }
 
     /** Reads every selected music folder. A folder inside another picked folder is walked once. */

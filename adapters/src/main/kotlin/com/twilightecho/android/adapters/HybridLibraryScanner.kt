@@ -5,6 +5,8 @@ import com.twilightecho.android.adapters.db.TrackFingerprint
 import com.twilightecho.android.coreclient.CoreTrackView
 import com.twilightecho.android.coreclient.CueSheets
 import com.twilightecho.android.coreclient.CueSkip
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 data class HybridScanResult(
@@ -158,12 +160,13 @@ object HybridLibraryScanner {
         )
     }
 
+    /** Reads every new or changed file, so it leaves the caller's thread, which is the main thread for a user's scan. */
     suspend fun scanAndSync(
         safScanner: AndroidMusicFolderScanner,
         mediaStoreScanner: MediaStoreAudioScanner,
         repository: LocalLibraryRepository,
         useMediaStoreFastIndex: Boolean
-    ): HybridScanResult {
+    ): HybridScanResult = withContext(Dispatchers.IO) {
         val previousFingerprints = repository.getTrackFingerprints()
         val msResult = mediaStoreScanner.scan(useMediaStoreFastIndex)
         val collected = safScanner.collectFolders()
@@ -213,7 +216,7 @@ object HybridLibraryScanner {
             }
         )
         val prevIds = previousFingerprints.values.flatMap { it.tracks }.mapTo(HashSet()) { it.id }
-        return result.copy(prunedTrackCount = prevIds.count { it !in activeIds })
+        result.copy(prunedTrackCount = prevIds.count { it !in activeIds })
     }
 
     internal fun isImportedTrackAccessible(
