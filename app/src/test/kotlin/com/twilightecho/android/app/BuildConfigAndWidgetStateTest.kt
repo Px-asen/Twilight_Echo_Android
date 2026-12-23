@@ -15,8 +15,8 @@ class BuildConfigAndWidgetStateTest {
     @Test
     fun buildConfigExposesDynamicAppVersionAndId() {
         assertEquals("com.twilightecho.android", BuildConfig.APPLICATION_ID)
-        assertEquals("1.0.7", BuildConfig.VERSION_NAME)
-        assertEquals(9, BuildConfig.VERSION_CODE)
+        assertEquals("1.0.10", BuildConfig.VERSION_NAME)
+        assertEquals(12, BuildConfig.VERSION_CODE)
     }
 
     @Test
